@@ -43,6 +43,9 @@ export class UmlNode {
   @Column({ name: 'assoc_main_conn_id', type: 'varchar', length: 100, nullable: true })
   assocMainConnId: string | null;
 
+  @Column({ name: 'node_type', type: 'varchar', length: 30, default: 'class' })
+  nodeType: string;
+
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.nodes, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'diagram_id' })
   diagram: Diagram;

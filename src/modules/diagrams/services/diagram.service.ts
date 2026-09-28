@@ -149,6 +149,7 @@ export class DiagramService {
           color: nodeDto.color || null,
           isAnchor: nodeDto.isAnchor || false,
           assocMainConnId: nodeDto.assocMainConnId || null,
+          nodeType: nodeDto.nodeType || 'class',
         });
         await manager.save(node);
 

@@ -22,7 +22,13 @@ export class DiagramRepository {
   async findAllByProjectId(projectId: string): Promise<Diagram[]> {
     return this.repo.find({
       where: { projectId },
-      order: { updatedAt: 'DESC' },
+      relations: {
+        nodes: {
+          attributes: true,
+          methods: true,
+        },
+      },
+      order: { createdAt: 'ASC' },
     });
   }
 

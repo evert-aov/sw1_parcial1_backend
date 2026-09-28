@@ -125,6 +125,11 @@ export class UmlNodeDto {
   @IsString()
   assocMainConnId?: string | null;
 
+  @ApiPropertyOptional({ example: 'class', default: 'class' })
+  @IsOptional()
+  @IsString()
+  nodeType?: string = 'class';
+
   @ApiPropertyOptional({ type: [UmlAttributeDto] })
   @IsOptional()
   @IsArray()

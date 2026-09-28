@@ -54,6 +54,7 @@ export class DiagramResponseDto {
       color: node.color || null,
       isAnchor: node.isAnchor,
       assocMainConnId: node.assocMainConnId,
+      nodeType: node.nodeType || 'class',
       attributes: (node.attributes || [])
         .sort((a, b) => a.orderIndex - b.orderIndex)
         .map((a) => ({
