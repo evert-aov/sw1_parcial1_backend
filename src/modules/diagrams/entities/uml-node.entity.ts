@@ -34,6 +34,9 @@ export class UmlNode {
   @Column({ type: 'int', nullable: true })
   height: number | null;
 
+  @Column({ type: 'varchar', length: 50, nullable: true, default: '#FFFDDD' })
+  color: string | null;
+
   @Column({ name: 'is_anchor', type: 'boolean', default: false })
   isAnchor: boolean;
 

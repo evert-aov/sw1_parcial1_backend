@@ -574,12 +574,18 @@ export class CollaborationGateway
         positionY: Number(n.position?.y ?? n.positionY ?? 0),
         width: Number(n.width ?? (n.isAnchor ? 0 : 220)),
         height: n.height ? Number(n.height) : null,
+        color: n.color || null,
         isAnchor: !!n.isAnchor,
         assocMainConnId: n.assocMainConnId || null,
         attributes: (n.attributes || []).map((a: any, idx: number) => ({
           name: String(a.name || 'attr'),
           type: String(a.type || 'String'),
           orderIndex: a.orderIndex !== undefined ? Number(a.orderIndex) : idx,
+          nullable: a.nullable !== undefined ? !!a.nullable : true,
+          unique: a.unique !== undefined ? !!a.unique : false,
+          length: a.length !== undefined && a.length !== null ? Number(a.length) : (a.length === null ? null : 255),
+          defaultValue: a.defaultValue !== undefined ? (a.defaultValue === null ? null : String(a.defaultValue)) : (a.default !== undefined ? (a.default === null ? null : String(a.default)) : null),
+          default: a.default !== undefined ? (a.default === null ? null : String(a.default)) : (a.defaultValue !== undefined ? (a.defaultValue === null ? null : String(a.defaultValue)) : null),
         })),
         methods: (n.methods || []).map((m: any, idx: number) => ({
           name: String(m.name || 'method'),

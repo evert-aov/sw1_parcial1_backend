@@ -24,6 +24,26 @@ export class UmlAttribute {
   @Column({ name: 'order_index', type: 'int', default: 0 })
   orderIndex: number;
 
+  @Column({ type: 'boolean', default: true })
+  nullable: boolean;
+
+  @Column({ name: 'is_unique', type: 'boolean', default: false })
+  unique: boolean;
+
+  @Column({ type: 'int', nullable: true, default: 255 })
+  length: number | null;
+
+  @Column({ name: 'default_value', type: 'varchar', length: 255, nullable: true, default: null })
+  defaultValue: string | null;
+
+  get default(): string | null {
+    return this.defaultValue;
+  }
+
+  set default(val: string | null) {
+    this.defaultValue = val;
+  }
+
   @ManyToOne('UmlNode', (node: UmlNode) => node.attributes, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'node_id' })
   node: UmlNode;

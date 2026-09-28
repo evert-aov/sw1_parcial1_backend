@@ -7,7 +7,7 @@ import { DataSource } from 'typeorm';
 import { DiagramRepository } from '../repositories/diagram.repository';
 import { ProjectRepository } from '../../projects/repositories/project.repository';
 import { ProjectMemberRepository } from '../../projects/repositories/project-member.repository';
-import { Diagram } from '../entities/diagram.entity';
+import { Diagram, DiagramType } from '../entities/diagram.entity';
 import { UmlNode } from '../entities/uml-node.entity';
 import { UmlAttribute } from '../entities/uml-attribute.entity';
 import { UmlMethod } from '../entities/uml-method.entity';
@@ -52,6 +52,7 @@ export class DiagramService {
     const diagramEntity = this.diagramRepository.create({
       projectId: dto.projectId,
       name: dto.name.trim(),
+      type: dto.type || DiagramType.CLASS,
       version: dto.version || '1.0.0',
       defaultLineStyle: dto.defaultLineStyle || 'segment',
     });
@@ -145,6 +146,7 @@ export class DiagramService {
           positionY: nodeDto.positionY,
           width: nodeDto.width !== undefined ? nodeDto.width : (nodeDto.isAnchor ? 0 : 220),
           height: nodeDto.height || null,
+          color: nodeDto.color || null,
           isAnchor: nodeDto.isAnchor || false,
           assocMainConnId: nodeDto.assocMainConnId || null,
         });
@@ -157,6 +159,15 @@ export class DiagramService {
               name: attr.name,
               type: attr.type,
               orderIndex: attr.orderIndex !== undefined ? attr.orderIndex : index,
+              nullable: attr.nullable !== undefined ? attr.nullable : true,
+              unique: attr.unique !== undefined ? attr.unique : false,
+              length: attr.length !== undefined ? attr.length : 255,
+              defaultValue:
+                attr.defaultValue !== undefined
+                  ? attr.defaultValue
+                  : attr.default !== undefined
+                  ? attr.default
+                  : null,
             }),
           );
           await manager.save(attributes);
@@ -199,6 +210,7 @@ export class DiagramService {
 
       // 4. Actualizar fecha de modificación y estilo de línea por defecto
       await manager.update(Diagram, id, {
+        ...(astDto.type && { type: astDto.type }),
         ...(astDto.defaultLineStyle && { defaultLineStyle: astDto.defaultLineStyle }),
         updatedAt: new Date(),
       });

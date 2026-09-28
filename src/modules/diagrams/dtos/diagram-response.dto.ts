@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Diagram } from '../entities/diagram.entity';
+import { Diagram, DiagramType } from '../entities/diagram.entity';
 import { UmlNodeDto, UmlConnectionDto } from './save-diagram-ast.dto';
 
 export class DiagramResponseDto {
@@ -11,6 +11,9 @@ export class DiagramResponseDto {
 
   @ApiProperty({ example: 'UML Class Diagram' })
   name: string;
+
+  @ApiProperty({ enum: DiagramType, example: DiagramType.CLASS })
+  type: DiagramType;
 
   @ApiProperty({ example: '1.0.0' })
   version: string;
@@ -35,6 +38,7 @@ export class DiagramResponseDto {
     dto.id = diagram.id;
     dto.projectId = diagram.projectId;
     dto.name = diagram.name;
+    dto.type = diagram.type || DiagramType.CLASS;
     dto.version = diagram.version;
     dto.defaultLineStyle = diagram.defaultLineStyle || 'segment';
     dto.updatedAt = diagram.updatedAt;
@@ -47,6 +51,7 @@ export class DiagramResponseDto {
       positionY: Number(node.positionY),
       width: node.width,
       height: node.height,
+      color: node.color || null,
       isAnchor: node.isAnchor,
       assocMainConnId: node.assocMainConnId,
       attributes: (node.attributes || [])
@@ -55,6 +60,11 @@ export class DiagramResponseDto {
           name: a.name,
           type: a.type,
           orderIndex: a.orderIndex,
+          nullable: a.nullable !== undefined ? a.nullable : true,
+          unique: a.unique !== undefined ? a.unique : false,
+          length: a.length !== undefined ? a.length : 255,
+          defaultValue: a.defaultValue ?? a.default ?? null,
+          default: a.default ?? a.defaultValue ?? null,
         })),
       methods: (node.methods || [])
         .sort((a, b) => a.orderIndex - b.orderIndex)

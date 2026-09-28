@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS public.diagrams (
     id UUID DEFAULT public.uuid_generate_v4() PRIMARY KEY,
     project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
     name VARCHAR(150) DEFAULT 'UML Class Diagram' NOT NULL,
+    type VARCHAR(30) DEFAULT 'class' NOT NULL,
     version VARCHAR(20) DEFAULT '1.0.0' NOT NULL,
     default_line_style VARCHAR(30) DEFAULT 'segment' NOT NULL,
     yjs_binary_state BYTEA,
@@ -102,6 +103,7 @@ CREATE TABLE IF NOT EXISTS public.uml_nodes (
     position_y DOUBLE PRECISION DEFAULT 0 NOT NULL,
     width INTEGER DEFAULT 220 NOT NULL,
     height INTEGER,
+    color VARCHAR(50) DEFAULT '#FFFDDD',
     is_anchor BOOLEAN DEFAULT FALSE NOT NULL,
     assoc_main_conn_id VARCHAR(100)
 );
@@ -114,7 +116,11 @@ CREATE TABLE IF NOT EXISTS public.uml_attributes (
     node_id VARCHAR(100) NOT NULL REFERENCES public.uml_nodes(id) ON DELETE CASCADE,
     name VARCHAR(150) NOT NULL,
     type VARCHAR(100) DEFAULT 'String' NOT NULL,
-    order_index INTEGER DEFAULT 0 NOT NULL
+    order_index INTEGER DEFAULT 0 NOT NULL,
+    nullable BOOLEAN DEFAULT TRUE NOT NULL,
+    is_unique BOOLEAN DEFAULT FALSE NOT NULL,
+    length INTEGER DEFAULT 255,
+    default_value VARCHAR(255) DEFAULT NULL
 );
 
 -- ==============================================================================

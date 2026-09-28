@@ -1,5 +1,6 @@
-import { IsNotEmpty, IsString, IsOptional, IsUUID, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsUUID, MaxLength, IsEnum } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { DiagramType } from '../entities/diagram.entity';
 
 export class CreateDiagramDto {
   @ApiProperty({ example: '3fa85f64-5717-4562-b3fc-2c963f66afa6', description: 'ID del proyecto contenedor' })
@@ -12,6 +13,11 @@ export class CreateDiagramDto {
   @IsNotEmpty({ message: 'El nombre del diagrama es obligatorio' })
   @MaxLength(150)
   name: string;
+
+  @ApiPropertyOptional({ enum: DiagramType, default: DiagramType.CLASS, description: 'Tipo de diagrama' })
+  @IsOptional()
+  @IsEnum(DiagramType)
+  type?: DiagramType = DiagramType.CLASS;
 
   @ApiPropertyOptional({ example: '1.0.0', default: '1.0.0' })
   @IsOptional()

@@ -13,6 +13,14 @@ import type { UmlNode } from './uml-node.entity';
 import type { UmlConnection } from './uml-connection.entity';
 import type { CollaborationSession } from '../../projects/entities/collaboration-session.entity';
 
+export enum DiagramType {
+  CLASS = 'class',
+  USE_CASE = 'use_case',
+  SEQUENCE = 'sequence',
+  COMMUNICATION = 'communication',
+  PACKAGE = 'package',
+}
+
 @Entity('diagrams')
 export class Diagram {
   @PrimaryGeneratedColumn('uuid')
@@ -23,6 +31,9 @@ export class Diagram {
 
   @Column({ type: 'varchar', length: 150, default: 'UML Class Diagram' })
   name: string;
+
+  @Column({ type: 'varchar', length: 30, default: DiagramType.CLASS })
+  type: DiagramType;
 
   @Column({ type: 'varchar', length: 20, default: '1.0.0' })
   version: string;

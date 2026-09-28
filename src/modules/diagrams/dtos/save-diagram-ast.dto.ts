@@ -1,6 +1,7 @@
 import {
   IsArray,
   IsBoolean,
+  IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -10,6 +11,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { DiagramType } from '../entities/diagram.entity';
 
 export class UmlAttributeDto {
   @ApiProperty({ example: 'id' })
@@ -26,6 +28,34 @@ export class UmlAttributeDto {
   @IsOptional()
   @IsNumber()
   orderIndex?: number = 0;
+
+  @ApiPropertyOptional({ example: true, default: true })
+  @IsOptional()
+  @IsBoolean()
+  nullable?: boolean = true;
+
+  @ApiPropertyOptional({ example: false, default: false })
+  @IsOptional()
+  @IsBoolean()
+  unique?: boolean = false;
+
+  @ApiPropertyOptional({ example: 255, default: 255 })
+  @IsOptional()
+  @ValidateIf((_, val) => val !== null && val !== undefined)
+  @IsNumber()
+  length?: number | null = 255;
+
+  @ApiPropertyOptional({ example: null, nullable: true })
+  @IsOptional()
+  @ValidateIf((_, val) => val !== null && val !== undefined)
+  @IsString()
+  defaultValue?: string | null = null;
+
+  @ApiPropertyOptional({ example: null, nullable: true })
+  @IsOptional()
+  @ValidateIf((_, val) => val !== null && val !== undefined)
+  @IsString()
+  default?: string | null = null;
 }
 
 export class UmlMethodDto {
@@ -79,6 +109,11 @@ export class UmlNodeDto {
   @IsOptional()
   @IsNumber()
   height?: number | null;
+
+  @ApiPropertyOptional({ example: '#ffffff' })
+  @IsOptional()
+  @IsString()
+  color?: string | null;
 
   @ApiPropertyOptional({ example: false })
   @IsOptional()
@@ -163,6 +198,11 @@ export class UmlConnectionDto {
 }
 
 export class SaveDiagramAstDto {
+  @ApiPropertyOptional({ enum: DiagramType, example: DiagramType.CLASS })
+  @IsOptional()
+  @IsEnum(DiagramType)
+  type?: DiagramType;
+
   @ApiPropertyOptional({ example: 'segment' })
   @IsOptional()
   @IsString()
