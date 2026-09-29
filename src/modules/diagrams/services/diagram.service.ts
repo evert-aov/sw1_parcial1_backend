@@ -150,6 +150,7 @@ export class DiagramService {
           isAnchor: nodeDto.isAnchor || false,
           assocMainConnId: nodeDto.assocMainConnId || null,
           nodeType: nodeDto.nodeType || 'class',
+          activations: nodeDto.activations || [],
         });
         await manager.save(node);
 
@@ -204,6 +205,7 @@ export class DiagramService {
             sourceMultiplicity: connDto.sourceMultiplicity || '1',
             targetMultiplicity: connDto.targetMultiplicity || '0..*',
             assocAnchorNodeId: connDto.assocAnchorNodeId || null,
+            messages: connDto.messages || [],
           }),
         );
         await manager.save(connections);

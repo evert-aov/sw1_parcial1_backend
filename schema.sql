@@ -105,7 +105,9 @@ CREATE TABLE IF NOT EXISTS public.uml_nodes (
     height INTEGER,
     color VARCHAR(50) DEFAULT '#FFFDDD',
     is_anchor BOOLEAN DEFAULT FALSE NOT NULL,
-    assoc_main_conn_id VARCHAR(100)
+    assoc_main_conn_id VARCHAR(100),
+    node_type VARCHAR(30) DEFAULT 'class' NOT NULL,
+    activations JSONB DEFAULT '[]' NOT NULL
 );
 
 -- ==============================================================================
@@ -150,7 +152,8 @@ CREATE TABLE IF NOT EXISTS public.uml_connections (
     name VARCHAR(100),
     source_multiplicity VARCHAR(20) DEFAULT '1' NOT NULL,
     target_multiplicity VARCHAR(20) DEFAULT '0..*' NOT NULL,
-    assoc_anchor_node_id VARCHAR(100)
+    assoc_anchor_node_id VARCHAR(100),
+    messages JSONB DEFAULT '[]' NOT NULL
 );
 
 -- ==============================================================================

@@ -46,6 +46,9 @@ export class UmlNode {
   @Column({ name: 'node_type', type: 'varchar', length: 30, default: 'class' })
   nodeType: string;
 
+  @Column({ type: 'jsonb', default: () => "'[]'", nullable: true })
+  activations: any[];
+
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.nodes, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'diagram_id' })
   diagram: Diagram;

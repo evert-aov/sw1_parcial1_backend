@@ -8,6 +8,23 @@ import {
 import type { Diagram } from './diagram.entity';
 import type { UmlNode } from './uml-node.entity';
 
+export type UmlMessageType = 'sync' | 'async' | 'reply' | 'create';
+export type UmlMessageDirection = 'forward' | 'reverse';
+
+export interface UmlMessage {
+  id: string;
+  sequenceNumber: string;
+  functionName: string;
+  parameters?: string;
+  returnType?: string;
+  isReturn?: boolean;
+  type?: UmlMessageType | string;
+  direction?: UmlMessageDirection | string;
+  orderIndex?: number;
+  positionY?: number;
+  color?: string;
+}
+
 @Entity('uml_connections')
 export class UmlConnection {
   @PrimaryColumn({ type: 'varchar', length: 100 })
@@ -45,6 +62,9 @@ export class UmlConnection {
 
   @Column({ name: 'assoc_anchor_node_id', type: 'varchar', length: 100, nullable: true })
   assocAnchorNodeId: string | null;
+
+  @Column({ type: 'jsonb', default: () => "'[]'", nullable: true })
+  messages: UmlMessage[];
 
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.connections, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'diagram_id' })

@@ -55,6 +55,7 @@ export class DiagramResponseDto {
       isAnchor: node.isAnchor,
       assocMainConnId: node.assocMainConnId,
       nodeType: node.nodeType || 'class',
+      activations: node.activations || [],
       attributes: (node.attributes || [])
         .sort((a, b) => a.orderIndex - b.orderIndex)
         .map((a) => ({
@@ -89,6 +90,7 @@ export class DiagramResponseDto {
       sourceMultiplicity: conn.sourceMultiplicity || '1',
       targetMultiplicity: conn.targetMultiplicity || '0..*',
       assocAnchorNodeId: conn.assocAnchorNodeId,
+      messages: conn.messages || [],
     }));
 
     return dto;

@@ -143,6 +143,68 @@ export class UmlNodeDto {
   @ValidateNested({ each: true })
   @Type(() => UmlMethodDto)
   methods?: UmlMethodDto[] = [];
+
+  @ApiPropertyOptional({ example: [] })
+  @IsOptional()
+  @IsArray()
+  activations?: any[] = [];
+}
+
+export class UmlMessageDto {
+  @ApiProperty({ example: 'msg_1740000000_1' })
+  @IsString()
+  @IsNotEmpty()
+  id: string;
+
+  @ApiProperty({ example: '1.1' })
+  @IsString()
+  @IsNotEmpty()
+  sequenceNumber: string;
+
+  @ApiProperty({ example: 'register' })
+  @IsString()
+  @IsNotEmpty()
+  functionName: string;
+
+  @ApiPropertyOptional({ example: 'data' })
+  @IsOptional()
+  @IsString()
+  parameters?: string = '';
+
+  @ApiPropertyOptional({ example: 'void' })
+  @IsOptional()
+  @IsString()
+  returnType?: string;
+
+  @ApiPropertyOptional({ example: false, default: false })
+  @IsOptional()
+  @IsBoolean()
+  isReturn?: boolean = false;
+
+  @ApiPropertyOptional({ example: 'sync', default: 'sync' })
+  @IsOptional()
+  @IsString()
+  type?: string = 'sync';
+
+  @ApiPropertyOptional({ example: 'forward', default: 'forward' })
+  @IsOptional()
+  @IsString()
+  direction?: string = 'forward';
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsOptional()
+  @IsNumber()
+  orderIndex?: number = 0;
+
+  @ApiPropertyOptional({ example: 100 })
+  @IsOptional()
+  @IsNumber()
+  positionY?: number;
+
+  @ApiPropertyOptional({ example: '#241C18' })
+  @IsOptional()
+  @IsString()
+  color?: string;
 }
 
 export class UmlConnectionDto {
@@ -200,6 +262,13 @@ export class UmlConnectionDto {
   @IsOptional()
   @IsString()
   assocAnchorNodeId?: string | null;
+
+  @ApiPropertyOptional({ type: [UmlMessageDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => UmlMessageDto)
+  messages?: UmlMessageDto[] = [];
 }
 
 export class SaveDiagramAstDto {
