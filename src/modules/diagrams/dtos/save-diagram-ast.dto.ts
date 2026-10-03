@@ -86,11 +86,11 @@ export class UmlNodeDto {
   @IsNotEmpty()
   id: string;
 
-  @ApiPropertyOptional({ example: 'Factura' })
+  @ApiProperty({ example: 'Factura' })
   @ValidateIf((o: UmlNodeDto) => !o.isAnchor)
   @IsNotEmpty()
   @IsString()
-  name?: string;
+  name: string;
 
   @ApiProperty({ example: 100 })
   @IsNumber()

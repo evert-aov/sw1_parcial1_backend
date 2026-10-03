@@ -587,7 +587,7 @@ export class CollaborationGateway
         }
         return {
           id: String(n.id),
-          name: n.name !== undefined && n.name !== null ? String(n.name) : (n.isAnchor ? 'Anchor' : (diagramType === 'sequence' ? '' : 'ClassName')),
+          name: n.name && String(n.name).trim() ? String(n.name) : (n.isAnchor ? 'Anchor' : (diagramType === 'sequence' ? (nodeType === 'actor' ? 'actor_1' : 'lifeline_1') : 'ClassName')),
           positionX: Number(n.position?.x ?? n.positionX ?? 0),
           positionY: Number(n.position?.y ?? n.positionY ?? 0),
           width: Number(n.width ?? (n.isAnchor ? 0 : (nodeType === 'lifeline' ? 140 : 220))),
@@ -634,7 +634,10 @@ export class CollaborationGateway
           sourceMultiplicity: diagramType === 'sequence' ? '' : (c.sourceMultiplicity || ''),
           targetMultiplicity: diagramType === 'sequence' ? '' : (c.targetMultiplicity || ''),
           assocAnchorNodeId: c.assocAnchorNodeId || null,
-          messages: c.messages || [],
+          messages: (c.messages || []).map((m: any) => ({
+            ...m,
+            functionName: m.functionName && String(m.functionName).trim() ? String(m.functionName) : 'msj',
+          })),
         };
       }),
     };
