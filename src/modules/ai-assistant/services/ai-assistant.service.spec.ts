@@ -977,4 +977,42 @@ describe('AiAssistantService', () => {
       expect(res.defaultModel).toBe('gemini-2.5-flash');
     });
   });
+
+  describe('resolveDiagramType y getSystemInstructionForType', () => {
+    it('debe resolver diagramType explícito para secuencia, casos de uso, paquetes y comunicación', () => {
+      expect(service.resolveDiagramType({ diagramType: 'sequence' })).toBe('sequence');
+      expect(service.resolveDiagramType({ diagramType: 'secuencia' })).toBe('sequence');
+      expect(service.resolveDiagramType({ diagramType: 'use_case' })).toBe('use_case');
+      expect(service.resolveDiagramType({ diagramType: 'casos_de_uso' })).toBe('use_case');
+      expect(service.resolveDiagramType({ diagramType: 'communication' })).toBe('communication');
+      expect(service.resolveDiagramType({ diagramType: 'comunicacion' })).toBe('communication');
+      expect(service.resolveDiagramType({ diagramType: 'package' })).toBe('package');
+      expect(service.resolveDiagramType({ diagramType: 'paquetes' })).toBe('package');
+      expect(service.resolveDiagramType({ diagramType: 'class' })).toBe('class');
+    });
+
+    it('debe inferir el tipo a partir de palabras clave en el prompt', () => {
+      expect(service.resolveDiagramType({ prompt: 'Dibuja un diagrama de secuencia para login' })).toBe('sequence');
+      expect(service.resolveDiagramType({ prompt: 'Genera casos de uso para venta con actor Cliente' })).toBe('use_case');
+      expect(service.resolveDiagramType({ prompt: 'Organiza la arquitectura en paquetes por capas' })).toBe('package');
+      expect(service.resolveDiagramType({ prompt: 'Modela la interacción con diagrama de comunicación BCE' })).toBe('communication');
+      expect(service.resolveDiagramType({ prompt: 'Crea una tabla Producto con id y precio' })).toBe('class');
+    });
+
+    it('debe inferir el tipo a partir de los nodos existentes', () => {
+      expect(service.resolveDiagramType({ currentNodes: [{ id: 'node_1', nodeType: 'lifeline', name: ':AuthService' }] })).toBe('sequence');
+      expect(service.resolveDiagramType({ currentNodes: [{ id: 'node_1', nodeType: 'use_case', name: 'Comprar' }] })).toBe('use_case');
+      expect(service.resolveDiagramType({ currentNodes: [{ id: 'node_1', nodeType: 'package', name: 'controllers' }] })).toBe('package');
+      expect(service.resolveDiagramType({ currentNodes: [{ id: 'node_1', nodeType: 'boundary', name: 'LoginForm' }] })).toBe('communication');
+    });
+
+    it('debe devolver la instrucción especializada adecuada para cada tipo', () => {
+      expect(service.getSystemInstructionForType('sequence')).toContain('DIAGRAMAS DE SECUENCIA');
+      expect(service.getSystemInstructionForType('use_case')).toContain('DIAGRAMAS DE CASOS DE USO');
+      expect(service.getSystemInstructionForType('communication')).toContain('DIAGRAMAS DE COMUNICACIÓN');
+      expect(service.getSystemInstructionForType('package')).toContain('DIAGRAMAS DE PAQUETES');
+      expect(service.getSystemInstructionForType('class')).toContain('diagramas de clases UML');
+    });
+  });
 });
+

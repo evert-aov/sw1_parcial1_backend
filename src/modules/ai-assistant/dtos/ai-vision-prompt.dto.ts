@@ -88,4 +88,13 @@ export class AiVisionPromptDto {
   @IsOptional()
   @IsString()
   model?: string;
+
+  @ApiProperty({
+    description: 'Tipo de diagrama UML (class, use_case, sequence, communication, package)',
+    required: false,
+    example: 'class',
+  })
+  @IsOptional()
+  @IsString()
+  diagramType?: string;
 }

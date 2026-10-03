@@ -86,11 +86,11 @@ export class UmlNodeDto {
   @IsNotEmpty()
   id: string;
 
-  @ApiProperty({ example: 'Factura' })
+  @ApiPropertyOptional({ example: 'Factura' })
   @ValidateIf((o: UmlNodeDto) => !o.isAnchor)
-  @IsString()
   @IsNotEmpty()
-  name: string;
+  @IsString()
+  name?: string;
 
   @ApiProperty({ example: 100 })
   @IsNumber()
@@ -248,15 +248,15 @@ export class UmlConnectionDto {
   @IsString()
   name?: string | null;
 
-  @ApiPropertyOptional({ example: '1' })
+  @ApiPropertyOptional({ example: '' })
   @IsOptional()
   @IsString()
-  sourceMultiplicity?: string = '1';
+  sourceMultiplicity?: string = '';
 
-  @ApiPropertyOptional({ example: '0..*' })
+  @ApiPropertyOptional({ example: '' })
   @IsOptional()
   @IsString()
-  targetMultiplicity?: string = '0..*';
+  targetMultiplicity?: string = '';
 
   @ApiPropertyOptional({ example: null })
   @IsOptional()

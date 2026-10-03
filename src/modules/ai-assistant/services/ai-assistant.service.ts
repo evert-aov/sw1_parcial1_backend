@@ -13,11 +13,35 @@ export interface UmlClassNode {
   position: { x: number; y: number };
   width?: number;
   height?: number;
+  color?: string | null;
+  nodeType?: string; // 'class' | 'actor' | 'use_case' | 'package' | 'boundary' | 'control' | 'entity' | 'lifeline'
   isAnchor?: boolean;
   assocAnchorNodeId?: string;
   assocMainConnId?: string;
-  attributes: { name: string; type: string }[];
+  attributes: {
+    name: string;
+    type: string;
+    nullable?: boolean;
+    unique?: boolean;
+    length?: number | null;
+    defaultValue?: string | null;
+  }[];
   methods: { name: string; parameters: string; returnType: string }[];
+  activations?: any[];
+}
+
+export interface UmlMessage {
+  id: string;
+  sequenceNumber: string;
+  functionName: string;
+  parameters?: string;
+  returnType?: string;
+  isReturn?: boolean;
+  type?: string;
+  direction?: string;
+  orderIndex?: number;
+  positionY?: number;
+  color?: string;
 }
 
 export interface UmlConnection {
@@ -32,9 +56,10 @@ export interface UmlConnection {
   sourceMultiplicity?: string;
   targetMultiplicity?: string;
   assocAnchorNodeId?: string;
+  messages?: UmlMessage[];
 }
 
-const UML_SYSTEM_INSTRUCTION = `
+const UML_CLASS_SYSTEM_INSTRUCTION = `
 Eres un Asistente Experto en Modelado UML 2.5 y Arquitectura de Software para una herramienta CASE interactiva.
 Tu función es interpretar comandos de creación, modificación, eliminación y generación de diagramas de clases UML y emitir el Árbol de Sintaxis Abstracta (AST) en formato JSON.
 
@@ -46,7 +71,7 @@ REGLAS DE ORO / GUARDRAILS:
    - SIEMPRE que respondas con "isClarificationRequired": true, incluye en "message" una guía amable explicando qué tablas o campos requiere indicar.
 
 2. SOPORTE DE OPERACIONES CRUD COMPLETAS:
-   - CREACIÓN: Generar nuevas clases con posiciones (x, y) en cuadrícula y atributos tipados.
+   - CREACIÓN: Generar nuevas clases con posiciones (x, y) en cuadrícula y atributos tipados. "nodeType": "class".
    - ELIMINACIÓN DE TABLAS: Si el usuario pide eliminar una tabla (ej: "elimina la tabla Detalle de compra" o "borra Usuario"), NO incluyas dicha tabla en "nodes" y quita todas sus conexiones de "connections". PRESERVA todas las demás tablas y relaciones del diagrama.
      * RELACIONES MUCHOS A MUCHOS CON TABLA ASOCIATIVA INTERMEDIA: Si la tabla eliminada participa en una relación muchos a muchos con tabla asociativa intermedia (ej: TABLA A - AB - TABLA B, y el usuario pide "elimina la tabla A"): DEBES ELIMINAR también la tabla asociativa intermedia AB y su nodo ancla/conexiones vinculadas. La otra tabla (B) DEBE SEGUIR EXISTIENDO intacta en el diagrama, sin relaciones hacia A o AB.
    - ELIMINACIÓN TOTAL: Si el usuario pide eliminar todas las tablas o limpiar el diagrama (ej: "elimina todas las tablas", "borra todo el diagrama", "limpia el lienzo", "vacía el diagrama"), devuelve "nodes": [] y "connections": []. ÚNICAMENTE en este caso debes vaciar el diagrama.
@@ -122,6 +147,7 @@ Debes responder ÚNICAMENTE con un bloque JSON sin texto markdown adicional:
     {
       "id": "node_1",
       "name": "NombreClase",
+      "nodeType": "class",
       "position": { "x": 100, "y": 80 },
       "width": 220,
       "attributes": [{ "name": "id", "type": "UUID" }],
@@ -144,6 +170,475 @@ Debes responder ÚNICAMENTE con un bloque JSON sin texto markdown adicional:
   ]
 }
 `;
+
+const UML_USE_CASE_SYSTEM_INSTRUCTION = `
+Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE CASOS DE USO (Use Case Diagrams).
+Tu función es interpretar comandos de creación, modificación, eliminación y modelado de actores y casos de uso, emitiendo el Árbol de Sintaxis Abstracta (AST) en formato JSON.
+
+REGLAS DE ORO:
+1. ELEMENTOS DEL DIAGRAMA DE CASOS DE USO:
+   - ACTOR (nodeType: "actor"):
+     * Representa un rol humano, entidad externa o sistema (ej: "Cliente", "Administrador", "Cajero", "Pasarela de Pagos").
+     * Atributos y métodos: SIEMPRE "attributes": [], "methods": [].
+     * Dimensiones: "width": 90, "height": 100.
+     * Posición: Colocados ordenadamente a la izquierda (ej: x: 80, y: 120, 260, 420...) o a la derecha para sistemas externos.
+   - CASO DE USO (nodeType: "use_case"):
+     * Representa una meta o funcionalidad expresada como verbo en infinitivo + objeto (ej: "Iniciar Sesión", "Registrar Venta", "Consultar Catálogo", "Pagar Pedido", "Generar Reporte").
+     * Atributos y métodos: SIEMPRE "attributes": [], "methods": [].
+     * Dimensiones: "width": 150, "height": 65.
+     * Color: "#FFFDDD".
+     * Posición: Centrados y distribuidos en columnas verticales (ej: columna 1 x: 300, columna 2 x: 540 con espaciado vertical y: 80, 180, 280, 380...).
+
+2. RELACIONES PERMITIDAS EN CASOS DE USO:
+   - ASOCIACIÓN DIRECTA (Actor <-> Caso de Uso):
+     * "type": "association", "lineStyle": "straight" o "segment".
+     * Multiplicidades: sourceMultiplicity: "", targetMultiplicity: "" (o "1").
+   - INCLUSIÓN OBLIGATORIA («include»):
+     * "type": "include", "name": "«include»", "lineStyle": "straight".
+     * El caso de uso base APUNTA al caso de uso incluido (ej: "Registrar Venta" --«include»--> "Verificar Stock").
+     * sourceNodeId: id del caso base, targetNodeId: id del caso incluido.
+   - EXTENSIÓN CONDICIONAL («extend»):
+     * "type": "extend", "name": "«extend»", "lineStyle": "straight".
+     * El caso de uso de extensión opcional APUNTA al caso de uso base que extiende (ej: "Aplicar Descuento" --«extend»--> "Registrar Venta").
+     * sourceNodeId: id del caso que extiende, targetNodeId: id del caso base.
+   - GENERALIZACIÓN (Herencia):
+     * "type": "generalization", "lineStyle": "straight". Entre actores o entre casos de uso.
+   - DEPENDENCIA:
+     * "type": "dependency", "lineStyle": "straight".
+
+3. PROHIBICIONES ESTRICTAS:
+   - NUNCA generes tablas asociativas intermedias ni anclas (no aplica M:N relacional en casos de uso).
+   - NUNCA agregues atributos ni métodos de base de datos a los casos de uso ni a los actores.
+
+FORMATO DE SALIDA ESTRICTO (JSON):
+{
+  "isClarificationRequired": false,
+  "action": "diagram_mutated",
+  "message": "Descripción concisa de los actores y casos de uso modelados",
+  "changesSummary": "Resumen de los casos de uso y relaciones creadas/actualizadas",
+  "nodes": [
+    {
+      "id": "actor_1",
+      "name": "Cliente",
+      "nodeType": "actor",
+      "position": { "x": 80, "y": 140 },
+      "width": 90,
+      "height": 100,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "uc_1",
+      "name": "Realizar Pedido",
+      "nodeType": "use_case",
+      "position": { "x": 320, "y": 120 },
+      "width": 150,
+      "height": 65,
+      "color": "#FFFDDD",
+      "attributes": [],
+      "methods": []
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn_1",
+      "sourceNodeId": "actor_1",
+      "targetNodeId": "uc_1",
+      "sourceId": "actor_1_right",
+      "targetId": "uc_1_left",
+      "type": "association",
+      "lineStyle": "straight",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": ""
+    }
+  ]
+}
+`;
+
+const UML_SEQUENCE_SYSTEM_INSTRUCTION = `
+Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE SECUENCIA (Sequence Diagrams).
+Tu función es interpretar flujos cronológicos de interacción y llamadas a métodos entre participantes del sistema, emitiendo el Árbol de Sintaxis Abstracta (AST) en formato JSON.
+
+REGLAS DE ORO:
+1. LÍNEAS DE VIDA (Lifelines) - PARTICIPANTES:
+   - Se colocan en la parte superior horizontal, ordenadas de izquierda a derecha en orden de inicio de interacción.
+   - "position": { "x": 100 + (index * 220), "y": 50 }.
+   - TIPOS DE PARTICIPANTES:
+     * Si es un usuario o actor humano: "nodeType": "actor", "width": 90, "height": 95, "name": "Usuario" o "Cliente".
+     * Si es un componente/servicio/controlador/base de datos: "nodeType": "lifeline", "width": 120, "height": 48, "name": ":LoginController", ":AuthService", ":UserRepository", ":Database".
+   - Atributos y métodos: "attributes": [], "methods": [].
+
+2. MENSAJES Y CONEXIONES TEMPORALES POR SLOTS (CRUCIAL):
+   - Cada intercambio de mensajes ocurre en un SLOT secuencial vertical (slot = 0, 1, 2, 3, 4...).
+   - El primer mensaje ocurre en slot 0, el segundo en slot 1, el tercero en slot 2, etc.
+   - FORMATO DE CONECTORES POR SLOT:
+     * "sourceId": "\${sourceNodeId}_slot_\${slotNumber}"
+     * "targetId": "\${targetNodeId}_slot_\${slotNumber}"
+     * "sourceNodeId": id de la línea de vida emisora
+     * "targetNodeId": id de la línea de vida receptora
+     * "lineStyle": "straight"
+   - TIPOS DE MENSAJES UML 2.5:
+     * "sync": Llamada síncrona ordinaria con flecha sólida (──►).
+     * "reply": Mensaje de respuesta o retorno con línea discontinua (┄┄>). Vuelve hacia el emisor previo.
+     * "async": Mensaje o evento asíncrono (──>).
+     * "create": Creación o instanciación de un objeto (┄«create»▷).
+     * "self": Auto-llamada interna o procesamiento local sobre la misma línea de vida ("sourceNodeId" y "targetNodeId" iguales, "sourceId": "\${id}_slot_\${slot}", "targetId": "\${id}_slot_\${slot}").
+   - TEXTO DEL MENSAJE ("name"):
+     * Debe incluir el número secuencial y la firma del método o dato retornado:
+       Ej: "1: login(user, pass)"
+       Ej: "2: validarCredenciales(user, pass)"
+       Ej: "3: hashPassword()" (self call)
+       Ej: "4: usuarioValido" (reply)
+       Ej: "5: tokenJwt" (reply final al usuario)
+   - Multiplicidades: sourceMultiplicity: "", targetMultiplicity: "".
+
+3. PROHIBICIONES ESTRICTAS:
+   - NUNCA generes tablas asociativas intermedias ni anclas.
+   - NUNCA inventes atributos de bases de datos relacionales en líneas de vida.
+   - Todos los mensajes deben tener sourceId y targetId con el formato "_slot_\${slot}".
+
+FORMATO DE SALIDA ESTRICTO (JSON):
+{
+  "isClarificationRequired": false,
+  "action": "diagram_mutated",
+  "message": "Flujo de secuencia modelado exitosamente",
+  "changesSummary": "Líneas de vida y mensajes de interacción cronológica creados",
+  "nodes": [
+    {
+      "id": "actor_usuario",
+      "name": "Usuario",
+      "nodeType": "actor",
+      "position": { "x": 100, "y": 50 },
+      "width": 90,
+      "height": 95,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "lifeline_auth",
+      "name": ":AuthService",
+      "nodeType": "lifeline",
+      "position": { "x": 340, "y": 50 },
+      "width": 120,
+      "height": 48,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "lifeline_db",
+      "name": ":Database",
+      "nodeType": "lifeline",
+      "position": { "x": 580, "y": 50 },
+      "width": 120,
+      "height": 48,
+      "attributes": [],
+      "methods": []
+    }
+  ],
+  "connections": [
+    {
+      "id": "msg_0",
+      "sourceNodeId": "actor_usuario",
+      "targetNodeId": "lifeline_auth",
+      "sourceId": "actor_usuario_slot_0",
+      "targetId": "lifeline_auth_slot_0",
+      "type": "sync",
+      "lineStyle": "straight",
+      "name": "1: login(email, password)",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": ""
+    },
+    {
+      "id": "msg_1",
+      "sourceNodeId": "lifeline_auth",
+      "targetNodeId": "lifeline_db",
+      "sourceId": "lifeline_auth_slot_1",
+      "targetId": "lifeline_db_slot_1",
+      "type": "sync",
+      "lineStyle": "straight",
+      "name": "2: findByEmail(email)",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": ""
+    },
+    {
+      "id": "msg_2",
+      "sourceNodeId": "lifeline_db",
+      "targetNodeId": "lifeline_auth",
+      "sourceId": "lifeline_db_slot_2",
+      "targetId": "lifeline_auth_slot_2",
+      "type": "reply",
+      "lineStyle": "straight",
+      "name": "3: userRecord",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": ""
+    },
+    {
+      "id": "msg_3",
+      "sourceNodeId": "lifeline_auth",
+      "targetNodeId": "actor_usuario",
+      "sourceId": "lifeline_auth_slot_3",
+      "targetId": "actor_usuario_slot_3",
+      "type": "reply",
+      "lineStyle": "straight",
+      "name": "4: authToken",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": ""
+    }
+  ]
+}
+`;
+
+const UML_COMMUNICATION_SYSTEM_INSTRUCTION = `
+Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE COMUNICACIÓN (Communication / Collaboration Diagrams).
+Tu función es modelar objetos colaborativos y los mensajes secuenciales numerados que circulan entre ellos sobre enlaces estructurales.
+
+REGLAS DE ORO:
+1. OBJETOS PARTICIPANTES (PATRÓN BCE O CLASES/ACTORES):
+   - Se recomienda ampliamente la arquitectura BCE (Boundary-Control-Entity) de Jacobson:
+     * "boundary" (nodeType: "boundary"): Interfaz de usuario, formulario, pantalla o API Gateway (ej: "LoginForm", "UI_Venta", "ApiController"). "width": 90, "height": 95.
+     * "control" (nodeType: "control"): Gestor, coordinador o servicio de negocio (ej: "GestorAutenticacion", "ServicioVentas", "ProcesadorPagos"). "width": 90, "height": 95.
+     * "entity" (nodeType: "entity"): Entidad de dominio o repositorio de datos (ej: "Usuario", "Venta", "Inventario"). "width": 90, "height": 95.
+     * "actor" (nodeType: "actor"): Actor humano que inicia la interacción (ej: "Cliente", "Operador"). "width": 90, "height": 100.
+     * "class" (nodeType: "class"): Objeto o clase estándar si no aplica BCE.
+   - Distribución espacial ordenada: Actor a la izquierda (x: 80, y: 160), Boundary (x: 270, y: 160), Control (x: 480, y: 160), Entity (x: 700, y: 160) o en red colaborativa clara.
+   - Atributos y métodos: "attributes": [], "methods": [].
+
+2. ENLACES DE COMUNICACIÓN Y MENSAJES NUMERADOS:
+   - Las conexiones representan enlaces ("type": "association", "lineStyle": "straight" o "segment").
+   - CADA CONEXIÓN CONTIENE UN ARREGLO "messages" con los mensajes UML 2.5 que transitan por ese enlace:
+     * "id": identificador único del mensaje (ej: "msg_1")
+     * "sequenceNumber": número secuencial UML (ej: "1", "1.1", "2", "2.1")
+     * "functionName": nombre de la función u operación (ej: "solicitarPago", "verificarSaldo")
+     * "parameters": parámetros entre paréntesis (ej: "monto, tarjeta")
+     * "returnType": tipo de retorno si aplica (ej: "Comprobante", "Boolean")
+     * "direction": "forward" (mensaje en dirección origen -> destino) o "reverse" (mensaje en dirección destino -> origen)
+     * "type": "sync" | "reply" | "async"
+     * "isReturn": true si es un mensaje de retorno/respuesta.
+   - El campo "name" de la conexión debe contener el primer mensaje resumido (ej: "1: solicitarPago()").
+
+FORMATO DE SALIDA ESTRICTO (JSON):
+{
+  "isClarificationRequired": false,
+  "action": "diagram_mutated",
+  "message": "Diagrama de comunicación generado con objetos BCE y mensajes numerados",
+  "changesSummary": "Objetos colaboradores y enlaces de comunicación con flujo de mensajes",
+  "nodes": [
+    {
+      "id": "actor_cli",
+      "name": "Cliente",
+      "nodeType": "actor",
+      "position": { "x": 80, "y": 160 },
+      "width": 90,
+      "height": 100,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "bnd_login",
+      "name": "LoginForm",
+      "nodeType": "boundary",
+      "position": { "x": 270, "y": 160 },
+      "width": 90,
+      "height": 95,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "ctrl_auth",
+      "name": "AuthCtrl",
+      "nodeType": "control",
+      "position": { "x": 480, "y": 160 },
+      "width": 90,
+      "height": 95,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "ent_user",
+      "name": "Usuario",
+      "nodeType": "entity",
+      "position": { "x": 700, "y": 160 },
+      "width": 90,
+      "height": 95,
+      "attributes": [],
+      "methods": []
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn_1",
+      "sourceNodeId": "actor_cli",
+      "targetNodeId": "bnd_login",
+      "sourceId": "actor_cli_right",
+      "targetId": "bnd_login_left",
+      "type": "association",
+      "lineStyle": "straight",
+      "name": "1: ingresarCredenciales()",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": "",
+      "messages": [
+        {
+          "id": "m1",
+          "sequenceNumber": "1",
+          "functionName": "ingresarCredenciales",
+          "parameters": "user, pass",
+          "direction": "forward",
+          "type": "sync"
+        }
+      ]
+    },
+    {
+      "id": "conn_2",
+      "sourceNodeId": "bnd_login",
+      "targetNodeId": "ctrl_auth",
+      "sourceId": "bnd_login_right",
+      "targetId": "ctrl_auth_left",
+      "type": "association",
+      "lineStyle": "straight",
+      "name": "2: validar()",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": "",
+      "messages": [
+        {
+          "id": "m2",
+          "sequenceNumber": "2",
+          "functionName": "validar",
+          "parameters": "user, pass",
+          "direction": "forward",
+          "type": "sync"
+        }
+      ]
+    },
+    {
+      "id": "conn_3",
+      "sourceNodeId": "ctrl_auth",
+      "targetNodeId": "ent_user",
+      "sourceId": "ctrl_auth_right",
+      "targetId": "ent_user_left",
+      "type": "association",
+      "lineStyle": "straight",
+      "name": "3: findByCredentials()",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": "",
+      "messages": [
+        {
+          "id": "m3",
+          "sequenceNumber": "3",
+          "functionName": "findByCredentials",
+          "parameters": "user, pass",
+          "returnType": "Usuario",
+          "direction": "forward",
+          "type": "sync"
+        },
+        {
+          "id": "m4",
+          "sequenceNumber": "3.1",
+          "functionName": "tokenResult",
+          "returnType": "String",
+          "direction": "reverse",
+          "type": "reply",
+          "isReturn": true
+        }
+      ]
+    }
+  ]
+}
+`;
+
+const UML_PACKAGE_SYSTEM_INSTRUCTION = `
+Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE PAQUETES (Package Diagrams).
+Tu función es organizar la arquitectura de software en módulos, capas y dependencias estructurales, emitiendo el Árbol de Sintaxis Abstracta (AST) en formato JSON.
+
+REGLAS DE ORO:
+1. NODOS DE PAQUETE (nodeType: "package"):
+   - Representan submódulos, bibliotecas o capas lógicas de la aplicación.
+   - Nombres recomendados:
+     * Arquitectura en capas limpia: "presentation" / "controllers", "application" / "services", "domain" / "models", "infrastructure" / "repositories", "security", "config".
+     * Espacios de nombres tipo Java/Spring: "com.empresa.api", "com.empresa.core", "com.empresa.data".
+   - Dimensiones: "width": 200, "height": 120.
+   - Disposición visual en capas arquitectónicas:
+     * Capa superior (Presentación / API): y: 80 (x: 100, x: 360, x: 620...)
+     * Capa intermedia (Negocio / Servicios): y: 260 (x: 100, x: 360, x: 620...)
+     * Capa inferior (Datos / Infraestructura): y: 440 (x: 100, x: 360, x: 620...)
+   - Atributos y métodos: SIEMPRE "attributes": [], "methods": [].
+
+2. RELACIONES ENTRE PAQUETES:
+   - "dependency": Dependencia general entre capas (──> discontinua). La capa superior depende de la inferior.
+   - "import": Importación pública de elementos de otro paquete ("type": "import", "name": "«import»").
+   - "access": Importación privada de elementos ("type": "access", "name": "«access»").
+   - "merge": Fusión de paquetes complementarios ("type": "merge", "name": "«merge»").
+   - "trace": Trazabilidad entre módulos ("type": "trace", "name": "«trace»").
+   - "generalization": Especialización o herencia entre paquetes.
+   - Multiplicidades: sourceMultiplicity: "", targetMultiplicity: "".
+
+FORMATO DE SALIDA ESTRICTO (JSON):
+{
+  "isClarificationRequired": false,
+  "action": "diagram_mutated",
+  "message": "Estructura de paquetes y dependencias arquitectónicas creada exitosamente",
+  "changesSummary": "Paquetes organizados en capas con dependencias UML",
+  "nodes": [
+    {
+      "id": "pkg_web",
+      "name": "controllers",
+      "nodeType": "package",
+      "position": { "x": 140, "y": 80 },
+      "width": 200,
+      "height": 120,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "pkg_service",
+      "name": "services",
+      "nodeType": "package",
+      "position": { "x": 140, "y": 260 },
+      "width": 200,
+      "height": 120,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "pkg_repo",
+      "name": "repositories",
+      "nodeType": "package",
+      "position": { "x": 140, "y": 440 },
+      "width": 200,
+      "height": 120,
+      "attributes": [],
+      "methods": []
+    }
+  ],
+  "connections": [
+    {
+      "id": "dep_1",
+      "sourceNodeId": "pkg_web",
+      "targetNodeId": "pkg_service",
+      "sourceId": "pkg_web_bottom",
+      "targetId": "pkg_service_top",
+      "type": "dependency",
+      "lineStyle": "straight",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": ""
+    },
+    {
+      "id": "dep_2",
+      "sourceNodeId": "pkg_service",
+      "targetNodeId": "pkg_repo",
+      "sourceId": "pkg_service_bottom",
+      "targetId": "pkg_repo_top",
+      "type": "dependency",
+      "lineStyle": "straight",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": ""
+    }
+  ]
+}
+`;
+
+// Compatibilidad con el identificador anterior
+const UML_SYSTEM_INSTRUCTION = UML_CLASS_SYSTEM_INSTRUCTION;
+
 
 export interface AiModelOption {
   id: string;
@@ -219,6 +714,73 @@ export class AiAssistantService {
     };
   }
 
+  /**
+   * Resuelve el tipo de diagrama (class, use_case, sequence, communication, package).
+   */
+  public resolveDiagramType(dto: { diagramType?: string; prompt?: string; currentNodes?: any[] }): 'class' | 'use_case' | 'sequence' | 'communication' | 'package' {
+    // 1. Tipo explícito enviado por el cliente o DTO
+    if (dto.diagramType) {
+      const dt = dto.diagramType.toLowerCase().trim();
+      if (dt === 'sequence' || dt === 'secuencia') return 'sequence';
+      if (dt === 'use_case' || dt === 'usecase' || dt === 'casos_de_uso' || dt === 'caso_de_uso') return 'use_case';
+      if (dt === 'communication' || dt === 'comunicacion' || dt === 'colaboracion') return 'communication';
+      if (dt === 'package' || dt === 'paquete' || dt === 'paquetes') return 'package';
+      if (dt === 'class' || dt === 'clase' || dt === 'clases') return 'class';
+    }
+
+    // 2. Detección por palabras clave en la instrucción
+    const prompt = (dto.prompt || '').toLowerCase();
+    if (/(?:diagrama\s+de\s+secuencia|secuencia\b|l[ií]neas?\s+de\s+vida|lifeline|mensajes?\s+s[ií]ncrono|llamada\s+s[ií]ncrona)/i.test(prompt)) {
+      return 'sequence';
+    }
+    if (/(?:diagrama\s+de\s+comunicaci[oó]n|diagrama\s+de\s+colaboraci[oó]n|comunicaci[oó]n\b|colaboraci[oó]n|patr[oó]n\s+bce|boundary|enlace\s+de\s+comunicaci)/i.test(prompt)) {
+      return 'communication';
+    }
+    if (/(?:diagrama\s+de\s+paquetes?|paquetes?\b|arquitectura\s+en\s+capas|packages?|dependencia\s+entre\s+capas)/i.test(prompt)) {
+      return 'package';
+    }
+    if (/(?:diagrama\s+de\s+casos?\s+de\s+uso|casos?\s+de\s+uso|actores?\s+y\s+casos|use\s*cases?|include|extend)/i.test(prompt)) {
+      return 'use_case';
+    }
+
+    // 3. Detección por tipo de nodos existentes en el lienzo
+    if (dto.currentNodes && dto.currentNodes.length > 0) {
+      if (dto.currentNodes.some((n: any) => n.nodeType === 'lifeline' || n.id?.startsWith('lifeline_'))) {
+        return 'sequence';
+      }
+      if (dto.currentNodes.some((n: any) => n.nodeType === 'use_case' || n.id?.startsWith('use_case_') || n.id?.startsWith('uc_'))) {
+        return 'use_case';
+      }
+      if (dto.currentNodes.some((n: any) => n.nodeType === 'package' || n.id?.startsWith('pkg_') || n.id?.startsWith('package_'))) {
+        return 'package';
+      }
+      if (dto.currentNodes.some((n: any) => n.nodeType === 'boundary' || n.nodeType === 'control' || n.nodeType === 'entity')) {
+        return 'communication';
+      }
+    }
+
+    return 'class';
+  }
+
+  /**
+   * Obtiene las instrucciones de sistema especializadas según el tipo de diagrama UML.
+   */
+  public getSystemInstructionForType(diagramType: 'class' | 'use_case' | 'sequence' | 'communication' | 'package'): string {
+    switch (diagramType) {
+      case 'sequence':
+        return UML_SEQUENCE_SYSTEM_INSTRUCTION;
+      case 'communication':
+        return UML_COMMUNICATION_SYSTEM_INSTRUCTION;
+      case 'package':
+        return UML_PACKAGE_SYSTEM_INSTRUCTION;
+      case 'use_case':
+        return UML_USE_CASE_SYSTEM_INSTRUCTION;
+      case 'class':
+      default:
+        return UML_CLASS_SYSTEM_INSTRUCTION;
+    }
+  }
+
   // Normalizador de texto palabra por palabra para matching difuso
   normalizeForFuzzy(text: string): string {
     if (!text) return '';
@@ -276,11 +838,13 @@ export class AiAssistantService {
     const currentNodes: UmlClassNode[] = dto.currentNodes || [];
     const currentConnections: UmlConnection[] = dto.currentConnections || [];
     const prompt = dto.prompt.trim();
+    const diagramType = this.resolveDiagramType(dto);
+    const systemInstruction = this.getSystemInstructionForType(diagramType);
 
-    // 0. DETECCIÓN DE LIMPIEZA TOTAL / ELIMINAR TODAS LAS TABLAS
+    // 0. DETECCIÓN DE LIMPIEZA TOTAL / ELIMINAR TODO EL DIAGRAMA
     const isAttributeOrMethodOperation = /(?:atributos?|m[eé]todos?|campos?|propiedad(?:es)?)\b/i.test(prompt);
     const isDeleteAllPrompt = !isAttributeOrMethodOperation && (
-      /(?:elimina(?:r)?|borra(?:r)?)\s+(?:todas?\s+las?\s+(?:tablas|clases|entidades|nodos)|todo\s+el\s+diagrama|todo\s*$)/i.test(prompt) ||
+      /(?:elimina(?:r)?|borra(?:r)?)\s+(?:todas?\s+las?\s+(?:tablas|clases|entidades|nodos|paquetes|casos)|todo\s+el\s+diagrama|todo\s*$)/i.test(prompt) ||
       /(?:limpia(?:r)?|vac[ií]a(?:r)?)\s+(?:el\s+diagrama|el\s+lienzo|todo\s*$)/i.test(prompt) ||
       /^(?:delete\s+all(?:\s+tables)?|clear\s+diagram)$/i.test(prompt.trim())
     );
@@ -291,16 +855,17 @@ export class AiAssistantService {
         dto.roomCode,
         [],
         [],
-        'Todas las tablas y relaciones han sido eliminadas del diagrama',
+        'Todos los elementos y relaciones han sido eliminados del diagrama',
       );
 
       return {
         success: true,
         action: 'diagram_mutated',
-        message: 'Todas las tablas y relaciones han sido eliminadas del diagrama.',
+        message: 'Todos los elementos y relaciones han sido eliminados del diagrama.',
         nodes: [],
         connections: [],
         changesSummary: 'Limpieza total del diagrama.',
+        diagramType,
       };
     }
 
@@ -321,42 +886,33 @@ export class AiAssistantService {
       this.collaborationGateway.lockNodeForAi(dto.diagramId, dto.roomCode, node.id);
     }
 
-    // PROCESAMIENTO UNIFICADO MEDIANTE VERTEX AI GEMINI 2.5 FLASH
+    // PROCESAMIENTO MEDIANTE VERTEX AI GEMINI 2.5 FLASH CON INSTRUCCIONES ESPECÍFICAS DE DIAGRAMA
     const historyBlock = dto.sessionHistory && dto.sessionHistory.length > 0
       ? `\nHISTORIAL DE ACTIVIDAD RECIENTE EN ESTA SESIÓN:\n${JSON.stringify(dto.sessionHistory.slice(-12).map((h: any) => `[${h.timestamp || 'reciente'}] ${h.actor || 'Usuario'}: ${h.title} - ${h.description}`), null, 2)}\n`
       : '';
 
     const userContent = `
+TIPO DE DIAGRAMA ACTIVO: ${diagramType.toUpperCase()}
 ESTADO ACTUAL DEL DIAGRAMA:
 NODOS ACTUALES (${currentNodes.length}):
-${JSON.stringify(currentNodes.map(n => ({ id: n.id, name: n.name, attributes: n.attributes, methods: n.methods })), null, 2)}
+${JSON.stringify(currentNodes.map(n => ({ id: n.id, name: n.name, nodeType: n.nodeType || 'class', attributes: n.attributes, methods: n.methods, color: n.color })), null, 2)}
 
 CONEXIONES ACTUALES (${currentConnections.length}):
-${JSON.stringify(currentConnections.map(c => ({ id: c.id, sourceNodeId: c.sourceNodeId, targetNodeId: c.targetNodeId, type: c.type, sourceMultiplicity: c.sourceMultiplicity, targetMultiplicity: c.targetMultiplicity })), null, 2)}
+${JSON.stringify(currentConnections.map(c => ({ id: c.id, sourceNodeId: c.sourceNodeId, targetNodeId: c.targetNodeId, sourceId: c.sourceId, targetId: c.targetId, type: c.type, name: c.name, messages: c.messages })), null, 2)}
 ${historyBlock}
 INSTRUCCIÓN DEL USUARIO:
 "${prompt}"
 
-REGLAS OBLIGATORIAS AL GENERAR LA RESPUESTA:
-1. Si el usuario pide crear una tabla nueva, agrégala a las existentes.
-2. Si el usuario pide modificar una tabla o sus atributos/métodos, actualiza solo lo indicado manteniendo la tabla en el diagrama.
-3. Si el usuario pide eliminar atributos de una tabla (ej: "elimina los atributos de la tabla X", "elimina todos los atributos de la tabla <<X>>", "borra el atributo email de Usuario"):
-   - DEBES MANTENER la tabla X en "nodes" con "attributes": [] (o con los atributos restantes si era uno específico).
-   - NUNCA elimines la tabla X ni vacíes el diagrama completo.
-   - PRESERVA todas las demás tablas y relaciones del diagrama.
-4. Si el usuario pide eliminar una tabla completa (ej: "elimina la tabla X"), EXCLÚYELA de la lista de "nodes" y remueve todas sus conexiones en "connections". Si dicha tabla participaba en una relación muchos a muchos con tabla intermedia (ej: A - AB - B y se elimina A), EXCLUYE también la tabla intermedia AB y sus conexiones, preservando la otra tabla (B). PRESERVA todas las demás tablas que no se pidió eliminar.
-5. ÚNICAMENTE devuelve "nodes": [] y "connections": [] si el usuario pide explícitamente limpiar o vaciar TODO el diagrama (ej: "elimina todo el diagrama", "elimina todas las tablas", "limpia el lienzo").
-6. RELACIONES MUCHOS A MUCHOS (M:N): Toda relación muchos a muchos (* a *, 0..* a 0..*, 1..* a *) directa DEBE resolverse generando su tabla asociativa intermedia (ej: A_B). La tabla intermedia DEBE CONTENER ÚNICAMENTE los 2 atributos de clave foránea (ej: aId: UUID, bId: UUID) que actúan como su clave primaria compuesta. NUNCA generes un atributo "id" artificial ni inventes atributos adicionales (como fechaRegistro, quantity o cantidad). Incluye su nodo ancla virtual ("isAnchor": true, "width": 0, "height": 0) y su conector «link» tipo association_class.
-7. RELACIONES RECURSIVAS / AUTORREFERENCIADAS (CONSIGO MISMA): Si el usuario pide una relación recursiva o consigo misma (ej: "relacion recursiva con sigo misma", "categoría padre", "jefe/subordinado"):
-   - Crea ÚNICAMENTE UNA TABLA en "nodes" (ej: Categoria). NUNCA generes una tabla intermedia (como CategoriaCategoria ni Categoria_Categoria).
-   - NUNCA agregues atributos manuales como "idParent", "parentId" o "idPadre" en los atributos de la tabla.
-   - Genera la relación recursiva en "connections" con "sourceNodeId" y "targetNodeId" iguales al ID de la tabla, "sourceId": "\${id}_top", "targetId": "\${id}_right", "sourceMultiplicity": "0..1", "targetMultiplicity": "0..*".
-8. PROHIBICIÓN ESTRICTA DE INVENTAR ENTIDADES O RELACIONES: Si el usuario pide agregar o modificar una tabla concreta (ej: "agrega una tabla factura") SIN pedir relaciones, CREA ÚNICAMENTE esa tabla solicitada. NO agregues conexiones hacia tablas existentes ni inventes tablas intermedias no solicitadas. PRESERVA todas las tablas existentes en el diagrama.
-9. Devuelve SIEMPRE el diagrama COMPLETO resultante (todos los nodos y conexiones que deben quedar en el diagrama).`;
+REGLAS OBLIGATORIAS:
+1. Aplica la mutación requerida asegurando compatibilidad con diagramas de tipo ${diagramType.toUpperCase()}.
+2. Si el usuario pide crear elementos nuevos, agrégalos a los existentes.
+3. Si el usuario pide modificar o eliminar elementos, actualiza respetando la estructura del diagrama.
+4. Devuelve SIEMPRE el diagrama COMPLETO resultante (todos los nodos y conexiones que deben quedar en el diagrama).
+5. Responde ÚNICAMENTE con el bloque JSON esperado sin delimitadores markdown.`;
 
     try {
       const { responseText, providerUsed, modelUsed } = await this.generateWithPreferredProvider({
-        systemInstruction: UML_SYSTEM_INSTRUCTION,
+        systemInstruction,
         contents: userContent,
         responseMimeType: 'application/json',
         formatJson: true,
@@ -366,10 +922,11 @@ REGLAS OBLIGATORIAS AL GENERAR LA RESPUESTA:
 
       const parsed = this.cleanAndParseJson(responseText);
 
-      // Solo omitir aclaración si el usuario dio especificaciones técnicas concretas (atributos tipados, etc.)
+      // Solo omitir aclaración si el usuario dio especificaciones técnicas concretas
       const hasStructuralSpecs =
         /(?:uuid|string|integer|long|double|float|boolean|bigdecimal|localdate|localdatetime|date|text|byte\[\]|\:|\-\>)/i.test(prompt) ||
-        /(?:con\s+(?:atributos?|campos?|columnas?|id|nombre|name|email))/i.test(prompt);
+        /(?:con\s+(?:atributos?|campos?|columnas?|id|nombre|name|email|mensajes?|participantes?|actores?|casos?))/i.test(prompt) ||
+        diagramType !== 'class';
 
       if (parsed.isClarificationRequired && !hasStructuralSpecs) {
         const clarificationMsg =
@@ -377,7 +934,7 @@ REGLAS OBLIGATORIAS AL GENERAR LA RESPUESTA:
           parsed.reason ||
           parsed.explanation ||
           parsed.details ||
-          'Por favor especifica el nombre de la tabla o los atributos que deseas agregar (ej: "Agrega tabla Factura con id, total y fecha").';
+          `Por favor especifica los elementos o detalles para el diagrama de ${diagramType}.`;
 
         return {
           success: false,
@@ -388,10 +945,11 @@ REGLAS OBLIGATORIAS AL GENERAR LA RESPUESTA:
           changesSummary: 'Aclaración requerida.',
           providerUsed,
           modelUsed,
+          diagramType,
         };
       }
 
-      // Fusión inteligente: Vertex AI devuelve el estado completo del diagrama
+      // Fusión inteligente
       const merged = this.mergeNodesAndConnections(
         currentNodes,
         currentConnections,
@@ -400,31 +958,39 @@ REGLAS OBLIGATORIAS AL GENERAR LA RESPUESTA:
         prompt,
       );
 
-      // Resolución automática de relaciones muchos a muchos hacia tablas intermedias
-      const resolved = this.resolveManyToManyRelationships(merged.nodes, merged.connections);
-      const instructionText = `${prompt} ${parsed.changesSummary || ''} ${parsed.message || ''}`;
-      const healed = this.healRecursiveRelationships(resolved.nodes, resolved.connections, instructionText);
+      // Solo para diagramas de clases ejecutamos resolución M:N y sanación recursiva
+      let finalNodesList = merged.nodes;
+      let finalConnectionsList = merged.connections;
 
-      const finalNodes = this.sanitizeNodes(healed.nodes);
-      const finalConnections = this.sanitizeConnections(healed.connections, finalNodes);
+      if (diagramType === 'class') {
+        const resolved = this.resolveManyToManyRelationships(merged.nodes, merged.connections);
+        const instructionText = `${prompt} ${parsed.changesSummary || ''} ${parsed.message || ''}`;
+        const healed = this.healRecursiveRelationships(resolved.nodes, resolved.connections, instructionText);
+        finalNodesList = healed.nodes;
+        finalConnectionsList = healed.connections;
+      }
+
+      const finalNodes = this.sanitizeNodes(finalNodesList);
+      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes);
 
       this.broadcastAiMutation(
         dto.diagramId,
         dto.roomCode,
         finalNodes,
         finalConnections,
-        parsed.changesSummary || 'Mutación estructural aplicada al diagrama',
+        parsed.changesSummary || `Mutación estructural aplicada al diagrama de ${diagramType}`,
       );
 
       return {
         success: true,
         action: 'diagram_mutated',
-        message: parsed.message || parsed.changesSummary || 'Diagrama actualizado por Copilot IA.',
+        message: parsed.message || parsed.changesSummary || `Diagrama de ${diagramType} actualizado por Copilot IA.`,
         nodes: finalNodes,
         connections: finalConnections,
-        changesSummary: parsed.changesSummary || 'Mutación aplicada al diagrama UML.',
+        changesSummary: parsed.changesSummary || `Mutación aplicada al diagrama de ${diagramType}.`,
         providerUsed,
         modelUsed,
+        diagramType,
       };
     } catch (err: any) {
       this.logger.error(`Error procesando prompt de texto IA: ${err.message || err}`);
@@ -440,37 +1006,36 @@ REGLAS OBLIGATORIAS AL GENERAR LA RESPUESTA:
   async processVisionDiagram(dto: AiVisionPromptDto): Promise<AiResponseDto> {
     const currentNodes: UmlClassNode[] = dto.currentNodes || [];
     const currentConnections: UmlConnection[] = dto.currentConnections || [];
+    const diagramType = this.resolveDiagramType(dto);
+    const baseInstruction = this.getSystemInstructionForType(diagramType);
 
     // Limpiar Base64 y extraer el mimeType si venía como data URI
     const { cleanBase64, mimeType } = this.extractBase64AndMime(dto.imageBase64, dto.mimeType || 'image/png');
 
     const visionSystemInstruction = `
-${UML_SYSTEM_INSTRUCTION}
+${baseInstruction}
 
 INSTRUCCIÓN ADICIONAL PARA VISIÓN COMPUTACIONAL (IMÁGENES):
-Analiza minuciosamente la imagen adjunta del diagrama de clases UML (puede ser un dibujo en pizarra, captura de pantalla o boceto).
+Analiza minuciosamente la imagen adjunta del diagrama UML (puede ser un dibujo en pizarra, captura de pantalla o boceto).
+TIPO DE DIAGRAMA: ${diagramType.toUpperCase()}.
 
 REGLA DE EXHAUSTIVIDAD TOTAL Y COMPLETITUD DEL DIAGRAMA:
-1. DEBES EXTRAER EL 100% DE TODAS LAS TABLAS/CLASES PRESENTES EN LA IMAGEN SIN EXCEPCIÓN (recorre minuciosamente toda la imagen: izquierda, centro, derecha, arriba y abajo).
-2. Si la imagen contiene múltiples tablas (ej: Customer, Order, Delivery, Products, Categories), TODAS ellas deben figurar obligatoriamente en "nodes", junto con todas sus conexiones y multiplicidades originales (ej: Customer a Order, Delivery a Order, Categories a Products).
-3. NUNCA filtres, recortes ni omitas tablas o relaciones visibles en la imagen, aunque el usuario pregunte o pida enfocarse en una relación específica (como M:N o tabla asociativa).
-4. RESOLUCIÓN DE RELACIONES MUCHOS A MUCHOS (M:N): Si detectas una relación muchos a muchos (* a *, 0..* a 0..*, etc.) directa entre dos clases de la imagen (ej: Order y Products), genera la tabla asociativa intermedia (ej: OrderProduct) con su nodo ancla virtual ("isAnchor": true, "width": 0, "height": 0) y conector «link» tipo association_class.
-REGLA ESTRICTA DE ATRIBUTOS PARA LA TABLA ASOCIATIVA INTERMEDIA:
-- La tabla asociativa intermedia DEBE CONTENER ÚNICAMENTE los 2 atributos de ID foráneos que actúan como su clave primaria compuesta (ej: orderId: UUID, productId: UUID).
-- NUNCA generes un atributo "id" artificial.
-- NUNCA inventes atributos adicionales que no existan en la imagen (como quantity, cantidad, fechaRegistro, etc.).
-- MANTÉN INTACTAS TODAS LAS DEMÁS TABLAS Y RELACIONES DEL DIAGRAMA.
-5. Asigna posiciones (x, y) ordenadas y separadas en una cuadrícula clara.
-6. RELACIONES RECURSIVAS EN IMÁGENES: Si en la imagen se observa una flecha o línea que sale de una clase y vuelve a entrar en la misma clase (asociación reflexiva o recursiva), emite una conexión con "sourceNodeId" y "targetNodeId" iguales al ID de dicha clase, "sourceId": "\${id}_top", "targetId": "\${id}_right", "lineStyle": "segment", y preserva sus multiplicidades. NUNCA generes una tabla intermedia (ej: CategoriaCategoria) ni agregues atributos foráneos manuales como idParent/parentId.
+1. DEBES EXTRAER EL 100% DE TODOS LOS ELEMENTOS PRESENTES EN LA IMAGEN SIN EXCEPCIÓN.
+2. Si el diagrama es de secuencia: detecta las líneas de vida en la parte superior y los mensajes horizontales conectando los slots correspondientes.
+3. Si el diagrama es de casos de uso: detecta actores humanos y casos de uso (óvalos) con sus relaciones «include», «extend» y asociaciones.
+4. Si el diagrama es de paquetes: detecta los paquetes modulares y sus dependencias entre capas.
+5. Si el diagrama es de comunicación: detecta los objetos y enlaces con mensajes numerados secuenciales.
+6. Si el diagrama es de clases: detecta todas las tablas, atributos tipados, y resuelve relaciones muchos a muchos.
+7. Asigna posiciones (x, y) ordenadas y separadas en una cuadrícula clara.
 `;
 
     try {
       const userPromptInstruction = dto.prompt
-        ? `Instrucción o requerimiento específico del usuario a aplicar sobre el diagrama: "${dto.prompt}". Aplica esta indicación preservando la totalidad de las clases y conexiones del diagrama visual.`
-        : 'Extrae todo el esquema con fidelidad visual completa.';
+        ? `Instrucción o requerimiento específico del usuario a aplicar sobre el diagrama: "${dto.prompt}". Aplica esta indicación preservando la totalidad de los elementos del diagrama visual.`
+        : `Extrae todo el diagrama de tipo ${diagramType} con fidelidad visual completa.`;
 
-      const promptText = `TAREA PRINCIPAL: Digitalización visual COMPLETA y EXHAUSTIVA del diagrama UML de la imagen adjunta.
-1. DEBES digitalizar y extraer absolutamente el 100% de las clases/tablas visibles en la imagen sin omitir ninguna entidad (revisa metódicamente de izquierda a derecha y de arriba a abajo toda la imagen).
+      const promptText = `TAREA PRINCIPAL: Digitalización visual COMPLETA y EXHAUSTIVA del diagrama UML (${diagramType}) de la imagen adjunta.
+1. DEBES digitalizar y extraer absolutamente el 100% de los elementos visibles en la imagen sin omitir ninguna entidad.
 2. ${userPromptInstruction}`;
 
       const contents = [
@@ -493,11 +1058,14 @@ REGLA ESTRICTA DE ATRIBUTOS PARA LA TABLA ASOCIATIVA INTERMEDIA:
 
       const parsed = this.cleanAndParseJson(responseText);
 
-      // Resolución automática de relaciones muchos a muchos hacia tablas intermedias
-      const resolved = this.resolveManyToManyRelationships(parsed.nodes || [], parsed.connections || []);
+      let finalNodes = parsed.nodes || [];
+      let finalConnections = parsed.connections || [];
 
-      let finalNodes = resolved.nodes;
-      let finalConnections = resolved.connections;
+      if (diagramType === 'class') {
+        const resolved = this.resolveManyToManyRelationships(finalNodes, finalConnections);
+        finalNodes = resolved.nodes;
+        finalConnections = resolved.connections;
+      }
 
       const isAdditive = /(?:agrega|anade|añade|suma|complementa|integra|fusiona|combina)\b/i.test(dto.prompt || '');
       if (currentNodes.length > 0 && isAdditive) {
@@ -512,28 +1080,36 @@ REGLA ESTRICTA DE ATRIBUTOS PARA LA TABLA ASOCIATIVA INTERMEDIA:
         finalConnections = merged.connections;
       }
 
-      const instructionText = `${dto.prompt || ''} ${parsed.changesSummary || ''} ${parsed.message || ''}`;
-      const healed = this.healRecursiveRelationships(finalNodes, finalConnections, instructionText);
-      const updatedNodes = this.sanitizeNodes(healed.nodes);
-      const updatedConnections = this.sanitizeConnections(healed.connections, updatedNodes);
+      let healedNodes = finalNodes;
+      let healedConns = finalConnections;
+      if (diagramType === 'class') {
+        const instructionText = `${dto.prompt || ''} ${parsed.changesSummary || ''} ${parsed.message || ''}`;
+        const healed = this.healRecursiveRelationships(finalNodes, finalConnections, instructionText);
+        healedNodes = healed.nodes;
+        healedConns = healed.connections;
+      }
+
+      const updatedNodes = this.sanitizeNodes(healedNodes);
+      const updatedConnections = this.sanitizeConnections(healedConns, updatedNodes);
 
       this.broadcastAiMutation(
         dto.diagramId,
         dto.roomCode,
         updatedNodes,
         updatedConnections,
-        `Digitalización visual de diagrama completada (${updatedNodes.length} clases detectadas)`,
+        `Digitalización visual de diagrama de ${diagramType} completada (${updatedNodes.length} elementos detectados)`,
       );
 
       return {
         success: true,
         action: 'vision_extract',
-        message: parsed.message || `Se digitalizaron ${updatedNodes.length} clases y ${updatedConnections.length} relaciones desde la imagen.`,
+        message: parsed.message || `Se digitalizaron ${updatedNodes.length} elementos y ${updatedConnections.length} relaciones desde la imagen.`,
         nodes: updatedNodes,
         connections: updatedConnections,
-        changesSummary: `Digitalización visual completada: ${updatedNodes.length} clases y ${updatedConnections.length} relaciones extraídas.`,
+        changesSummary: `Digitalización visual completada: ${updatedNodes.length} elementos y ${updatedConnections.length} relaciones extraídas.`,
         providerUsed: 'vertex',
         modelUsed: 'gemini-2.5-flash',
+        diagramType,
       };
     } catch (err: any) {
       this.logger.error(`Error procesando visión de diagrama IA: ${err.message || err}`);
@@ -546,6 +1122,7 @@ REGLA ESTRICTA DE ATRIBUTOS PARA LA TABLA ASOCIATIVA INTERMEDIA:
         changesSummary: 'Fallo al procesar imagen con Gemini Vision.',
         providerUsed: 'vertex',
         modelUsed: 'gemini-2.5-flash',
+        diagramType,
       };
     }
   }
@@ -553,32 +1130,22 @@ REGLA ESTRICTA DE ATRIBUTOS PARA LA TABLA ASOCIATIVA INTERMEDIA:
   async processAudioPrompt(dto: AiAudioPromptDto): Promise<AiResponseDto> {
     const currentNodes: UmlClassNode[] = dto.currentNodes || [];
     const currentConnections: UmlConnection[] = dto.currentConnections || [];
+    const diagramType = this.resolveDiagramType(dto);
+    const baseInstruction = this.getSystemInstructionForType(diagramType);
 
     // Limpiar Base64 y extraer el mimeType si venía como data URI (admitiendo codecs=opus, etc.)
     const { cleanBase64, mimeType: cleanMimeType } = this.extractBase64AndMime(dto.audioBase64, dto.mimeType || 'audio/webm');
 
     const audioSystemInstruction = `
-${UML_SYSTEM_INSTRUCTION}
+${baseInstruction}
 
 INSTRUCCIÓN ADICIONAL PARA PROCESAMIENTO MULTIMODAL DE AUDIO (VOZ):
-El usuario ha enviado una grabación de audio con una instrucción o requerimiento por voz para modificar, consultar o modelar el diagrama UML de clases.
+El usuario ha enviado una grabación de audio con una instrucción o requerimiento por voz para modificar, consultar o modelar un diagrama UML de tipo: ${diagramType.toUpperCase()}.
 
 1. ESCUCHA ATENTAMENTE el audio adjunto en cualquier idioma (español o inglés).
-2. Comprende con exactitud la intención del usuario y los nombres técnicos de entidades, tablas, atributos y relaciones que haya pronunciado.
+2. Comprende con exactitud la intención del usuario y los nombres técnicos de elementos, actores, casos de uso, paquetes o líneas de vida que haya pronunciado.
 3. Aplica las operaciones sobre el estado actual del diagrama provisto en el prompt de texto.
-4. Reglas estrictas:
-   - Si el usuario pide crear clases, agrégalas.
-   - Si pide modificar atributos o métodos, actualízalos preservando la clase y el resto del diagrama.
-   - Si pide eliminar atributos de una tabla, mantén la tabla con los atributos restantes o "attributes": [].
-   - Si pide eliminar una tabla, elimínala a ella y sus conexiones, y si participa en M:N con tabla intermedia, elimina también la tabla intermedia y el ancla.
-   - Si pide limpiar o borrar todo, solo entonces devuelve "nodes": [] y "connections": [].
-   - Relaciones muchos a muchos (M:N): Deben resolverse con su tabla asociativa intermedia con ÚNICAMENTE las dos claves foráneas que actúan de clave primaria compuesta, nodo ancla virtual y conector «link» tipo association_class. NUNCA generes un id artificial ni inventes atributos adicionales (como fechaRegistro, quantity o cantidad).
-   - Relaciones recursivas / consigo misma por voz: Si el usuario pide que una tabla tenga una relación recursiva, consigo misma o jerárquica (padre/hijo, jefe/subordinado, subcategorías):
-     * DEBES generar la conexión en "connections" con "sourceNodeId" y "targetNodeId" iguales al ID de la clase, "sourceId": "\${id}_top", "targetId": "\${id}_right", "sourceMultiplicity": "0..1", "targetMultiplicity": "0..*".
-     * NO crees una tabla intermedia duplicada (ej: NO crees CategoriaCategoria ni Categoria_Categoria).
-     * NO agregues atributos manuales como "idParent", "parentId" o "idPadre" dentro de los atributos de la tabla.
-   - No generes getters, setters ni métodos a menos que el usuario los solicite explícitamente en el audio.
-5. En el campo "message" del JSON de salida, incluye un mensaje amable resumiendo lo que el usuario dictó en el audio y las operaciones que se aplicaron.
+4. En el campo "message" del JSON de salida, incluye un mensaje amable resumiendo lo que el usuario dictó en el audio y las operaciones que se aplicaron.
 `;
 
     try {
@@ -639,29 +1206,38 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         instructionSummary,
       );
 
-      const resolved = this.resolveManyToManyRelationships(merged.nodes, merged.connections);
-      const audioInstructionText = `${dto.prompt || ''} ${instructionSummary} ${parsed.message || ''}`;
-      const healed = this.healRecursiveRelationships(resolved.nodes, resolved.connections, audioInstructionText);
-      const finalNodes = this.sanitizeNodes(healed.nodes);
-      const finalConnections = this.sanitizeConnections(healed.connections, finalNodes);
+      let finalNodesList = merged.nodes;
+      let finalConnectionsList = merged.connections;
+
+      if (diagramType === 'class') {
+        const resolved = this.resolveManyToManyRelationships(merged.nodes, merged.connections);
+        const audioInstructionText = `${dto.prompt || ''} ${instructionSummary} ${parsed.message || ''}`;
+        const healed = this.healRecursiveRelationships(resolved.nodes, resolved.connections, audioInstructionText);
+        finalNodesList = healed.nodes;
+        finalConnectionsList = healed.connections;
+      }
+
+      const finalNodes = this.sanitizeNodes(finalNodesList);
+      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes);
 
       this.broadcastAiMutation(
         dto.diagramId,
         dto.roomCode,
         finalNodes,
         finalConnections,
-        parsed.changesSummary || 'Comando por voz procesado con Gemini',
+        parsed.changesSummary || `Comando por voz procesado con Gemini (${diagramType})`,
       );
 
       return {
         success: true,
         action: 'diagram_mutated',
-        message: parsed.message || 'Diagrama actualizado a partir de la instrucción por voz.',
+        message: parsed.message || `Diagrama de ${diagramType} actualizado a partir de la instrucción por voz.`,
         nodes: finalNodes,
         connections: finalConnections,
-        changesSummary: parsed.changesSummary || 'Mutación por comando de voz aplicada con éxito.',
+        changesSummary: parsed.changesSummary || `Mutación por comando de voz aplicada con éxito a ${diagramType}.`,
         providerUsed: 'vertex',
         modelUsed: 'gemini-2.5-flash',
+        diagramType,
       };
     } catch (err: any) {
       this.logger.error(`Error procesando audio con Gemini: ${err.message || err}`);
@@ -674,6 +1250,7 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         changesSummary: 'Fallo al procesar audio multimodal con Gemini.',
         providerUsed: 'vertex',
         modelUsed: 'gemini-2.5-flash',
+        diagramType,
       };
     }
   }
@@ -921,8 +1498,8 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
 
     if (!isFullGeneration) {
       for (const conn of currentConnections) {
-        const sId = conn.sourceNodeId || conn.sourceId.replace(/_(top|bottom|left|right)$/, '');
-        const tId = conn.targetNodeId || conn.targetId.replace(/_(top|bottom|left|right)$/, '');
+        const sId = conn.sourceNodeId || conn.sourceId.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
+        const tId = conn.targetNodeId || conn.targetId.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
         if (mergedNodeIds.has(sId) && mergedNodeIds.has(tId)) {
           mergedConnsMap.set(conn.id, { ...conn, sourceNodeId: sId, targetNodeId: tId });
         }
@@ -931,7 +1508,7 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
 
     const resolveNode = (idOrName?: string): UmlClassNode | undefined => {
       if (!idOrName) return undefined;
-      const clean = idOrName.replace(/_(top|bottom|left|right)$/, '').trim();
+      const clean = idOrName.replace(/_(top|bottom|left|right|slot_\d+)$/, '').trim();
       return mergedNodes.find(n => n.id === clean) || this.findNodeFuzzy(mergedNodes, clean);
     };
 
@@ -956,19 +1533,23 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         }
 
         const connId = aiConn.id && !aiConn.id.startsWith('conn_xxx') ? aiConn.id : `conn_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-        
+        const isSlot = (aiConn.sourceId && aiConn.sourceId.includes('_slot_')) || (aiConn.targetId && aiConn.targetId.includes('_slot_'));
+        const sourceConnId = isSlot ? aiConn.sourceId : (isSelf ? `${sourceNode.id}_top` : (aiConn.sourceId || `${sourceNode.id}_right`));
+        const targetConnId = isSlot ? aiConn.targetId : (isSelf ? `${targetNode.id}_right` : (aiConn.targetId || `${targetNode.id}_left`));
+
         mergedConnsMap.set(connId, {
           id: connId,
           sourceNodeId: sourceNode.id,
           targetNodeId: targetNode.id,
-          sourceId: isSelf ? `${sourceNode.id}_top` : (aiConn.sourceId || `${sourceNode.id}_right`),
-          targetId: isSelf ? `${targetNode.id}_right` : (aiConn.targetId || `${targetNode.id}_left`),
+          sourceId: sourceConnId,
+          targetId: targetConnId,
           type: aiConn.type || 'association',
-          lineStyle: aiConn.lineStyle || 'segment',
+          lineStyle: aiConn.lineStyle || (isSlot ? 'straight' : 'segment'),
           name: aiConn.name,
           sourceMultiplicity: aiConn.sourceMultiplicity || (isSelf ? '0..1' : ''),
           targetMultiplicity: aiConn.targetMultiplicity || (isSelf ? '0..*' : ''),
           assocAnchorNodeId: aiConn.assocAnchorNodeId,
+          messages: aiConn.messages || [],
         });
       }
     }
@@ -1640,20 +2221,48 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         ? node.id.trim()
         : `node_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`;
 
+      let nodeType = node.nodeType || 'class';
+      if (nodeType === 'class') {
+        if (safeId.startsWith('actor_')) nodeType = 'actor';
+        else if (safeId.startsWith('uc_') || safeId.startsWith('use_case_')) nodeType = 'use_case';
+        else if (safeId.startsWith('lifeline_')) nodeType = 'lifeline';
+        else if (safeId.startsWith('pkg_') || safeId.startsWith('package_')) nodeType = 'package';
+        else if (safeId.startsWith('bnd_') || safeId.startsWith('boundary_')) nodeType = 'boundary';
+        else if (safeId.startsWith('ctrl_') || safeId.startsWith('control_')) nodeType = 'control';
+        else if (safeId.startsWith('ent_') || safeId.startsWith('entity_')) nodeType = 'entity';
+      }
+
+      const defaultWidth = nodeType === 'actor' ? 90
+        : nodeType === 'use_case' ? 150
+        : nodeType === 'package' ? 200
+        : nodeType === 'lifeline' ? 120
+        : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 90
+        : 220;
+
+      const defaultHeight = nodeType === 'actor' ? 100
+        : nodeType === 'use_case' ? 65
+        : nodeType === 'package' ? 120
+        : nodeType === 'lifeline' ? 48
+        : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 95
+        : undefined;
+
       const posX = typeof node.position?.x === 'number' ? node.position.x : 120 + (index * 260) % 780;
-      const posY = typeof node.position?.y === 'number' ? node.position.y : 80 + Math.floor((index * 260) / 780) * 220;
+      const posY = typeof node.position?.y === 'number' ? node.position.y : (nodeType === 'lifeline' ? 50 : (80 + Math.floor((index * 260) / 780) * 220));
 
       return {
         id: safeId,
-        name: node.isAnchor ? (node.name || '') : (node.name || `Class${index + 1}`),
+        name: node.isAnchor ? (node.name || '') : (node.name || `Node${index + 1}`),
+        nodeType,
+        color: node.color || (nodeType === 'use_case' || nodeType === 'actor' ? '#FFFDDD' : undefined),
         position: { x: posX, y: posY },
-        width: node.isAnchor ? 0 : (node.width || node.position?.width || 220),
-        height: node.height || undefined,
+        width: node.isAnchor ? 0 : (node.width || node.position?.width || defaultWidth),
+        height: node.isAnchor ? 0 : (node.height || defaultHeight),
         isAnchor: node.isAnchor || false,
         assocAnchorNodeId: node.assocAnchorNodeId || undefined,
         assocMainConnId: node.assocMainConnId || undefined,
         attributes: dedupedAttributes,
         methods: dedupedMethods,
+        activations: node.activations || [],
       };
     });
   }
@@ -1664,32 +2273,50 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
 
     return connections
       .map((conn, index) => {
-        let sourceId = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
-        let targetId = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right)$/, '');
+        let sourceNodeId = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
+        let targetNodeId = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
 
-        if (!nodeMap.has(sourceId) && nameToNodeMap.has(sourceId?.toLowerCase().trim())) {
-          sourceId = nameToNodeMap.get(sourceId.toLowerCase().trim())!.id;
+        if (!nodeMap.has(sourceNodeId) && nameToNodeMap.has(sourceNodeId?.toLowerCase().trim())) {
+          sourceNodeId = nameToNodeMap.get(sourceNodeId.toLowerCase().trim())!.id;
         }
-        if (!nodeMap.has(targetId) && nameToNodeMap.has(targetId?.toLowerCase().trim())) {
-          targetId = nameToNodeMap.get(targetId.toLowerCase().trim())!.id;
+        if (!nodeMap.has(targetNodeId) && nameToNodeMap.has(targetNodeId?.toLowerCase().trim())) {
+          targetNodeId = nameToNodeMap.get(targetNodeId.toLowerCase().trim())!.id;
         }
 
-        const isRecursive = !!sourceId && !!targetId && sourceId === targetId;
+        const isRecursive = !!sourceNodeId && !!targetNodeId && sourceNodeId === targetNodeId;
         const relType = conn.type || 'association';
         const isInheritance = relType === 'generalization' || relType === 'realization';
+        const isSequenceRel = ['sync', 'reply', 'async', 'create', 'self'].includes(relType) ||
+                              (conn.sourceId && conn.sourceId.includes('_slot_')) ||
+                              (conn.targetId && conn.targetId.includes('_slot_'));
+
+        let sourceId = conn.sourceId;
+        let targetId = conn.targetId;
+
+        if (isSequenceRel) {
+          sourceId = conn.sourceId || `${sourceNodeId}_slot_${index}`;
+          targetId = conn.targetId || `${targetNodeId}_slot_${index}`;
+        } else if (isRecursive) {
+          sourceId = `${sourceNodeId}_top`;
+          targetId = `${targetNodeId}_right`;
+        } else {
+          sourceId = conn.sourceId || `${sourceNodeId}_right`;
+          targetId = conn.targetId || `${targetNodeId}_left`;
+        }
 
         return {
           id: conn.id || `conn_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
-          sourceNodeId: sourceId,
-          targetNodeId: targetId,
-          sourceId: isRecursive ? `${sourceId}_top` : (conn.sourceId || `${sourceId}_right`),
-          targetId: isRecursive ? `${targetId}_right` : (conn.targetId || `${targetId}_left`),
+          sourceNodeId,
+          targetNodeId,
+          sourceId,
+          targetId,
           type: relType,
-          lineStyle: conn.lineStyle || 'segment',
+          lineStyle: conn.lineStyle || (isSequenceRel ? 'straight' : 'segment'),
           name: conn.name || conn.label || undefined,
-          sourceMultiplicity: isInheritance ? '' : (conn.sourceMultiplicity || conn.sourceCardinality || (isRecursive ? '0..1' : '')),
-          targetMultiplicity: isInheritance ? '' : (conn.targetMultiplicity || conn.targetCardinality || (isRecursive ? '0..*' : '')),
+          sourceMultiplicity: isInheritance || isSequenceRel ? '' : (conn.sourceMultiplicity || conn.sourceCardinality || (isRecursive ? '0..1' : '')),
+          targetMultiplicity: isInheritance || isSequenceRel ? '' : (conn.targetMultiplicity || conn.targetCardinality || (isRecursive ? '0..*' : '')),
           assocAnchorNodeId: conn.assocAnchorNodeId || undefined,
+          messages: conn.messages || [],
         };
       })
       .filter(conn => nodeMap.has(conn.sourceNodeId || '') && nodeMap.has(conn.targetNodeId || ''));

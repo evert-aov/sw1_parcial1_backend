@@ -24,4 +24,7 @@ export class AiResponseDto {
 
   @ApiProperty({ description: 'Nombre del modelo de IA que procesó la solicitud', example: 'gemini-2.5-flash', required: false })
   modelUsed?: string;
+
+  @ApiProperty({ description: 'Tipo de diagrama UML resultante', example: 'class', required: false })
+  diagramType?: string;
 }

@@ -63,7 +63,7 @@ export class CollaborationGateway
   private readonly autoSaveTimers = new Map<string, NodeJS.Timeout>();
   private readonly pendingAutoSaves = new Map<
     string,
-    { nodes: any[]; connections: any[]; userId?: string; roomCode?: string; lineStyle?: string }
+    { nodes: any[]; connections: any[]; userId?: string; roomCode?: string; lineStyle?: string; diagramType?: string }
   >();
 
   constructor(
@@ -530,6 +530,7 @@ export class CollaborationGateway
       userId: string;
       action?: string;
       defaultLineStyle?: string;
+      diagramType?: string;
     },
     @ConnectedSocket() client: Socket,
   ): void {
@@ -539,6 +540,7 @@ export class CollaborationGateway
       userId: data.userId,
       action: data.action || 'update',
       defaultLineStyle: data.defaultLineStyle,
+      diagramType: data.diagramType,
     };
 
     if (data.diagramId) {
@@ -557,6 +559,7 @@ export class CollaborationGateway
         data.userId,
         data.roomCode,
         data.defaultLineStyle,
+        data.diagramType,
       );
     }
   }
@@ -564,55 +567,74 @@ export class CollaborationGateway
   /**
    * Mapea nodos y conexiones arbitrarios del frontend al DTO formal esperado por DiagramService
    */
-  private mapToSaveAstDto(nodes: any[], connections: any[], defaultLineStyle = 'segment') {
+  private mapToSaveAstDto(nodes: any[], connections: any[], defaultLineStyle = 'segment', diagramType?: string) {
     return {
+      ...(diagramType ? { type: diagramType as any } : {}),
       defaultLineStyle: defaultLineStyle || 'segment',
-      nodes: (nodes || []).map((n) => ({
-        id: String(n.id),
-        name: n.isAnchor ? (n.name || 'Anchor') : (n.name || 'ClassName'),
-        positionX: Number(n.position?.x ?? n.positionX ?? 0),
-        positionY: Number(n.position?.y ?? n.positionY ?? 0),
-        width: Number(n.width ?? (n.isAnchor ? 0 : 220)),
-        height: n.height ? Number(n.height) : null,
-        color: n.color || null,
-        isAnchor: !!n.isAnchor,
-        assocMainConnId: n.assocMainConnId || null,
-        attributes: (n.attributes || []).map((a: any, idx: number) => ({
-          name: String(a.name || 'attr'),
-          type: String(a.type || 'String'),
-          orderIndex: a.orderIndex !== undefined ? Number(a.orderIndex) : idx,
-          nullable: a.nullable !== undefined ? !!a.nullable : true,
-          unique: a.unique !== undefined ? !!a.unique : false,
-          length: a.length !== undefined && a.length !== null ? Number(a.length) : (a.length === null ? null : 255),
-          defaultValue: a.defaultValue !== undefined ? (a.defaultValue === null ? null : String(a.defaultValue)) : (a.default !== undefined ? (a.default === null ? null : String(a.default)) : null),
-          default: a.default !== undefined ? (a.default === null ? null : String(a.default)) : (a.defaultValue !== undefined ? (a.defaultValue === null ? null : String(a.defaultValue)) : null),
-        })),
-        methods: (n.methods || []).map((m: any, idx: number) => ({
-          name: String(m.name || 'method'),
-          parameters: String(m.parameters ?? ''),
-          returnType: String(m.returnType || 'void'),
-          orderIndex: m.orderIndex !== undefined ? Number(m.orderIndex) : idx,
-        })),
-      })),
+      nodes: (nodes || []).map((n) => {
+        let nodeType = n.nodeType;
+        if (!nodeType || nodeType === 'class') {
+          if (n.id?.startsWith('actor_')) nodeType = 'actor';
+          else if (n.id?.startsWith('use_case_')) nodeType = 'use_case';
+          else if (n.id?.startsWith('package_')) nodeType = 'package';
+          else if (n.id?.startsWith('boundary_')) nodeType = 'boundary';
+          else if (n.id?.startsWith('control_')) nodeType = 'control';
+          else if (n.id?.startsWith('entity_')) nodeType = 'entity';
+          else if (n.id?.startsWith('lifeline_')) nodeType = 'lifeline';
+          else if (diagramType === 'sequence') nodeType = 'lifeline';
+          else if (diagramType === 'package') nodeType = 'package';
+          else nodeType = 'class';
+        }
+        return {
+          id: String(n.id),
+          name: n.name !== undefined && n.name !== null ? String(n.name) : (n.isAnchor ? 'Anchor' : (diagramType === 'sequence' ? '' : 'ClassName')),
+          positionX: Number(n.position?.x ?? n.positionX ?? 0),
+          positionY: Number(n.position?.y ?? n.positionY ?? 0),
+          width: Number(n.width ?? (n.isAnchor ? 0 : (nodeType === 'lifeline' ? 140 : 220))),
+          height: n.height ? Number(n.height) : (nodeType === 'lifeline' ? 48 : null),
+          color: n.color || null,
+          isAnchor: !!n.isAnchor,
+          assocMainConnId: n.assocMainConnId || null,
+          nodeType,
+          activations: n.activations || [],
+          attributes: (n.attributes || []).map((a: any, idx: number) => ({
+            name: String(a.name || 'attr'),
+            type: String(a.type || 'String'),
+            orderIndex: a.orderIndex !== undefined ? Number(a.orderIndex) : idx,
+            nullable: a.nullable !== undefined ? !!a.nullable : true,
+            unique: a.unique !== undefined ? !!a.unique : false,
+            length: a.length !== undefined && a.length !== null ? Number(a.length) : (a.length === null ? null : 255),
+            defaultValue: a.defaultValue !== undefined ? (a.defaultValue === null ? null : String(a.defaultValue)) : (a.default !== undefined ? (a.default === null ? null : String(a.default)) : null),
+            default: a.default !== undefined ? (a.default === null ? null : String(a.default)) : (a.defaultValue !== undefined ? (a.defaultValue === null ? null : String(a.defaultValue)) : null),
+          })),
+          methods: (n.methods || []).map((m: any, idx: number) => ({
+            name: String(m.name || 'method'),
+            parameters: String(m.parameters ?? ''),
+            returnType: String(m.returnType || 'void'),
+            orderIndex: m.orderIndex !== undefined ? Number(m.orderIndex) : idx,
+          })),
+        };
+      }),
       connections: (connections || []).map((c) => {
         const baseSourceId =
           c.sourceNodeId ||
-          (c.sourceId ? String(c.sourceId).replace(/_(top|bottom|left|right)$/, '') : '');
+          (c.sourceId ? String(c.sourceId).replace(/_(top|bottom|left|right|slot_\d+)$/, '') : '');
         const baseTargetId =
           c.targetNodeId ||
-          (c.targetId ? String(c.targetId).replace(/_(top|bottom|left|right)$/, '') : '');
+          (c.targetId ? String(c.targetId).replace(/_(top|bottom|left|right|slot_\d+)$/, '') : '');
         return {
           id: String(c.id),
           sourceNodeId: baseSourceId,
           targetNodeId: baseTargetId,
           sourceId: c.sourceId || baseSourceId,
           targetId: c.targetId || baseTargetId,
-          type: c.type || 'ASSOCIATION',
+          type: c.type || (diagramType === 'sequence' ? 'sync' : 'ASSOCIATION'),
           lineStyle: c.lineStyle || defaultLineStyle || 'segment',
           name: c.name || null,
-          sourceMultiplicity: c.sourceMultiplicity || '',
-          targetMultiplicity: c.targetMultiplicity || '',
+          sourceMultiplicity: diagramType === 'sequence' ? '' : (c.sourceMultiplicity || ''),
+          targetMultiplicity: diagramType === 'sequence' ? '' : (c.targetMultiplicity || ''),
           assocAnchorNodeId: c.assocAnchorNodeId || null,
+          messages: c.messages || [],
         };
       }),
     };
@@ -635,7 +657,7 @@ export class CollaborationGateway
     this.pendingAutoSaves.delete(diagramId);
 
     try {
-      const astDto = this.mapToSaveAstDto(pending.nodes, pending.connections, pending.lineStyle);
+      const astDto = this.mapToSaveAstDto(pending.nodes, pending.connections, pending.lineStyle, pending.diagramType);
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       const validUserId = pending.userId && uuidRegex.test(pending.userId) ? pending.userId : undefined;
 
@@ -666,10 +688,11 @@ export class CollaborationGateway
     userId?: string,
     roomCode?: string,
     lineStyle?: string,
+    diagramType?: string,
   ): void {
     if (!this.diagramService) return;
 
-    this.pendingAutoSaves.set(diagramId, { nodes, connections, userId, roomCode, lineStyle });
+    this.pendingAutoSaves.set(diagramId, { nodes, connections, userId, roomCode, lineStyle, diagramType });
 
     const existingTimer = this.autoSaveTimers.get(diagramId);
     if (existingTimer) {

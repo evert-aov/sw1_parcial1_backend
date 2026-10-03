@@ -87,8 +87,8 @@ export class DiagramResponseDto {
       type: conn.type,
       lineStyle: conn.lineStyle || 'segment',
       name: conn.name,
-      sourceMultiplicity: conn.sourceMultiplicity || '1',
-      targetMultiplicity: conn.targetMultiplicity || '0..*',
+      sourceMultiplicity: conn.sourceMultiplicity || '',
+      targetMultiplicity: conn.targetMultiplicity || '',
       assocAnchorNodeId: conn.assocAnchorNodeId,
       messages: conn.messages || [],
     }));
