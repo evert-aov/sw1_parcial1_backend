@@ -150,6 +150,7 @@ export class DiagramService {
           isAnchor: nodeDto.isAnchor || false,
           assocMainConnId: nodeDto.assocMainConnId || null,
           nodeType: nodeDto.nodeType || 'class',
+          stereotype: nodeDto.stereotype || null,
           activations: nodeDto.activations || [],
         });
         await manager.save(node);

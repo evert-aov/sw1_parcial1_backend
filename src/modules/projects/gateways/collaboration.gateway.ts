@@ -596,6 +596,7 @@ export class CollaborationGateway
           isAnchor: !!n.isAnchor,
           assocMainConnId: n.assocMainConnId || null,
           nodeType,
+          stereotype: n.stereotype || null,
           activations: n.activations || [],
           attributes: (n.attributes || []).map((a: any, idx: number) => ({
             name: String(a.name || 'attr'),

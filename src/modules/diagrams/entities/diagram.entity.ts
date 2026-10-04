@@ -19,6 +19,10 @@ export enum DiagramType {
   SEQUENCE = 'sequence',
   COMMUNICATION = 'communication',
   PACKAGE = 'package',
+  COMPONENT = 'component',
+  DEPLOYMENT = 'deployment',
+  LAYERED = 'layered',
+  CLASS_ANALYSIS = 'class_analysis',
 }
 
 @Entity('diagrams')

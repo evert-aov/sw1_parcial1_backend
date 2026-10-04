@@ -46,6 +46,9 @@ export class UmlNode {
   @Column({ name: 'node_type', type: 'varchar', length: 30, default: 'class' })
   nodeType: string;
 
+  @Column({ type: 'varchar', length: 50, nullable: true, default: null })
+  stereotype: string | null;
+
   @Column({ type: 'jsonb', default: () => "'[]'", nullable: true })
   activations: any[];
 

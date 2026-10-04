@@ -130,6 +130,11 @@ export class UmlNodeDto {
   @IsString()
   nodeType?: string = 'class';
 
+  @ApiPropertyOptional({ example: 'subsystem', nullable: true, default: null })
+  @IsOptional()
+  @IsString()
+  stereotype?: string | null = null;
+
   @ApiPropertyOptional({ type: [UmlAttributeDto] })
   @IsOptional()
   @IsArray()

@@ -28,6 +28,7 @@ export interface UmlClassNode {
   }[];
   methods: { name: string; parameters: string; returnType: string }[];
   activations?: any[];
+  stereotype?: string | null;
 }
 
 export interface UmlMessage {
@@ -636,6 +637,127 @@ FORMATO DE SALIDA ESTRICTO (JSON):
 }
 `;
 
+const UML_COMPONENT_SYSTEM_INSTRUCTION = `
+Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE COMPONENTES (Component Diagrams).
+Tu función es estructurar módulos autónomos, subsistemas, microservicios e interfaces de software, emitiendo el AST en formato JSON.
+
+REGLAS DE ORO:
+1. NODOS DE COMPONENTE (nodeType: "component" o "class"):
+   - Representan componentes de software ejecutables, módulos o subsistemas.
+   - Propiedad "stereotype": puede ser "component", "subsystem", "service", "process", "specification", "realization", "implement", o null.
+   - Dimensiones: "width": 200, "height": 100.
+   - Atributos y Métodos: pueden incluir puertos, interfaces provistas/requeridas o dejarse vacíos si es modular.
+
+2. RELACIONES DE COMPONENTES:
+   - "dependency": Dependencia de un componente hacia otro o hacia su interfaz requerida.
+   - "realization": Un componente realiza o provee una interfaz o especificación ("type": "realization").
+   - "association": Enlace o canal entre componentes o puertos.
+
+FORMATO DE SALIDA ESTRICTO (JSON):
+{
+  "isClarificationRequired": false,
+  "action": "diagram_mutated",
+  "message": "Componentes y subsistemas generados exitosamente",
+  "changesSummary": "Componentes con interfaces y dependencias UML",
+  "nodes": [
+    {
+      "id": "comp_auth",
+      "name": "AuthService",
+      "nodeType": "component",
+      "stereotype": "service",
+      "position": { "x": 100, "y": 100 },
+      "width": 200,
+      "height": 100,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "comp_payment",
+      "name": "PaymentSubsystem",
+      "nodeType": "component",
+      "stereotype": "subsystem",
+      "position": { "x": 380, "y": 100 },
+      "width": 200,
+      "height": 100,
+      "attributes": [],
+      "methods": []
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn_comp_1",
+      "sourceNodeId": "comp_payment",
+      "targetNodeId": "comp_auth",
+      "sourceId": "comp_payment_left",
+      "targetId": "comp_auth_right",
+      "type": "dependency",
+      "lineStyle": "straight",
+      "name": "«use»"
+    }
+  ]
+}
+`;
+
+const UML_DEPLOYMENT_SYSTEM_INSTRUCTION = `
+Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE DESPLIEGUE (Deployment Diagrams).
+Tu función es estructurar la topología de hardware, infraestructura en la nube, servidores, dispositivos y artefactos ejecutables.
+
+REGLAS DE ORO:
+1. NODOS DE DESPLIEGUE (nodeType: "node", "device", "executionEnvironment" o "class"):
+   - Representan servidores físicos, máquinas virtuales, contenedores Docker, dispositivos cliente o nubes.
+   - Propiedad "stereotype": puede ser "node", "device", "executionEnvironment", "service", "artifact", "database", o null.
+   - Nombres recomendados: "Servidor Web (EC2)", "Motor BD (PostgreSQL / RDS)", "API Gateway", "Dispositivo Móvil", "Cluster Kubernetes".
+   - Dimensiones: "width": 220, "height": 120.
+
+2. RELACIONES DE DESPLIEGUE:
+   - "association": Ruta de comunicación de red entre nodos ("name": "HTTPS / 443", "TCP/IP / 5432", "gRPC").
+   - "dependency": Despliegue o manifestación de un artefacto en un nodo ("type": "dependency", "name": "«deploy»" o "«manifest»").
+
+FORMATO DE SALIDA ESTRICTO (JSON):
+{
+  "isClarificationRequired": false,
+  "action": "diagram_mutated",
+  "message": "Topología de despliegue generada exitosamente",
+  "changesSummary": "Nodos físicos, dispositivos y rutas de comunicación",
+  "nodes": [
+    {
+      "id": "node_web",
+      "name": "EC2 Web Server",
+      "nodeType": "device",
+      "stereotype": "device",
+      "position": { "x": 100, "y": 100 },
+      "width": 220,
+      "height": 120,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "node_db",
+      "name": "RDS PostgreSQL",
+      "nodeType": "executionEnvironment",
+      "stereotype": "executionEnvironment",
+      "position": { "x": 420, "y": 100 },
+      "width": 220,
+      "height": 120,
+      "attributes": [],
+      "methods": []
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn_deploy_1",
+      "sourceNodeId": "node_web",
+      "targetNodeId": "node_db",
+      "sourceId": "node_web_right",
+      "targetId": "node_db_left",
+      "type": "association",
+      "lineStyle": "straight",
+      "name": "TCP/IP:5432"
+    }
+  ]
+}
+`;
+
 // Compatibilidad con el identificador anterior
 const UML_SYSTEM_INSTRUCTION = UML_CLASS_SYSTEM_INSTRUCTION;
 
@@ -717,7 +839,7 @@ export class AiAssistantService {
   /**
    * Resuelve el tipo de diagrama (class, use_case, sequence, communication, package).
    */
-  public resolveDiagramType(dto: { diagramType?: string; prompt?: string; currentNodes?: any[] }): 'class' | 'use_case' | 'sequence' | 'communication' | 'package' {
+  public resolveDiagramType(dto: { diagramType?: string; prompt?: string; currentNodes?: any[] }): 'class' | 'use_case' | 'sequence' | 'communication' | 'package' | 'component' | 'deployment' | 'layered' | 'class_analysis' {
     // 1. Tipo explícito enviado por el cliente o DTO
     if (dto.diagramType) {
       const dt = dto.diagramType.toLowerCase().trim();
@@ -725,18 +847,34 @@ export class AiAssistantService {
       if (dt === 'use_case' || dt === 'usecase' || dt === 'casos_de_uso' || dt === 'caso_de_uso') return 'use_case';
       if (dt === 'communication' || dt === 'comunicacion' || dt === 'colaboracion') return 'communication';
       if (dt === 'package' || dt === 'paquete' || dt === 'paquetes') return 'package';
+      if (dt === 'component' || dt === 'componente' || dt === 'componentes') return 'component';
+      if (dt === 'deployment' || dt === 'despliegue' || dt === 'despliege') return 'deployment';
+      if (dt === 'layered' || dt === 'capas' || dt === 'capa') return 'layered';
+      if (dt === 'class_analysis' || dt === 'analisis_clases' || dt === 'analisis_de_clases' || dt === 'robustez') return 'class_analysis';
       if (dt === 'class' || dt === 'clase' || dt === 'clases') return 'class';
     }
 
     // 2. Detección por palabras clave en la instrucción
     const prompt = (dto.prompt || '').toLowerCase();
+    if (/(?:diagrama\s+de\s+componentes?|componentes?\b|subsistema|subsystem|interfaz\s+provista)/i.test(prompt)) {
+      return 'component';
+    }
+    if (/(?:diagrama\s+de\s+despliegue|diagrama\s+de\s+despliege|despliegue\b|despliege\b|servidores?|dispositivo|device|executionenvironment)/i.test(prompt)) {
+      return 'deployment';
+    }
+    if (/(?:diagrama\s+de\s+capas?|arquitectura\s+en\s+capas|layered)/i.test(prompt)) {
+      return 'layered';
+    }
+    if (/(?:an[aá]lisis\s+de\s+clases?|diagrama\s+de\s+robustez|patr[oó]n\s+bce)/i.test(prompt)) {
+      return 'class_analysis';
+    }
     if (/(?:diagrama\s+de\s+secuencia|secuencia\b|l[ií]neas?\s+de\s+vida|lifeline|mensajes?\s+s[ií]ncrono|llamada\s+s[ií]ncrona)/i.test(prompt)) {
       return 'sequence';
     }
     if (/(?:diagrama\s+de\s+comunicaci[oó]n|diagrama\s+de\s+colaboraci[oó]n|comunicaci[oó]n\b|colaboraci[oó]n|patr[oó]n\s+bce|boundary|enlace\s+de\s+comunicaci)/i.test(prompt)) {
       return 'communication';
     }
-    if (/(?:diagrama\s+de\s+paquetes?|paquetes?\b|arquitectura\s+en\s+capas|packages?|dependencia\s+entre\s+capas)/i.test(prompt)) {
+    if (/(?:diagrama\s+de\s+paquetes?|paquetes?\b|packages?|dependencia\s+entre\s+capas)/i.test(prompt)) {
       return 'package';
     }
     if (/(?:diagrama\s+de\s+casos?\s+de\s+uso|casos?\s+de\s+uso|actores?\s+y\s+casos|use\s*cases?|include|extend)/i.test(prompt)) {
@@ -754,6 +892,12 @@ export class AiAssistantService {
       if (dto.currentNodes.some((n: any) => n.nodeType === 'package' || n.id?.startsWith('pkg_') || n.id?.startsWith('package_'))) {
         return 'package';
       }
+      if (dto.currentNodes.some((n: any) => n.nodeType === 'component' || n.id?.startsWith('comp_'))) {
+        return 'component';
+      }
+      if (dto.currentNodes.some((n: any) => n.nodeType === 'device' || n.nodeType === 'executionEnvironment' || n.id?.startsWith('node_deploy_'))) {
+        return 'deployment';
+      }
       if (dto.currentNodes.some((n: any) => n.nodeType === 'boundary' || n.nodeType === 'control' || n.nodeType === 'entity')) {
         return 'communication';
       }
@@ -765,16 +909,23 @@ export class AiAssistantService {
   /**
    * Obtiene las instrucciones de sistema especializadas según el tipo de diagrama UML.
    */
-  public getSystemInstructionForType(diagramType: 'class' | 'use_case' | 'sequence' | 'communication' | 'package'): string {
+  public getSystemInstructionForType(diagramType: 'class' | 'use_case' | 'sequence' | 'communication' | 'package' | 'component' | 'deployment' | 'layered' | 'class_analysis'): string {
     switch (diagramType) {
       case 'sequence':
         return UML_SEQUENCE_SYSTEM_INSTRUCTION;
       case 'communication':
         return UML_COMMUNICATION_SYSTEM_INSTRUCTION;
       case 'package':
+      case 'layered':
         return UML_PACKAGE_SYSTEM_INSTRUCTION;
+      case 'component':
+        return UML_COMPONENT_SYSTEM_INSTRUCTION;
+      case 'deployment':
+        return UML_DEPLOYMENT_SYSTEM_INSTRUCTION;
       case 'use_case':
         return UML_USE_CASE_SYSTEM_INSTRUCTION;
+      case 'class_analysis':
+        return UML_COMMUNICATION_SYSTEM_INSTRUCTION;
       case 'class':
       default:
         return UML_CLASS_SYSTEM_INSTRUCTION;
@@ -2230,11 +2381,16 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         else if (safeId.startsWith('bnd_') || safeId.startsWith('boundary_')) nodeType = 'boundary';
         else if (safeId.startsWith('ctrl_') || safeId.startsWith('control_')) nodeType = 'control';
         else if (safeId.startsWith('ent_') || safeId.startsWith('entity_')) nodeType = 'entity';
+        else if (safeId.startsWith('comp_') || safeId.startsWith('component_')) nodeType = 'component';
+        else if (safeId.startsWith('dev_') || safeId.startsWith('device_')) nodeType = 'device';
+        else if (safeId.startsWith('exec_') || safeId.startsWith('executionEnvironment_')) nodeType = 'executionEnvironment';
       }
 
       const defaultWidth = nodeType === 'actor' ? 90
         : nodeType === 'use_case' ? 150
         : nodeType === 'package' ? 200
+        : nodeType === 'component' ? 200
+        : (nodeType === 'node' || nodeType === 'device' || nodeType === 'executionEnvironment') ? 220
         : nodeType === 'lifeline' ? 120
         : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 90
         : 220;
@@ -2242,6 +2398,8 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       const defaultHeight = nodeType === 'actor' ? 100
         : nodeType === 'use_case' ? 65
         : nodeType === 'package' ? 120
+        : nodeType === 'component' ? 100
+        : (nodeType === 'node' || nodeType === 'device' || nodeType === 'executionEnvironment') ? 120
         : nodeType === 'lifeline' ? 48
         : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 95
         : undefined;
@@ -2253,6 +2411,7 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         id: safeId,
         name: node.isAnchor ? (node.name || '') : (node.name || `Node${index + 1}`),
         nodeType,
+        stereotype: node.stereotype || null,
         color: node.color || (nodeType === 'use_case' || nodeType === 'actor' ? '#FFFDDD' : undefined),
         position: { x: posX, y: posY },
         width: node.isAnchor ? 0 : (node.width || node.position?.width || defaultWidth),

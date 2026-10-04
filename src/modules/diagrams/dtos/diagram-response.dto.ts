@@ -55,6 +55,7 @@ export class DiagramResponseDto {
       isAnchor: node.isAnchor,
       assocMainConnId: node.assocMainConnId,
       nodeType: node.nodeType || 'class',
+      stereotype: node.stereotype || null,
       activations: node.activations || [],
       attributes: (node.attributes || [])
         .sort((a, b) => a.orderIndex - b.orderIndex)
