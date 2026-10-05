@@ -39,6 +39,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       `${request.method} ${request.url} - Status: ${status} - Error: ${JSON.stringify(
         errorResponse.error,
       )}`,
+      exception instanceof Error ? exception.stack : undefined,
     );
 
     response.status(status).json(errorResponse);

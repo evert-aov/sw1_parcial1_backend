@@ -576,14 +576,33 @@ export class CollaborationGateway
         if (!nodeType || nodeType === 'class') {
           if (n.id?.startsWith('actor_')) nodeType = 'actor';
           else if (n.id?.startsWith('use_case_')) nodeType = 'use_case';
+          else if (n.id?.startsWith('boundary_box_')) nodeType = 'boundary_box';
           else if (n.id?.startsWith('package_')) nodeType = 'package';
           else if (n.id?.startsWith('boundary_')) nodeType = 'boundary';
           else if (n.id?.startsWith('control_')) nodeType = 'control';
           else if (n.id?.startsWith('entity_')) nodeType = 'entity';
+          else if (n.id?.startsWith('component_')) nodeType = 'component';
+          else if (n.id?.startsWith('device_')) nodeType = 'device';
+          else if (n.id?.startsWith('exec_env_') || n.id?.startsWith('exec_')) nodeType = 'executionEnvironment';
           else if (n.id?.startsWith('lifeline_')) nodeType = 'lifeline';
           else if (diagramType === 'sequence') nodeType = 'lifeline';
           else if (diagramType === 'package') nodeType = 'package';
           else nodeType = 'class';
+        }
+
+        const isBce = nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity';
+        const defaultColor = nodeType === 'device' ? '#FFFDF8'
+          : nodeType === 'executionEnvironment' ? '#CDE6F7'
+          : nodeType === 'component' ? '#F8E5E5'
+          : nodeType === 'node' ? '#D2E8F9'
+          : nodeType === 'boundary_box' ? '#F8F9FA'
+          : isBce ? '#D2EEF3'
+          : nodeType === 'lifeline' ? '#D2EEF3'
+          : '#FFFDDD';
+
+        let nodeColor = n.color;
+        if (!nodeColor || (nodeColor === '#FFFDDD' && ['device', 'executionEnvironment', 'component', 'node', 'boundary_box', 'boundary', 'control', 'entity', 'lifeline'].includes(nodeType))) {
+          nodeColor = defaultColor;
         }
         return {
           id: String(n.id),
@@ -592,7 +611,7 @@ export class CollaborationGateway
           positionY: Number(n.position?.y ?? n.positionY ?? 0),
           width: Number(n.width ?? (n.isAnchor ? 0 : (nodeType === 'lifeline' ? 140 : 220))),
           height: n.height ? Number(n.height) : (nodeType === 'lifeline' ? 48 : null),
-          color: n.color || null,
+          color: nodeColor,
           isAnchor: !!n.isAnchor,
           assocMainConnId: n.assocMainConnId || null,
           nodeType,

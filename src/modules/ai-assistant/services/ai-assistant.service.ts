@@ -2627,12 +2627,26 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
 
       const isBce = nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity';
 
+      const defaultColor = nodeType === 'device' ? '#FFFDF8'
+        : nodeType === 'executionEnvironment' ? '#CDE6F7'
+        : nodeType === 'component' ? '#F8E5E5'
+        : nodeType === 'node' ? '#D2E8F9'
+        : nodeType === 'boundary_box' ? '#F8F9FA'
+        : isBce ? '#D2EEF3'
+        : nodeType === 'lifeline' ? '#D2EEF3'
+        : '#FFFDDD';
+
+      let nodeColor = node.color;
+      if (!nodeColor || (nodeColor === '#FFFDDD' && ['device', 'executionEnvironment', 'component', 'node', 'boundary_box', 'boundary', 'control', 'entity', 'lifeline'].includes(nodeType))) {
+        nodeColor = defaultColor;
+      }
+
       return {
         id: safeId,
         name: node.isAnchor ? (node.name || '') : (node.name || `Node${index + 1}`),
         nodeType,
         stereotype: node.stereotype || null,
-        color: node.color || (nodeType === 'use_case' || nodeType === 'actor' ? '#FFFDDD' : isBce ? '#D2EEF3' : nodeType === 'boundary_box' ? '#F8F9FA' : undefined),
+        color: nodeColor,
         position: { x: posX, y: posY },
         width: node.isAnchor ? 0 : (isBce ? 70 : (node.width || node.position?.width || defaultWidth)),
         height: node.isAnchor ? 0 : (isBce ? 70 : (node.height || defaultHeight)),
