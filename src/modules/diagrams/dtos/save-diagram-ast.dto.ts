@@ -210,6 +210,11 @@ export class UmlMessageDto {
   @IsOptional()
   @IsString()
   color?: string;
+
+  @ApiPropertyOptional({ example: 'mensaje()' })
+  @IsOptional()
+  @IsString()
+  name?: string;
 }
 
 export class UmlConnectionDto {

@@ -646,14 +646,27 @@ export class CollaborationGateway
                 if (parenMatch[2] !== undefined && !params) params = parenMatch[2];
               }
             }
-            if (!fn) fn = 'msj';
+            if (!fn || fn.toLowerCase() === 'msj' || fn.toLowerCase() === 'mensaje') {
+              if (raw && raw !== 'msj' && raw !== 'mensaje()' && raw !== 'mensaje') {
+                const parenMatch = raw.match(/^(?:(?:\d+(?:\.\d+)*)\s*:\s*)?([a-zA-Z0-9_]+)(?:\((.*?)\))?/);
+                if (parenMatch && parenMatch[1] !== 'msj' && parenMatch[1] !== 'mensaje') {
+                  fn = parenMatch[1];
+                  if (parenMatch[2] !== undefined && !params) params = parenMatch[2];
+                }
+              }
+            }
+            if (!fn || fn.toLowerCase() === 'mensaje') fn = 'msj';
             return {
-              ...m,
+              id: m.id || `msg_${Date.now()}_${mIdx}`,
               sequenceNumber: m.sequenceNumber || `${mIdx + 1}`,
               functionName: fn,
               parameters: params,
+              returnType: m.returnType ? String(m.returnType).trim() : undefined,
               direction: m.direction || 'forward',
               type: m.type || 'sync',
+              isReturn: m.isReturn || m.direction === 'reverse' || m.type === 'reply',
+              orderIndex: typeof m.orderIndex === 'number' ? m.orderIndex : mIdx,
+              positionY: typeof m.positionY === 'number' ? m.positionY : undefined,
               color: m.color || undefined,
             };
           }),

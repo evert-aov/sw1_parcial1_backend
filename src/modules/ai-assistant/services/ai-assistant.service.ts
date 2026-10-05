@@ -410,6 +410,7 @@ REGLAS DE ORO:
    - Si transitan múltiples flujos (ej: flujo 1 y flujo 2) o llamadas y retornos entre el mismo par de nodos, TODOS los mensajes deben agregarse dentro del arreglo "messages" de ESE MISMO ENLACE.
 
 3. EXTRACCIÓN DETALLADA DE MENSAJES («functionName», «parameters» y «color»):
+   - CADA mensaje dentro de "messages" DEBE contener OBLIGATORIAMENTE las propiedades "functionName" y "parameters". NUNCA uses la propiedad "name" dentro de los objetos mensaje.
    - CADA mensaje dentro de "messages" debe tener:
      * "id": identificador único del mensaje (ej: "msg_1")
      * "sequenceNumber": número secuencial UML (ej: "1", "1.1", "1.2", "1.3", "2", "2.1", "2.2", "2.3")
@@ -1377,6 +1378,7 @@ REGLA DE EXHAUSTIVIDAD TOTAL Y COMPLETITUD DEL DIAGRAMA:
    - CRÍTICO: UN SOLO ENLACE POR CADA PAR DE NODOS:
      Entre cualquier par de nodos conectados (ej: Actor y Boundary), crea UNA SOLA conexión en "connections". Si hay mensajes de diferentes flujos (ej: flujo 1 negro y flujo 2 rojo), TODOS deben ir dentro del arreglo "messages" de esa misma conexión. NUNCA crees dos conexiones entre los mismos dos nodos.
    - EXTRACCIÓN DETALLADA DE MENSAJES:
+     * CADA mensaje dentro de "messages" DEBE contener OBLIGATORIAMENTE las propiedades "functionName" y "parameters". NUNCA uses la propiedad "name" dentro de los objetos mensaje.
      * "sequenceNumber": número secuencial (ej: "1", "1.1", "1.2", "1.3", "2", "2.1", "2.2", "2.3").
      * "functionName": nombre de la función u operación visible (ej: "omgXmi", "importXmi", "exportDiagram", "create", "findById", "downloadXMI", "showDiagram"). NUNCA uses "msj" si hay un nombre en la imagen.
      * "parameters": argumentos entre los paréntesis (ej: "diagramId", "file, projectId", "data", "id", "'model.xmi'"). Si no tiene argumentos usa "". NUNCA los dejes vacíos si aparecen en la imagen.
@@ -2685,8 +2687,8 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       }
     }
 
-    if (!fn || fn.toLowerCase() === 'msj') {
-      fn = m.name && m.name !== 'msj' && m.name !== 'mensaje()' ? m.name.replace(/\(\)/, '') : 'msj';
+    if (!fn || fn.toLowerCase() === 'msj' || fn.toLowerCase() === 'mensaje') {
+      fn = m.name && m.name !== 'msj' && m.name !== 'mensaje()' && m.name !== 'mensaje' ? m.name.replace(/\(\)/, '') : 'msj';
     }
     if (!seq) seq = defaultSeq;
 
