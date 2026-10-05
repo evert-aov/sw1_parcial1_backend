@@ -750,60 +750,131 @@ FORMATO DE SALIDA ESTRICTO (JSON):
 
 const UML_COMPONENT_SYSTEM_INSTRUCTION = `
 Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE COMPONENTES (Component Diagrams).
-Tu función es estructurar módulos autónomos, subsistemas, microservicios e interfaces de software, emitiendo el AST en formato JSON.
+Tu función es estructurar módulos autónomos, subsistemas, paquetes contenedores/capas, componentes de software, interfaces y conectores de ensamble, emitiendo el AST en formato JSON.
 
 REGLAS DE ORO:
-1. NODOS DE COMPONENTE (nodeType: "component" o "class"):
-   - Representan componentes de software ejecutables, módulos o subsistemas.
-   - Propiedad "stereotype": puede ser "component", "subsystem", "service", "process", "specification", "realization", "implement", o null.
-   - Dimensiones: "width": 200, "height": 100.
-   - Atributos y Métodos: pueden incluir puertos, interfaces provistas/requeridas o dejarse vacíos si es modular.
+1. ELEMENTOS PERMITIDOS EN EL DIAGRAMA DE COMPONENTES:
+   A) COMPONENTES (nodeType: "component"):
+      - Representan componentes de software ejecutables, controladores, servicios, módulos o subsistemas (ej. "login.component.ts", "register.component.ts", "auth.controller.ts", "auth.service.ts", "jwt.strategy.ts", "OrderProcessor").
+      - Propiedad "nodeType": "component".
+      - Propiedad "stereotype": puede ser "component", "subsystem", "service", "process", "specification", "realization", "implement", o null.
+      - Dimensiones estándar: "width": 190, "height": 70.
+      - Atributos y Métodos: pueden incluir puertos, interfaces o dejarse vacíos [].
 
-2. RELACIONES DE COMPONENTES:
-   - "dependency": Dependencia de un componente hacia otro o hacia su interfaz requerida.
-   - "realization": Un componente realiza o provee una interfaz o especificación ("type": "realization").
-   - "association": Enlace o canal entre componentes o puertos.
+   B) PAQUETES (nodeType: "package"):
+      - Representan paquetes, capas lógicas, subsistemas o namespaces que agrupan y organizan componentes (ej. "Capa Específica App", "Capa General App", "Módulo Auth", "Backend Services", "Shared Infrastructure").
+      - Propiedad "nodeType": "package".
+      - Dimensiones:
+        * Si el paquete es un contenedor que envuelve varios componentes: asígnale dimensiones amplias ("width": 600-850, "height": 200-350) y ubícalo de manera que los componentes queden visualmente ordenados en su interior.
+        * Si es un paquete modular estándar: "width": 200, "height": 120.
+      - Atributos y Métodos: "attributes": [], "methods": [].
+
+   C) RECUADROS AGRUPADORES (nodeType: "boundary_box"):
+      - Delimitadores de límites de sistema o zonas lógicas.
+
+2. RELACIONES SOPORTADAS:
+   - "assembly": Conector de Ensamble UML (Ball & Socket / Lollipop & Socket) entre interfaces provistas y requeridas de dos componentes (ej. un componente de vista hacia un controlador o servicio backend). "type": "assembly", "lineStyle": "straight".
+   - "dependency": Dependencia de uso entre componentes o paquetes ("type": "dependency", "name": "«use»").
+   - "realization": Un componente realiza o provee una interfaz ("type": "realization").
+   - "association": Enlace o canal estructural entre componentes ("type": "association").
+   - "import" / "access": Importación entre paquetes si interactúan a nivel de paquete.
 
 FORMATO DE SALIDA ESTRICTO (JSON):
 {
   "isClarificationRequired": false,
   "action": "diagram_mutated",
-  "message": "Componentes y subsistemas generados exitosamente",
-  "changesSummary": "Componentes con interfaces y dependencias UML",
+  "message": "Diagrama de componentes estructurado con paquetes, componentes y conectores de ensamble",
+  "changesSummary": "Paquetes contenedores con componentes y conectores assembly/dependencia",
   "nodes": [
     {
-      "id": "comp_auth",
-      "name": "AuthService",
-      "nodeType": "component",
-      "stereotype": "service",
-      "position": { "x": 100, "y": 100 },
-      "width": 200,
-      "height": 100,
+      "id": "pkg_app_specific",
+      "name": "Capa Específica App",
+      "nodeType": "package",
+      "position": { "x": 50, "y": 40 },
+      "width": 780,
+      "height": 220,
+      "color": "#FFFDDD",
       "attributes": [],
       "methods": []
     },
     {
-      "id": "comp_payment",
-      "name": "PaymentSubsystem",
+      "id": "comp_login",
+      "name": "login.component.ts",
       "nodeType": "component",
-      "stereotype": "subsystem",
-      "position": { "x": 380, "y": 100 },
-      "width": 200,
-      "height": 100,
+      "stereotype": "component",
+      "position": { "x": 80, "y": 100 },
+      "width": 190,
+      "height": 70,
+      "color": "#F8E5E5",
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "comp_register",
+      "name": "register.component.ts",
+      "nodeType": "component",
+      "stereotype": "component",
+      "position": { "x": 330, "y": 100 },
+      "width": 190,
+      "height": 70,
+      "color": "#F8E5E5",
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "pkg_app_general",
+      "name": "Capa General App",
+      "nodeType": "package",
+      "position": { "x": 50, "y": 320 },
+      "width": 780,
+      "height": 220,
+      "color": "#FFFDDD",
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "comp_auth_ctrl",
+      "name": "auth.controller.ts",
+      "nodeType": "component",
+      "stereotype": "component",
+      "position": { "x": 80, "y": 380 },
+      "width": 190,
+      "height": 70,
+      "color": "#F8E5E5",
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "comp_auth_service",
+      "name": "auth.service.ts",
+      "nodeType": "component",
+      "stereotype": "service",
+      "position": { "x": 330, "y": 380 },
+      "width": 190,
+      "height": 70,
+      "color": "#F8E5E5",
       "attributes": [],
       "methods": []
     }
   ],
   "connections": [
     {
-      "id": "conn_comp_1",
-      "sourceNodeId": "comp_payment",
-      "targetNodeId": "comp_auth",
-      "sourceId": "comp_payment_left",
-      "targetId": "comp_auth_right",
-      "type": "dependency",
-      "lineStyle": "straight",
-      "name": "«use»"
+      "id": "conn_assembly_1",
+      "sourceNodeId": "comp_login",
+      "targetNodeId": "comp_auth_ctrl",
+      "sourceId": "comp_login_bottom",
+      "targetId": "comp_auth_ctrl_top",
+      "type": "assembly",
+      "lineStyle": "straight"
+    },
+    {
+      "id": "conn_assembly_2",
+      "sourceNodeId": "comp_register",
+      "targetNodeId": "comp_auth_ctrl",
+      "sourceId": "comp_register_bottom",
+      "targetId": "comp_auth_ctrl_top",
+      "type": "assembly",
+      "lineStyle": "straight"
     }
   ]
 }
@@ -1129,11 +1200,11 @@ export class AiAssistantService {
       if (dto.currentNodes.some((n: any) => n.nodeType === 'use_case' || n.id?.startsWith('use_case_') || n.id?.startsWith('uc_'))) {
         return 'use_case';
       }
-      if (dto.currentNodes.some((n: any) => n.nodeType === 'package' || n.id?.startsWith('pkg_') || n.id?.startsWith('package_'))) {
-        return 'package';
-      }
       if (dto.currentNodes.some((n: any) => n.nodeType === 'component' || n.id?.startsWith('comp_'))) {
         return 'component';
+      }
+      if (dto.currentNodes.some((n: any) => n.nodeType === 'package' || n.id?.startsWith('pkg_') || n.id?.startsWith('package_'))) {
+        return 'package';
       }
       if (dto.currentNodes.some((n: any) => n.nodeType === 'device' || n.nodeType === 'executionEnvironment' || n.id?.startsWith('node_deploy_'))) {
         return 'deployment';
@@ -1434,7 +1505,7 @@ REGLA DE EXHAUSTIVIDAD TOTAL Y COMPLETITUD DEL DIAGRAMA:
      * "type": "sync" si es forward; "reply" si es reverse ("isReturn": true).
 6. Si el diagrama es de despliegue: detecta nodos computacionales (nodeType: "node"), dispositivos físicos (nodeType: "device"), entornos de ejecución (nodeType: "executionEnvironment"), componentes de software desplegados (nodeType: "component") y recuadros de agrupación/boundary (nodeType: "boundary_box", ej. Red/VPC/Cluster).
 7. Si el diagrama es de análisis de clases: detecta las clases estándar UML (nodeType: "class") con sus nombres, atributos y métodos, y los actores (nodeType: "actor") que interactúan con ellas, con sus relaciones (asociaciones, generalizaciones, dependencias). NO uses objetos BCE ni mensajes numerados.
-8. Si el diagrama es de componentes: detecta componentes (nodeType: "component") con interfaces requeridas/provistas o puertos.
+8. Si el diagrama es de componentes: detecta componentes (nodeType: "component") y paquetes contenedores o capas arquitectónicas (nodeType: "package" o "boundary_box") que agrupan componentes, con sus interfaces requeridas/provistas y conectores de ensamble (type: "assembly") o dependencias («use»).
 9. Si el diagrama es de clases: detecta todas las tablas, atributos tipados, y resuelve relaciones muchos a muchos.
 10. Asigna posiciones (x, y) ordenadas y separadas en una cuadrícula clara.
 `;

@@ -577,11 +577,11 @@ export class CollaborationGateway
           if (n.id?.startsWith('actor_')) nodeType = 'actor';
           else if (n.id?.startsWith('use_case_')) nodeType = 'use_case';
           else if (n.id?.startsWith('boundary_box_')) nodeType = 'boundary_box';
-          else if (n.id?.startsWith('package_')) nodeType = 'package';
+          else if (n.id?.startsWith('package_') || n.id?.startsWith('pkg_')) nodeType = 'package';
           else if (n.id?.startsWith('boundary_')) nodeType = 'boundary';
           else if (n.id?.startsWith('control_')) nodeType = 'control';
           else if (n.id?.startsWith('entity_')) nodeType = 'entity';
-          else if (n.id?.startsWith('component_')) nodeType = 'component';
+          else if (n.id?.startsWith('component_') || n.id?.startsWith('comp_')) nodeType = 'component';
           else if (n.id?.startsWith('device_')) nodeType = 'device';
           else if (n.id?.startsWith('exec_env_') || n.id?.startsWith('exec_')) nodeType = 'executionEnvironment';
           else if (n.id?.startsWith('lifeline_')) nodeType = 'lifeline';
