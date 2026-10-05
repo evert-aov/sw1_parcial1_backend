@@ -284,18 +284,24 @@ REGLAS DE ORO:
      * "async": Mensaje o evento asíncrono (──>).
      * "create": Creación o instanciación de un objeto (┄«create»▷).
      * "self": Auto-llamada interna o procesamiento local sobre la misma línea de vida ("sourceNodeId" y "targetNodeId" iguales, "sourceId": "\${id}_slot_\${slot}", "targetId": "\${id}_slot_\${slot}").
-   - TEXTO DEL MENSAJE ("name"):
-     * Debe incluir el número secuencial y la firma del método o dato retornado:
-       Ej: "1: login(user, pass)"
-       Ej: "2: validarCredenciales(user, pass)"
-       Ej: "3: hashPassword()" (self call)
-       Ej: "4: usuarioValido" (reply)
-       Ej: "5: tokenJwt" (reply final al usuario)
+   
+   - REGLAS ESTRICTAS DE MENSAJES DE SECUENCIA:
+     * EXACTAMENTE UN MENSAJE POR CONEXIÓN: En diagramas de secuencia, CADA conexión en "connections" DEBE tener en su arreglo "messages" EXACTAMENTE UN mensaje (messages.length === 1). NUNCA agregues más de un mensaje en una misma conexión. Si hay N mensajes cronológicos, debe haber N conexiones independientes en "connections", cada una en su correspondiente slot.
+     * "functionName" LIMPIO Y PURO: Coloca ÚNICAMENTE el nombre de la operación/método (ej: "login", "register", "validarCredenciales", "findByEmail").
+       - NUNCA incluyas números de secuencia en "functionName" (PROHIBIDO: "1.1 register", "1: login"). El número de secuencia va en "sequenceNumber" y el canvas lo renderiza automáticamente.
+       - NUNCA incluyas argumentos ni paréntesis en "functionName" (PROHIBIDO: "register(data)", "login()").
+     * "parameters" SEPARADO: Coloca los argumentos EXCLUSIVAMENTE en el campo "parameters" (ej: "data", "email, password"). Si no lleva parámetros, coloca cadena vacía "".
+     * "sequenceNumber": Número secuencial UML (ej: "1", "1.1", "1.2", "2", "2.1").
+     * Para mensajes de retorno ("type": "reply"):
+       - "direction": "reverse"
+       - "functionName": Nombre del valor o entidad retornada (ej: "userRecord", "tokenJwt", "ok").
+       - "parameters": ""
    - Multiplicidades: sourceMultiplicity: "", targetMultiplicity: "".
 
 3. PROHIBICIONES ESTRICTAS:
    - NUNCA generes tablas asociativas intermedias ni anclas.
    - NUNCA inventes atributos de bases de datos relacionales en líneas de vida.
+   - NUNCA agrupes múltiples mensajes dentro de una sola conexión. Cada mensaje es su propia conexión en su propio slot.
    - Todos los mensajes deben tener sourceId y targetId con el formato "_slot_\${slot}".
 
 FORMATO DE SALIDA ESTRICTO (JSON):
@@ -345,9 +351,18 @@ FORMATO DE SALIDA ESTRICTO (JSON):
       "targetId": "lifeline_auth_slot_0",
       "type": "sync",
       "lineStyle": "straight",
-      "name": "1: login(email, password)",
       "sourceMultiplicity": "",
-      "targetMultiplicity": ""
+      "targetMultiplicity": "",
+      "messages": [
+        {
+          "id": "m1",
+          "sequenceNumber": "1",
+          "functionName": "login",
+          "parameters": "email, password",
+          "type": "sync",
+          "direction": "forward"
+        }
+      ]
     },
     {
       "id": "msg_1",
@@ -357,9 +372,18 @@ FORMATO DE SALIDA ESTRICTO (JSON):
       "targetId": "lifeline_db_slot_1",
       "type": "sync",
       "lineStyle": "straight",
-      "name": "2: findByEmail(email)",
       "sourceMultiplicity": "",
-      "targetMultiplicity": ""
+      "targetMultiplicity": "",
+      "messages": [
+        {
+          "id": "m2",
+          "sequenceNumber": "1.1",
+          "functionName": "findByEmail",
+          "parameters": "email",
+          "type": "sync",
+          "direction": "forward"
+        }
+      ]
     },
     {
       "id": "msg_2",
@@ -369,9 +393,18 @@ FORMATO DE SALIDA ESTRICTO (JSON):
       "targetId": "lifeline_auth_slot_2",
       "type": "reply",
       "lineStyle": "straight",
-      "name": "3: userRecord",
       "sourceMultiplicity": "",
-      "targetMultiplicity": ""
+      "targetMultiplicity": "",
+      "messages": [
+        {
+          "id": "m3",
+          "sequenceNumber": "1.2",
+          "functionName": "userRecord",
+          "parameters": "",
+          "type": "reply",
+          "direction": "reverse"
+        }
+      ]
     },
     {
       "id": "msg_3",
@@ -381,9 +414,18 @@ FORMATO DE SALIDA ESTRICTO (JSON):
       "targetId": "actor_usuario_slot_3",
       "type": "reply",
       "lineStyle": "straight",
-      "name": "4: authToken",
       "sourceMultiplicity": "",
-      "targetMultiplicity": ""
+      "targetMultiplicity": "",
+      "messages": [
+        {
+          "id": "m4",
+          "sequenceNumber": "1.3",
+          "functionName": "authToken",
+          "parameters": "",
+          "type": "reply",
+          "direction": "reverse"
+        }
+      ]
     }
   ]
 }
@@ -1320,7 +1362,7 @@ REGLAS OBLIGATORIAS:
       }
 
       const finalNodes = this.sanitizeNodes(finalNodesList);
-      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes);
+      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes, diagramType);
 
       this.broadcastAiMutation(
         dto.diagramId,
@@ -1371,6 +1413,11 @@ TIPO DE DIAGRAMA: ${diagramType.toUpperCase()}.
 REGLA DE EXHAUSTIVIDAD TOTAL Y COMPLETITUD DEL DIAGRAMA:
 1. DEBES EXTRAER EL 100% DE TODOS LOS ELEMENTOS PRESENTES EN LA IMAGEN SIN EXCEPCIÓN.
 2. Si el diagrama es de secuencia: detecta las líneas de vida en la parte superior y los mensajes horizontales conectando los slots correspondientes.
+   - CADA mensaje es una flecha cronológica independiente en un slot temporal vertical ("sourceId": "\${sourceNodeId}_slot_\${slot}", "targetId": "\${targetNodeId}_slot_\${slot}").
+   - EXACTAMENTE UN MENSAJE POR CONEXIÓN: CADA conexión en "connections" DEBE tener EXACTAMENTE UN mensaje en su array "messages" (messages.length === 1). NUNCA agrupes múltiples mensajes en una sola conexión.
+   - En cada mensaje: "functionName" debe ser ÚNICAMENTE el nombre limpio del método (ej: "register", "login", "create"). NUNCA incluyas números de secuencia ni paréntesis en functionName.
+   - "parameters" contiene los argumentos entre paréntesis (ej: "data", "id", "email"). Si no tiene argumentos usa "".
+   - "sequenceNumber" contiene el número secuencial (ej: "1", "1.1", "1.2", "2").
 3. Si el diagrama es de casos de uso: detecta actores humanos y casos de uso (óvalos) con sus relaciones «include», «extend» y asociaciones.
 4. Si el diagrama es de paquetes o capas: detecta los paquetes modulares (rectángulos con pestaña superior), los casos de uso asociados (óvalos con nombres tipo CU-xx) y los recuadros de agrupación (nodeType: "boundary_box"). Si un elemento en la imagen es un óvalo o tiene nombre de caso de uso (ej. CU-01, CU-02, CU-03, CU-05), asígnale nodeType: "use_case", width: 160, height: 65, color: "#FFFDDD"; NUNCA lo conviertas a paquete. Las flechas discontinuas con etiqueta «trace» son type: "trace", name: "«trace»".
 5. Si el diagrama es de comunicación: detecta los objetos y actores participantes.
@@ -1453,7 +1500,7 @@ REGLA DE EXHAUSTIVIDAD TOTAL Y COMPLETITUD DEL DIAGRAMA:
       }
 
       const updatedNodes = this.sanitizeNodes(healedNodes);
-      const updatedConnections = this.sanitizeConnections(healedConns, updatedNodes);
+      const updatedConnections = this.sanitizeConnections(healedConns, updatedNodes, diagramType);
 
       this.broadcastAiMutation(
         dto.diagramId,
@@ -1581,7 +1628,7 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       }
 
       const finalNodes = this.sanitizeNodes(finalNodesList);
-      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes);
+      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes, diagramType);
 
       this.broadcastAiMutation(
         dto.diagramId,
@@ -2670,40 +2717,89 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
     let returnType = m.returnType ? String(m.returnType).trim() : undefined;
     const rawText = String(m.name || m.text || m.label || '').trim();
 
-    if ((!fn || fn.toLowerCase() === 'msj') && rawText) {
-      const fullMatch = rawText.match(/^(?:(\d+(?:\.\d+)*)\s*:\s*)?([a-zA-Z0-9_]+)(?:\((.*?)\))?(?:\s*:\s*([a-zA-Z0-9_\[\]]+))?$/);
-      if (fullMatch) {
-        if (!seq && fullMatch[1]) seq = fullMatch[1];
-        if (fullMatch[2]) fn = fullMatch[2];
-        if (fullMatch[3] !== undefined && !params) params = fullMatch[3];
-        if (fullMatch[4] && !returnType) returnType = fullMatch[4];
-      } else {
-        const seqMatch = rawText.match(/^(\d+(?:\.\d+)*)\s*:\s*(.*)$/);
-        if (seqMatch) {
-          if (!seq) seq = seqMatch[1];
-          const rest = seqMatch[2].trim();
-          const parenMatch = rest.match(/^([a-zA-Z0-9_]+)(?:\((.*?)\))?$/);
-          if (parenMatch) {
-            fn = parenMatch[1];
-            if (parenMatch[2] !== undefined && !params) params = parenMatch[2];
-          } else {
-            fn = rest.replace(/\(\)/, '');
-          }
-        } else {
-          const parenMatch = rawText.match(/^([a-zA-Z0-9_]+)(?:\((.*?)\))?$/);
-          if (parenMatch) {
-            fn = parenMatch[1];
-            if (parenMatch[2] !== undefined && !params) params = parenMatch[2];
-          } else {
-            fn = rawText.replace(/\(\)/, '');
-          }
+    // 1. Limpiar fn si contiene números de secuencia, tipo de retorno o parámetros entre paréntesis
+    if (fn) {
+      // 1a. ¿Prefijo de secuencia? Ej: "1.1 register(data)" o "1: login(user)" o "1 - test"
+      const fnSeqMatch = fn.match(/^(\d+(?:\.\d+)*)\s*[:.\s-]\s*(.*)$/);
+      if (fnSeqMatch) {
+        if (!seq) seq = fnSeqMatch[1];
+        fn = fnSeqMatch[2].trim();
+      } else if (/^\d+(\.\d+)*$/.test(fn)) {
+        if (!seq) seq = fn;
+        fn = '';
+      }
+
+      // 1b. ¿Tipo de retorno al final? Ej: "getUser(id): User"
+      const fnRetMatch = fn.match(/^(.*?)\s*:\s*([a-zA-Z0-9_\[\]<>]+)$/);
+      if (fnRetMatch) {
+        fn = fnRetMatch[1].trim();
+        if (!returnType) returnType = fnRetMatch[2].trim();
+      }
+
+      // 1c. ¿Paréntesis con parámetros? Ej: "register(data)" o "logout()"
+      const fnParenMatch = fn.match(/^(.*?)\((.*?)\)$/);
+      if (fnParenMatch) {
+        fn = fnParenMatch[1].trim();
+        if (!params && fnParenMatch[2] !== undefined) {
+          params = fnParenMatch[2].trim();
         }
+      }
+
+      fn = fn.replace(/\(\)/g, '').trim();
+      fn = fn.replace(/^(\d+(?:\.\d+)*)\s*[:.\s-]\s*/, '').trim();
+    }
+
+    // 2. Si fn quedó vacío o es el placeholder por defecto ('msj', 'mensaje'), intentar extraer de rawText
+    if ((!fn || fn.toLowerCase() === 'msj' || fn.toLowerCase() === 'mensaje') && rawText) {
+      let candidate = rawText;
+
+      const rawSeqMatch = candidate.match(/^(\d+(?:\.\d+)*)\s*[:.\s-]\s*(.*)$/);
+      if (rawSeqMatch) {
+        if (!seq) seq = rawSeqMatch[1];
+        candidate = rawSeqMatch[2].trim();
+      } else if (/^\d+(\.\d+)*$/.test(candidate)) {
+        if (!seq) seq = candidate;
+        candidate = '';
+      }
+
+      const rawRetMatch = candidate.match(/^(.*?)\s*:\s*([a-zA-Z0-9_\[\]<>]+)$/);
+      if (rawRetMatch) {
+        candidate = rawRetMatch[1].trim();
+        if (!returnType) returnType = rawRetMatch[2].trim();
+      }
+
+      const rawParenMatch = candidate.match(/^(.*?)\((.*?)\)$/);
+      if (rawParenMatch) {
+        candidate = rawParenMatch[1].trim();
+        if (!params && rawParenMatch[2] !== undefined) {
+          params = rawParenMatch[2].trim();
+        }
+      }
+
+      candidate = candidate.replace(/\(\)/g, '').trim();
+      candidate = candidate.replace(/^(\d+(?:\.\d+)*)\s*[:.\s-]\s*/, '').trim();
+
+      if (candidate && candidate.toLowerCase() !== 'msj' && candidate.toLowerCase() !== 'mensaje') {
+        fn = candidate;
       }
     }
 
+    // 3. Fallback final para fn
     if (!fn || fn.toLowerCase() === 'msj' || fn.toLowerCase() === 'mensaje') {
-      fn = m.name && m.name !== 'msj' && m.name !== 'mensaje()' && m.name !== 'mensaje' ? m.name.replace(/\(\)/, '') : 'msj';
+      const fallbackName = m.name && m.name !== 'msj' && m.name !== 'mensaje()' && m.name !== 'mensaje'
+        ? m.name.replace(/\(\)/g, '').replace(/^(\d+(?:\.\d+)*)\s*[:.\s-]\s*/, '').trim()
+        : '';
+      fn = fallbackName || 'msj';
     }
+
+    // 4. Limpieza de parámetros
+    if (params) {
+      params = params.trim();
+      if (params.startsWith('(') && params.endsWith(')')) {
+        params = params.slice(1, -1).trim();
+      }
+    }
+
     if (!seq) seq = defaultSeq;
 
     const isReverse = m.direction === 'reverse' || m.type === 'reply' || !!m.isReturn;
@@ -2721,12 +2817,14 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
     };
   }
 
-  private sanitizeConnections(connections: any[], nodes: UmlClassNode[]): UmlConnection[] {
+  private sanitizeConnections(connections: any[], nodes: UmlClassNode[], diagramType?: string): UmlConnection[] {
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
     const nameToNodeMap = new Map(nodes.map((n) => [n.name.toLowerCase().trim(), n]));
+    const isSeqDiagram = diagramType === 'sequence';
 
-    // 1. Resolver identificadores de nodos y fusionar conexiones redundantes entre el mismo par de nodos
-    const mergedConnMap = new Map<string, any>();
+    const cleanConns: any[] = [];
+    const seqConns: any[] = [];
+    const commMergedMap = new Map<string, any>();
 
     for (const rawConn of connections) {
       let sourceNodeId = rawConn.sourceNodeId || rawConn.sourceId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
@@ -2743,77 +2841,183 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         continue;
       }
 
-      const hasMessages = (rawConn.messages && rawConn.messages.length > 0) || (typeof rawConn.name === 'string' && rawConn.name.includes('('));
-      const pairKey = [sourceNodeId, targetNodeId].sort().join('___');
+      const relType = rawConn.type || 'association';
+      const isSequenceRel = isSeqDiagram ||
+        ['sync', 'reply', 'async', 'create', 'self'].includes(relType) ||
+        (rawConn.sourceId && rawConn.sourceId.includes('_slot_')) ||
+        (rawConn.targetId && rawConn.targetId.includes('_slot_'));
 
-      if (hasMessages && mergedConnMap.has(pairKey)) {
-        const existing = mergedConnMap.get(pairKey);
-        const isReversedPair = existing.sourceNodeId !== sourceNodeId;
-
+      if (isSequenceRel) {
+        // EN DIAGRAMAS DE SECUENCIA:
+        // CADA MENSAJE DEBE SER SU PROPIA CONEXIÓN CON EXACTAMENTE UN MENSAJE (messages.length === 1)
+        // NUNCA FUSIONAR CONEXIONES DE SECUENCIA POR PAIRKEY.
         const rawMsgs = (rawConn.messages && rawConn.messages.length > 0)
           ? rawConn.messages
-          : (rawConn.name ? [{ name: rawConn.name }] : []);
+          : (rawConn.name ? [{ name: rawConn.name, type: rawConn.type }] : [{ functionName: 'msj', type: rawConn.type || 'sync' }]);
 
-        const normalizedNewMsgs = rawMsgs.map((m: any, mIdx: number) => {
-          const norm = this.normalizeUmlMessage(m, `${existing.messages.length + mIdx + 1}`);
-          if (isReversedPair) {
-            norm.direction = norm.direction === 'reverse' ? 'forward' : 'reverse';
+        // Si la conexión trajo múltiples mensajes agrupados (error común), desempacarlos en conexiones individuales
+        rawMsgs.forEach((m: any, mIdx: number) => {
+          const norm = this.normalizeUmlMessage(m, `${seqConns.length + 1}`);
+          const isMsgReverse = norm.direction === 'reverse' || norm.type === 'reply' || !!norm.isReturn;
+
+          let effectiveSource = sourceNodeId;
+          let effectiveTarget = targetNodeId;
+          if (isMsgReverse && !['reply'].includes(relType) && !rawConn.isReturn && mIdx > 0) {
+            effectiveSource = targetNodeId;
+            effectiveTarget = sourceNodeId;
           }
-          return norm;
+
+          seqConns.push({
+            ...rawConn,
+            id: rawMsgs.length === 1 && rawConn.id ? rawConn.id : `msg_${Date.now()}_${seqConns.length}_${Math.random().toString(36).substring(2, 5)}`,
+            sourceNodeId: effectiveSource,
+            targetNodeId: effectiveTarget,
+            type: norm.type || (isMsgReverse ? 'reply' : 'sync'),
+            lineStyle: 'straight',
+            sourceMultiplicity: '',
+            targetMultiplicity: '',
+            messages: [norm],
+          });
         });
-
-        for (const nm of normalizedNewMsgs) {
-          const exists = existing.messages.some(
-            (em: any) => em.sequenceNumber === nm.sequenceNumber && em.functionName === nm.functionName
-          );
-          if (!exists) {
-            existing.messages.push(nm);
-          }
-        }
-      } else {
+      } else if (diagramType === 'communication') {
+        // EN DIAGRAMAS DE COMUNICACIÓN:
+        // Existe una sola línea de asociación entre cada par de objetos, y múltiples mensajes viven sobre esa línea
+        const pairKey = [sourceNodeId, targetNodeId].sort().join('___');
         const rawMsgs = (rawConn.messages && rawConn.messages.length > 0)
           ? rawConn.messages
           : (rawConn.name?.includes('(') ? [{ name: rawConn.name }] : []);
 
-        const normalizedMsgs = rawMsgs.map((m: any, mIdx: number) =>
-          this.normalizeUmlMessage(m, `${mIdx + 1}`)
-        );
+        if (commMergedMap.has(pairKey)) {
+          const existing = commMergedMap.get(pairKey);
+          const isReversedPair = existing.sourceNodeId !== sourceNodeId;
 
-        mergedConnMap.set(hasMessages ? pairKey : (rawConn.id || `conn_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`), {
+          const normalizedNewMsgs = rawMsgs.map((m: any, mIdx: number) => {
+            const norm = this.normalizeUmlMessage(m, `${existing.messages.length + mIdx + 1}`);
+            if (isReversedPair) {
+              norm.direction = norm.direction === 'reverse' ? 'forward' : 'reverse';
+            }
+            return norm;
+          });
+
+          for (const nm of normalizedNewMsgs) {
+            const exists = existing.messages.some(
+              (em: any) => em.sequenceNumber === nm.sequenceNumber && em.functionName === nm.functionName
+            );
+            if (!exists) {
+              existing.messages.push(nm);
+            }
+          }
+        } else {
+          const normalizedMsgs = rawMsgs.map((m: any, mIdx: number) =>
+            this.normalizeUmlMessage(m, `${mIdx + 1}`)
+          );
+
+          commMergedMap.set(pairKey, {
+            ...rawConn,
+            sourceNodeId,
+            targetNodeId,
+            messages: normalizedMsgs,
+          });
+        }
+      } else {
+        // OTROS DIAGRAMAS (clases, casos de uso, despliegue, paquetes, componentes)
+        cleanConns.push({
           ...rawConn,
           sourceNodeId,
           targetNodeId,
-          messages: normalizedMsgs,
         });
       }
     }
 
-    return Array.from(mergedConnMap.values()).map((conn, index) => {
+    // 2. Asignar slots únicos y secuenciales a las conexiones de secuencia para evitar sobreposición colineal
+    const usedSlots = new Set<number>();
+    let nextFreeSlot = 0;
+
+    const normalizedSeqConns = seqConns.map((conn) => {
+      const sMatch = conn.sourceId?.match(/_slot_(\d+)$/);
+      const tMatch = conn.targetId?.match(/_slot_(\d+)$/);
+      let slot = sMatch ? parseInt(sMatch[1], 10) : (tMatch ? parseInt(tMatch[1], 10) : -1);
+
+      if (slot < 0 || usedSlots.has(slot)) {
+        while (usedSlots.has(nextFreeSlot)) {
+          nextFreeSlot++;
+        }
+        slot = nextFreeSlot;
+      }
+      usedSlots.add(slot);
+      nextFreeSlot = Math.max(nextFreeSlot, slot + 1);
+
+      const msg = conn.messages[0];
+      return {
+        id: conn.id || `msg_${Date.now()}_${slot}`,
+        sourceNodeId: conn.sourceNodeId,
+        targetNodeId: conn.targetNodeId,
+        sourceId: `${conn.sourceNodeId}_slot_${slot}`,
+        targetId: `${conn.targetNodeId}_slot_${slot}`,
+        type: conn.type || (msg?.isReturn ? 'reply' : 'sync'),
+        lineStyle: 'straight',
+        name: undefined,
+        sourceMultiplicity: '',
+        targetMultiplicity: '',
+        assocAnchorNodeId: undefined,
+        messages: [msg],
+        _slot: slot,
+      };
+    });
+
+    // 2b. Recalcular automáticamente sequenceNumber y paleta cromática por grupo de interacción
+    const palette = [
+      '#0284C7', // Grupo 1: Azul cielo
+      '#7C3AED', // Grupo 2: Violeta
+      '#059669', // Grupo 3: Esmeralda
+      '#D97706', // Grupo 4: Ámbar
+      '#DC2626', // Grupo 5: Rojo carmesí
+      '#0891B2', // Grupo 6: Cyan
+      '#4F46E5', // Grupo 7: Índigo
+      '#C026D3', // Grupo 8: Magenta
+    ];
+
+    let currentGroup = 0;
+    let childIndex = 0;
+
+    const finalSeqConns = normalizedSeqConns
+      .sort((a, b) => a._slot - b._slot)
+      .map((conn) => {
+        const sourceNode = nodeMap.get(conn.sourceNodeId || '');
+        const isActorSource = sourceNode?.nodeType === 'actor';
+
+        let seqNum: string;
+        if (isActorSource || currentGroup === 0) {
+          currentGroup++;
+          childIndex = 0;
+          seqNum = `${currentGroup}`;
+        } else {
+          childIndex++;
+          seqNum = `${currentGroup}.${childIndex}`;
+        }
+
+        const color = palette[(currentGroup - 1) % palette.length];
+        const msg = conn.messages[0];
+        const updatedMsg = {
+          ...msg,
+          sequenceNumber: seqNum,
+          color: msg?.color || color,
+          orderIndex: 0,
+        };
+
+        const { _slot, ...cleanConn } = conn;
+        return {
+          ...cleanConn,
+          messages: [updatedMsg],
+        };
+      });
+
+    // 3. Procesar conexiones de comunicación
+    const normalizedCommConns = Array.from(commMergedMap.values()).map((conn, index) => {
       const sourceNodeId = conn.sourceNodeId;
       const targetNodeId = conn.targetNodeId;
+      const isRecursive = sourceNodeId === targetNodeId;
 
-      const isRecursive = !!sourceNodeId && !!targetNodeId && sourceNodeId === targetNodeId;
-      const relType = conn.type || 'association';
-      const isInheritance = relType === 'generalization' || relType === 'realization';
-      const isSequenceRel = ['sync', 'reply', 'async', 'create', 'self'].includes(relType) ||
-                            (conn.sourceId && conn.sourceId.includes('_slot_')) ||
-                            (conn.targetId && conn.targetId.includes('_slot_'));
-
-      let sourceId = conn.sourceId;
-      let targetId = conn.targetId;
-
-      if (isSequenceRel) {
-        sourceId = conn.sourceId || `${sourceNodeId}_slot_${index}`;
-        targetId = conn.targetId || `${targetNodeId}_slot_${index}`;
-      } else if (isRecursive) {
-        sourceId = `${sourceNodeId}_top`;
-        targetId = `${targetNodeId}_right`;
-      } else {
-        sourceId = conn.sourceId || `${sourceNodeId}_right`;
-        targetId = conn.targetId || `${targetNodeId}_left`;
-      }
-
-      // Ordenar los mensajes naturalmente por secuencia (ej: 1, 1.1, 1.2, 1.3, 2, 2.1, 2.2, 2.3)
       const sortedMessages = (conn.messages || []).slice().sort((a: any, b: any) => {
         const parseSeq = (s: string) => String(s || '').split('.').map((n) => parseInt(n, 10) || 0);
         const pa = parseSeq(a.sequenceNumber);
@@ -2827,20 +3031,46 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       });
 
       return {
-        id: conn.id || `conn_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
+        id: conn.id || `conn_${Date.now()}_${index}`,
         sourceNodeId,
         targetNodeId,
-        sourceId,
-        targetId,
-        type: relType,
-        lineStyle: conn.lineStyle || (isSequenceRel ? 'straight' : 'segment'),
-        name: sortedMessages.length > 0 ? undefined : (conn.name || conn.label || undefined),
-        sourceMultiplicity: isInheritance || isSequenceRel ? '' : (conn.sourceMultiplicity || conn.sourceCardinality || (isRecursive ? '0..1' : '')),
-        targetMultiplicity: isInheritance || isSequenceRel ? '' : (conn.targetMultiplicity || conn.targetCardinality || (isRecursive ? '0..*' : '')),
+        sourceId: conn.sourceId || (isRecursive ? `${sourceNodeId}_top` : `${sourceNodeId}_right`),
+        targetId: conn.targetId || (isRecursive ? `${targetNodeId}_right` : `${targetNodeId}_left`),
+        type: conn.type || 'association',
+        lineStyle: conn.lineStyle || 'straight',
+        name: sortedMessages.length > 0 ? undefined : (conn.name || undefined),
+        sourceMultiplicity: conn.sourceMultiplicity || '',
+        targetMultiplicity: conn.targetMultiplicity || '',
         assocAnchorNodeId: conn.assocAnchorNodeId || undefined,
         messages: sortedMessages,
       };
     });
+
+    // 4. Procesar otros diagramas
+    const normalizedOtherConns = cleanConns.map((conn, index) => {
+      const sourceNodeId = conn.sourceNodeId;
+      const targetNodeId = conn.targetNodeId;
+      const isRecursive = sourceNodeId === targetNodeId;
+      const relType = conn.type || 'association';
+      const isInheritance = relType === 'generalization' || relType === 'realization';
+
+      return {
+        id: conn.id || `conn_${Date.now()}_${index}`,
+        sourceNodeId,
+        targetNodeId,
+        sourceId: conn.sourceId || (isRecursive ? `${sourceNodeId}_top` : `${sourceNodeId}_right`),
+        targetId: conn.targetId || (isRecursive ? `${targetNodeId}_right` : `${targetNodeId}_left`),
+        type: relType,
+        lineStyle: conn.lineStyle || 'segment',
+        name: conn.name || undefined,
+        sourceMultiplicity: isInheritance ? '' : (conn.sourceMultiplicity || (isRecursive ? '0..1' : '')),
+        targetMultiplicity: isInheritance ? '' : (conn.targetMultiplicity || (isRecursive ? '0..*' : '')),
+        assocAnchorNodeId: conn.assocAnchorNodeId || undefined,
+        messages: conn.messages || [],
+      };
+    });
+
+    return [...finalSeqConns, ...normalizedCommConns, ...normalizedOtherConns];
   }
 
   private handleFallbackPrompt(

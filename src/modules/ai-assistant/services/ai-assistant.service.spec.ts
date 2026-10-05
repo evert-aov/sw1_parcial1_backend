@@ -1014,5 +1014,219 @@ describe('AiAssistantService', () => {
       expect(service.getSystemInstructionForType('class')).toContain('diagramas de clases UML');
     });
   });
+
+  describe('normalizeUmlMessage y sanitización de secuencia', () => {
+    it('debe limpiar números de secuencia y parámetros incrustados en functionName', () => {
+      // Caso 1: número y parámetros dentro de functionName
+      const msg1 = service.normalizeUmlMessage({
+        functionName: '1.1 register(data)',
+        parameters: '',
+        sequenceNumber: '1.1',
+      });
+      expect(msg1.sequenceNumber).toBe('1.1');
+      expect(msg1.functionName).toBe('register');
+      expect(msg1.parameters).toBe('data');
+
+      // Caso 2: función limpia y parámetros separados
+      const msg2 = service.normalizeUmlMessage({
+        functionName: 'register',
+        parameters: 'data',
+        sequenceNumber: '1',
+      });
+      expect(msg2.sequenceNumber).toBe('1');
+      expect(msg2.functionName).toBe('register');
+      expect(msg2.parameters).toBe('data');
+
+      // Caso 3: función proveniente de name estilo "1: login(email, password)"
+      const msg3 = service.normalizeUmlMessage({
+        name: '1: login(email, password)',
+      });
+      expect(msg3.sequenceNumber).toBe('1');
+      expect(msg3.functionName).toBe('login');
+      expect(msg3.parameters).toBe('email, password');
+
+      // Caso 4: retorno/reply
+      const msg4 = service.normalizeUmlMessage({
+        functionName: 'userRecord',
+        parameters: '',
+        type: 'reply',
+      });
+      expect(msg4.functionName).toBe('userRecord');
+      expect(msg4.type).toBe('reply');
+      expect(msg4.isReturn).toBe(true);
+
+      // Caso 5: función con tipo de retorno ej "2.3: consultar(id): Usuario"
+      const msg5 = service.normalizeUmlMessage({
+        functionName: '2.3: consultar(id): Usuario',
+      });
+      expect(msg5.sequenceNumber).toBe('2.3');
+      expect(msg5.functionName).toBe('consultar');
+      expect(msg5.parameters).toBe('id');
+      expect(msg5.returnType).toBe('Usuario');
+
+      // Caso 6: función vacía con paréntesis "showDiagram()"
+      const msg6 = service.normalizeUmlMessage({
+        functionName: 'showDiagram()',
+      });
+      expect(msg6.functionName).toBe('showDiagram');
+      expect(msg6.parameters).toBe('');
+    });
+
+    it('en diagramas de secuencia debe desempacar conexiones con múltiples mensajes en conexiones individuales', async () => {
+      const nodes = [
+        { id: 'actor_anfitrion', name: 'Ingeniero Anfitrión', position: { x: 100, y: 50 }, attributes: [], methods: [] },
+        { id: 'lifeline_ctrl', name: 'AuthController', position: { x: 300, y: 50 }, attributes: [], methods: [] },
+        { id: 'lifeline_db', name: 'DB: User', position: { x: 500, y: 50 }, attributes: [], methods: [] },
+      ];
+
+      // Simulamos que la IA agrupó 2 mensajes entre lifeline_ctrl y lifeline_db dentro de una sola conexión
+      const rawConnections = [
+        {
+          id: 'msg_0',
+          sourceNodeId: 'actor_anfitrion',
+          targetNodeId: 'lifeline_ctrl',
+          type: 'sync',
+          messages: [
+            { functionName: 'register', parameters: 'data', sequenceNumber: '1' },
+          ],
+        },
+        {
+          id: 'msg_2',
+          sourceNodeId: 'lifeline_ctrl',
+          targetNodeId: 'lifeline_db',
+          type: 'sync',
+          messages: [
+            { functionName: '1.1 findByEmail(email)', parameters: '', sequenceNumber: '1.1' },
+            { functionName: '1.2 userRecord', parameters: '', type: 'reply', direction: 'reverse' },
+          ],
+        },
+      ];
+
+      const sanitized = (service as any).sanitizeConnections(rawConnections, nodes, 'sequence');
+
+      // Debe haber 3 conexiones en total, cada una con exactamente 1 mensaje
+      expect(sanitized.length).toBe(3);
+      for (const conn of sanitized) {
+        expect(conn.messages.length).toBe(1);
+        expect(conn.sourceId).toMatch(/_slot_\d+$/);
+        expect(conn.targetId).toMatch(/_slot_\d+$/);
+      }
+
+      // Verificamos que los slots sean estrictamente distintos (sin sobreposición)
+      const slots = sanitized.map((c: any) => c.sourceId.match(/_slot_(\d+)$/)[1]);
+      const uniqueSlots = new Set(slots);
+      expect(uniqueSlots.size).toBe(3);
+
+      // Verificamos que la función esté limpia
+      expect(sanitized[1].messages[0].functionName).toBe('findByEmail');
+      expect(sanitized[1].messages[0].parameters).toBe('email');
+
+      // Verificamos que el reply haya invertido los extremos de DB a Ctrl
+      expect(sanitized[2].sourceNodeId).toBe('lifeline_db');
+      expect(sanitized[2].targetNodeId).toBe('lifeline_ctrl');
+      expect(sanitized[2].type).toBe('reply');
+      expect(sanitized[2].messages[0].functionName).toBe('userRecord');
+    });
+
+    it('debe recalcular automáticamente sequenceNumber y ordenar slots como en msg_0 evitando el formato erróneo de msg_2', () => {
+      const nodes = [
+        { id: 'actor_anfitrion', name: 'Ingeniero Anfitrión', nodeType: 'actor', position: { x: 100, y: 50 }, attributes: [], methods: [] },
+        { id: 'lifeline_register_view', name: 'UI: RegisterView', nodeType: 'lifeline', position: { x: 320, y: 50 }, attributes: [], methods: [] },
+        { id: 'lifeline_auth_controller', name: 'AuthController', nodeType: 'lifeline', position: { x: 540, y: 50 }, attributes: [], methods: [] },
+        { id: 'lifeline_db_user', name: 'DB: User', nodeType: 'lifeline', position: { x: 760, y: 50 }, attributes: [], methods: [] },
+      ];
+
+      // Exactamente el caso con msg_0, msg_1 (con "1.1 register(data)") y msg_2 (con 2 mensajes agrupados)
+      const rawConnections = [
+        {
+          id: 'msg_0',
+          sourceNodeId: 'actor_anfitrion',
+          targetNodeId: 'lifeline_register_view',
+          type: 'sync',
+          messages: [
+            {
+              id: 'm0',
+              functionName: 'register',
+              parameters: 'data',
+              sequenceNumber: '1',
+            },
+          ],
+        },
+        {
+          id: 'msg_1',
+          sourceNodeId: 'lifeline_register_view',
+          targetNodeId: 'lifeline_auth_controller',
+          type: 'sync',
+          messages: [
+            {
+              id: 'm1',
+              functionName: '1.1 register(data)',
+              parameters: '',
+              sequenceNumber: '1.1',
+            },
+          ],
+        },
+        {
+          id: 'msg_2',
+          sourceNodeId: 'lifeline_auth_controller',
+          targetNodeId: 'lifeline_db_user',
+          type: 'sync',
+          messages: [
+            {
+              id: 'm2_1',
+              functionName: '1.2 createAndSave(user)',
+              parameters: '',
+              sequenceNumber: '1.2',
+            },
+            {
+              id: 'm2_2',
+              functionName: '2.2 findByEmail(email)',
+              parameters: '',
+              sequenceNumber: '2',
+            },
+          ],
+        },
+      ];
+
+      const sanitized = (service as any).sanitizeConnections(rawConnections, nodes, 'sequence');
+
+      // msg_2 debe haberse desempacado en 2 conexiones independientes -> Total 4 conexiones
+      expect(sanitized.length).toBe(4);
+
+      // Todas las conexiones deben tener exactamente 1 mensaje
+      for (const conn of sanitized) {
+        expect(conn.messages.length).toBe(1);
+        expect(conn.messages[0].orderIndex).toBe(0);
+      }
+
+      // msg_0
+      expect(sanitized[0].messages[0].functionName).toBe('register');
+      expect(sanitized[0].messages[0].parameters).toBe('data');
+      expect(sanitized[0].messages[0].sequenceNumber).toBe('1');
+      expect(sanitized[0].sourceId).toBe('actor_anfitrion_slot_0');
+      expect(sanitized[0].targetId).toBe('lifeline_register_view_slot_0');
+
+      // msg_1
+      expect(sanitized[1].messages[0].functionName).toBe('register');
+      expect(sanitized[1].messages[0].parameters).toBe('data');
+      expect(sanitized[1].messages[0].sequenceNumber).toBe('1.1');
+      expect(sanitized[1].sourceId).toBe('lifeline_register_view_slot_1');
+      expect(sanitized[1].targetId).toBe('lifeline_auth_controller_slot_1');
+
+      // msg_2 (primero de db_user)
+      expect(sanitized[2].messages[0].functionName).toBe('createAndSave');
+      expect(sanitized[2].messages[0].parameters).toBe('user');
+      expect(sanitized[2].messages[0].sequenceNumber).toBe('1.2');
+      expect(sanitized[2].sourceId).toBe('lifeline_auth_controller_slot_2');
+      expect(sanitized[2].targetId).toBe('lifeline_db_user_slot_2');
+
+      // msg_3 (segundo desempacado de db_user)
+      expect(sanitized[3].messages[0].functionName).toBe('findByEmail');
+      expect(sanitized[3].messages[0].parameters).toBe('email');
+      expect(sanitized[3].messages[0].sequenceNumber).toBe('1.3');
+      expect(sanitized[3].sourceId).toBe('lifeline_auth_controller_slot_3');
+      expect(sanitized[3].targetId).toBe('lifeline_db_user_slot_3');
+    });
+  });
 });
 

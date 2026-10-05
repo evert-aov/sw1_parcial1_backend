@@ -658,8 +658,22 @@ export class CollaborationGateway
             let fn = m.functionName && String(m.functionName).trim() ? String(m.functionName).trim() : '';
             let params = m.parameters !== undefined ? String(m.parameters).trim() : '';
             const raw = String(m.name || m.text || m.label || '').trim();
+            if (fn) {
+              const fnSeqMatch = fn.match(/^(\d+(?:\.\d+)*)\s*[:.\s-]\s*(.*)$/);
+              if (fnSeqMatch) {
+                fn = fnSeqMatch[2].trim();
+              }
+              const fnParenMatch = fn.match(/^(.*?)\((.*?)\)$/);
+              if (fnParenMatch) {
+                fn = fnParenMatch[1].trim();
+                if (!params && fnParenMatch[2] !== undefined) {
+                  params = fnParenMatch[2].trim();
+                }
+              }
+              fn = fn.replace(/\(\)/g, '').trim();
+            }
             if ((!fn || fn === 'msj') && raw) {
-              const parenMatch = raw.match(/^(?:(?:\d+(?:\.\d+)*)\s*:\s*)?([a-zA-Z0-9_]+)(?:\((.*?)\))?/);
+              const parenMatch = raw.match(/^(?:(?:\d+(?:\.\d+)*)\s*[:.\s-]\s*)?([a-zA-Z0-9_]+)(?:\((.*?)\))?/);
               if (parenMatch) {
                 fn = parenMatch[1];
                 if (parenMatch[2] !== undefined && !params) params = parenMatch[2];
@@ -667,7 +681,7 @@ export class CollaborationGateway
             }
             if (!fn || fn.toLowerCase() === 'msj' || fn.toLowerCase() === 'mensaje') {
               if (raw && raw !== 'msj' && raw !== 'mensaje()' && raw !== 'mensaje') {
-                const parenMatch = raw.match(/^(?:(?:\d+(?:\.\d+)*)\s*:\s*)?([a-zA-Z0-9_]+)(?:\((.*?)\))?/);
+                const parenMatch = raw.match(/^(?:(?:\d+(?:\.\d+)*)\s*[:.\s-]\s*)?([a-zA-Z0-9_]+)(?:\((.*?)\))?/);
                 if (parenMatch && parenMatch[1] !== 'msj' && parenMatch[1] !== 'mensaje') {
                   fn = parenMatch[1];
                   if (parenMatch[2] !== undefined && !params) params = parenMatch[2];
