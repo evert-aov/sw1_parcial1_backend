@@ -396,31 +396,36 @@ Tu función es modelar objetos colaborativos y los mensajes secuenciales numerad
 REGLAS DE ORO:
 1. OBJETOS PARTICIPANTES (PATRÓN BCE O CLASES/ACTORES):
    - Se recomienda ampliamente la arquitectura BCE (Boundary-Control-Entity) de Jacobson:
-     * "boundary" (nodeType: "boundary"): Interfaz de usuario, formulario, pantalla o API Gateway (ej: "LoginForm", "UI_Venta", "ApiController"). "width": 90, "height": 95.
-     * "control" (nodeType: "control"): Gestor, coordinador o servicio de negocio (ej: "GestorAutenticacion", "ServicioVentas", "ProcesadorPagos"). "width": 90, "height": 95.
-     * "entity" (nodeType: "entity"): Entidad de dominio o repositorio de datos (ej: "Usuario", "Venta", "Inventario"). "width": 90, "height": 95.
-     * "actor" (nodeType: "actor"): Actor humano que inicia la interacción (ej: "Cliente", "Operador"). "width": 90, "height": 100.
+     * "boundary" (nodeType: "boundary"): Interfaz de usuario, menú, formulario, pantalla o API Gateway (ej: "ExportMenu", "LoginForm", "UI_Venta"). Dimensiones exactas: "width": 70, "height": 70.
+     * "control" (nodeType: "control"): Gestor, coordinador, controlador o servicio de negocio (ej: "exportDiagram", "AuthCtrl", "ProcesadorPagos"). Dimensiones exactas: "width": 70, "height": 70.
+     * "entity" (nodeType: "entity"): Entidad de dominio o repositorio de datos (ej: "Diagram", "Usuario", "Venta"). Dimensiones exactas: "width": 70, "height": 70.
+     * "actor" (nodeType: "actor"): Actor humano que inicia o recibe la interacción (ej: "Ingeniero Anfitrion", "Ingeniero Colaborador"). Dimensiones exactas: "width": 65, "height": 95.
      * "class" (nodeType: "class"): Objeto o clase estándar si no aplica BCE.
-   - Distribución espacial ordenada: Actor a la izquierda (x: 80, y: 160), Boundary (x: 270, y: 160), Control (x: 480, y: 160), Entity (x: 700, y: 160) o en red colaborativa clara.
+   - Distribución espacial ordenada y alineada: Nodos principales alineados horizontalmente (ej: y: 180), actores a la izquierda (ej: x: 80, y: 100 y x: 80, y: 260) con buena separación (mínimo 180px entre nodos).
    - Atributos y métodos: "attributes": [], "methods": [].
 
-2. ENLACES DE COMUNICACIÓN Y MENSAJES NUMERADOS:
-   - Las conexiones representan enlaces ("type": "association", "lineStyle": "straight" o "segment").
-   - CADA CONEXIÓN CONTIENE UN ARREGLO "messages" con los mensajes UML 2.5 que transitan por ese enlace:
+2. CRÍTICO: REGLA DE UNICIDAD DE ENLACES ENTRE NODOS (NO DUPLICAR CONEXIONES):
+   - Entre dos nodos dados (ej: entre Actor y Boundary, o entre Boundary y Control) DEBE EXISTIR EXACTAMENTE UN ÚNICO ENLACE en el arreglo "connections".
+   - NUNCA crees dos o más conexiones distintas entre el mismo par de nodos. Si creas dos conexiones entre los mismos nodos, las líneas y los textos se dibujarán sobrepuestos de forma ilegible.
+   - Si transitan múltiples flujos (ej: flujo 1 y flujo 2) o llamadas y retornos entre el mismo par de nodos, TODOS los mensajes deben agregarse dentro del arreglo "messages" de ESE MISMO ENLACE.
+
+3. EXTRACCIÓN DETALLADA DE MENSAJES («functionName», «parameters» y «color»):
+   - CADA mensaje dentro de "messages" debe tener:
      * "id": identificador único del mensaje (ej: "msg_1")
      * "sequenceNumber": número secuencial UML (ej: "1", "1.1", "1.2", "1.3", "2", "2.1", "2.2", "2.3")
-     * "functionName": nombre de la función u operación (ej: "omgXmi", "exportDiagram", "downloadXMI", "showDiagram")
-     * "parameters": parámetros entre paréntesis (ej: "file, projectId", "'model.xmi'")
-     * "returnType": tipo de retorno si aplica (ej: "Comprobante", "String")
+     * "functionName": nombre exacto de la operación/método (ej: "omgXmi", "importXmi", "exportDiagram", "create", "findById", "downloadXMI", "showDiagram"). NUNCA uses "msj" si hay un nombre específico.
+     * "parameters": argumentos visibles dentro del paréntesis (ej: "diagramId", "file, projectId", "data", "id", "'model.xmi'"). Si no tiene argumentos usa "". NUNCA los dejes vacíos si en la imagen o requerimiento se especificaron.
+     * "returnType": tipo de retorno si aplica (ej: "Diagrama", "void")
      * "direction": "forward" o "reverse"
-     * "type": "sync" | "reply" | "async"
-     * "isReturn": true si es un mensaje de retorno/respuesta/vuelta.
+     * "type": "sync" (para llamadas) o "reply" (para respuestas/retornos)
+     * "isReturn": true si es un mensaje de retorno/respuesta.
+     * "color": color hexadecimal del texto según el flujo visible (ej: "#241C18" para flujo negro 1.x, "#991B1B" para flujo rojo 2.x, "#2563EB" para flujo azul).
 
-3. REGLA ESTRICTA DE DIRECCIÓN DE MENSAJES («forward» vs «reverse»):
+4. REGLA ESTRICTA DE DIRECCIÓN DE MENSAJES («forward» vs «reverse»):
    - En un enlace entre dos nodos (ej: sourceNodeId: "actor_1", targetNodeId: "bnd_menu"):
-     * Mensajes que van del solicitante al receptor (hacia la derecha o hacia el target): "direction": "forward", "type": "sync". El lienzo renderiza la flecha → encima de la línea.
-     * Mensajes que devuelven resultados, descargas o respuestas hacia el solicitante (hacia la izquierda o hacia el actor/source, ej: "1.3: downloadXMI('model.xmi')", "2.3: showDiagram()", "3.1: tokenResult"): DEBEN TENER OBLIGATORIAMENTE "direction": "reverse", "type": "reply", "isReturn": true. El lienzo renderiza la flecha ← debajo de la línea.
-   - NUNCA pongas todos los mensajes como "forward". Si en la lógica o en la imagen el mensaje viaja de regreso hacia quien inició la acción o hacia la izquierda, DEBE ser "direction": "reverse".
+     * Mensajes que van del solicitante al receptor (hacia la derecha o hacia el target): "direction": "forward", "type": "sync". El lienzo los dibuja apilados ordenadamente ENCIMA de la línea (con flecha →).
+     * Mensajes que devuelven resultados, descargas o respuestas hacia el solicitante (hacia la izquierda o hacia el actor/source, ej: "1.3: downloadXMI('model.xmi')", "2.3: showDiagram()"): DEBEN TENER OBLIGATORIAMENTE "direction": "reverse", "type": "reply", "isReturn": true. El lienzo los dibuja DEBAJO de la línea (con flecha ←).
+   - NUNCA pongas todos los mensajes como "forward". Si el mensaje viaja de regreso hacia quien inició la acción o hacia la izquierda, DEBE ser "direction": "reverse".
 
 FORMATO DE SALIDA ESTRICTO (JSON):
 {
@@ -430,129 +435,163 @@ FORMATO DE SALIDA ESTRICTO (JSON):
   "changesSummary": "Objetos colaboradores y enlaces de comunicación con flujo de mensajes y respuestas de vuelta",
   "nodes": [
     {
-      "id": "actor_cli",
-      "name": "Cliente",
+      "id": "actor_anfitrion",
+      "name": "Ingeniero Anfitrion",
       "nodeType": "actor",
-      "position": { "x": 80, "y": 160 },
-      "width": 90,
-      "height": 100,
+      "position": { "x": 80, "y": 100 },
+      "width": 65,
+      "height": 95,
       "attributes": [],
       "methods": []
     },
     {
-      "id": "bnd_login",
-      "name": "LoginForm",
+      "id": "actor_colaborador",
+      "name": "Ingeniero Colaborador",
+      "nodeType": "actor",
+      "position": { "x": 80, "y": 260 },
+      "width": 65,
+      "height": 95,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "bnd_menu",
+      "name": "ExportMenu",
       "nodeType": "boundary",
-      "position": { "x": 270, "y": 160 },
-      "width": 90,
-      "height": 95,
+      "position": { "x": 300, "y": 180 },
+      "width": 70,
+      "height": 70,
+      "color": "#D2EEF3",
       "attributes": [],
       "methods": []
     },
     {
-      "id": "ctrl_auth",
-      "name": "AuthCtrl",
+      "id": "ctrl_export",
+      "name": "exportDiagram",
       "nodeType": "control",
-      "position": { "x": 480, "y": 160 },
-      "width": 90,
-      "height": 95,
+      "position": { "x": 520, "y": 180 },
+      "width": 70,
+      "height": 70,
+      "color": "#D2EEF3",
       "attributes": [],
       "methods": []
     },
     {
-      "id": "ent_user",
-      "name": "Usuario",
+      "id": "ent_diagram",
+      "name": "Diagram",
       "nodeType": "entity",
-      "position": { "x": 700, "y": 160 },
-      "width": 90,
-      "height": 95,
+      "position": { "x": 740, "y": 180 },
+      "width": 70,
+      "height": 70,
+      "color": "#D2EEF3",
       "attributes": [],
       "methods": []
     }
   ],
   "connections": [
     {
-      "id": "conn_1",
-      "sourceNodeId": "actor_cli",
-      "targetNodeId": "bnd_login",
-      "sourceId": "actor_cli_right",
-      "targetId": "bnd_login_left",
+      "id": "conn_anfitrion_menu",
+      "sourceNodeId": "actor_anfitrion",
+      "targetNodeId": "bnd_menu",
+      "sourceId": "actor_anfitrion_right",
+      "targetId": "bnd_menu_left",
       "type": "association",
       "lineStyle": "straight",
-      "name": "1: ingresarCredenciales()",
+      "name": "",
       "sourceMultiplicity": "",
       "targetMultiplicity": "",
       "messages": [
         {
           "id": "m1",
           "sequenceNumber": "1",
-          "functionName": "ingresarCredenciales",
-          "parameters": "user, pass",
+          "functionName": "omgXmi",
+          "parameters": "diagramId",
           "direction": "forward",
-          "type": "sync"
+          "type": "sync",
+          "color": "#241C18"
         },
-        {
-          "id": "m1_ret",
-          "sequenceNumber": "1.3",
-          "functionName": "mostrarResultado",
-          "parameters": "'token'",
-          "direction": "reverse",
-          "type": "reply",
-          "isReturn": true
-        }
-      ]
-    },
-    {
-      "id": "conn_2",
-      "sourceNodeId": "bnd_login",
-      "targetNodeId": "ctrl_auth",
-      "sourceId": "bnd_login_right",
-      "targetId": "ctrl_auth_left",
-      "type": "association",
-      "lineStyle": "straight",
-      "name": "2: validar()",
-      "sourceMultiplicity": "",
-      "targetMultiplicity": "",
-      "messages": [
         {
           "id": "m2",
           "sequenceNumber": "2",
-          "functionName": "validar",
-          "parameters": "user, pass",
+          "functionName": "importXmi",
+          "parameters": "file, projectId",
           "direction": "forward",
-          "type": "sync"
+          "type": "sync",
+          "color": "#991B1B"
+        },
+        {
+          "id": "m1_3",
+          "sequenceNumber": "1.3",
+          "functionName": "downloadXMI",
+          "parameters": "'model.xmi'",
+          "direction": "reverse",
+          "type": "reply",
+          "isReturn": true,
+          "color": "#241C18"
         }
       ]
     },
     {
-      "id": "conn_3",
-      "sourceNodeId": "ctrl_auth",
-      "targetNodeId": "ent_user",
-      "sourceId": "ctrl_auth_right",
-      "targetId": "ent_user_left",
+      "id": "conn_menu_ctrl",
+      "sourceNodeId": "bnd_menu",
+      "targetNodeId": "ctrl_export",
+      "sourceId": "bnd_menu_right",
+      "targetId": "ctrl_export_left",
       "type": "association",
       "lineStyle": "straight",
-      "name": "3: findByCredentials()",
+      "name": "",
       "sourceMultiplicity": "",
       "targetMultiplicity": "",
       "messages": [
         {
-          "id": "m3",
-          "sequenceNumber": "3",
-          "functionName": "findByCredentials",
-          "parameters": "user, pass",
-          "returnType": "Usuario",
+          "id": "m1_1",
+          "sequenceNumber": "1.1",
+          "functionName": "exportDiagram",
+          "parameters": "diagramId",
           "direction": "forward",
-          "type": "sync"
+          "type": "sync",
+          "color": "#241C18"
         },
         {
-          "id": "m4",
-          "sequenceNumber": "3.1",
-          "functionName": "tokenResult",
-          "returnType": "String",
-          "direction": "reverse",
-          "type": "reply",
-          "isReturn": true
+          "id": "m2_1",
+          "sequenceNumber": "2.1",
+          "functionName": "importXmi",
+          "parameters": "data",
+          "direction": "forward",
+          "type": "sync",
+          "color": "#991B1B"
+        }
+      ]
+    },
+    {
+      "id": "conn_ctrl_diagram",
+      "sourceNodeId": "ctrl_export",
+      "targetNodeId": "ent_diagram",
+      "sourceId": "ctrl_export_right",
+      "targetId": "ent_diagram_left",
+      "type": "association",
+      "lineStyle": "straight",
+      "name": "",
+      "sourceMultiplicity": "",
+      "targetMultiplicity": "",
+      "messages": [
+        {
+          "id": "m1_2",
+          "sequenceNumber": "1.2",
+          "functionName": "findById",
+          "parameters": "id",
+          "direction": "forward",
+          "type": "sync",
+          "color": "#241C18"
+        },
+        {
+          "id": "m2_2",
+          "sequenceNumber": "2.2",
+          "functionName": "create",
+          "parameters": "data",
+          "direction": "forward",
+          "type": "sync",
+          "color": "#991B1B"
         }
       ]
     }
@@ -1333,11 +1372,17 @@ REGLA DE EXHAUSTIVIDAD TOTAL Y COMPLETITUD DEL DIAGRAMA:
 2. Si el diagrama es de secuencia: detecta las líneas de vida en la parte superior y los mensajes horizontales conectando los slots correspondientes.
 3. Si el diagrama es de casos de uso: detecta actores humanos y casos de uso (óvalos) con sus relaciones «include», «extend» y asociaciones.
 4. Si el diagrama es de paquetes o capas: detecta los paquetes modulares (rectángulos con pestaña superior), los casos de uso asociados (óvalos con nombres tipo CU-xx) y los recuadros de agrupación (nodeType: "boundary_box"). Si un elemento en la imagen es un óvalo o tiene nombre de caso de uso (ej. CU-01, CU-02, CU-03, CU-05), asígnale nodeType: "use_case", width: 160, height: 65, color: "#FFFDDD"; NUNCA lo conviertas a paquete. Las flechas discontinuas con etiqueta «trace» son type: "trace", name: "«trace»".
-5. Si el diagrama es de comunicación: detecta los objetos (o actores si los hay) y enlaces con mensajes numerados secuenciales.
-   CRÍTICO PARA LA DIRECCIÓN DE MENSAJES (FLECHAS):
-   Observa atentamente la punta de la flecha pequeña dibujada al lado de cada mensaje numérico sobre la línea:
-   - Si la flecha apunta desde el nodo de origen hacia el nodo de destino (de izquierda a derecha o emisor a receptor): "direction": "forward", "type": "call".
-   - Si la flecha apunta de regreso hacia el emisor/actor (flecha apuntando a la izquierda "<-" o volviendo, p. ej. respuestas como "1.3: downloadXMI(...)" o "2.3: showDiagram()"): DEBES ASIGNAR OBLIGATORIAMENTE "direction": "reverse", "type": "reply", "isReturn": true.
+5. Si el diagrama es de comunicación: detecta los objetos y actores participantes.
+   - Dimensiones exactas: boundary, control y entity tienen width: 70, height: 70; actores width: 65, height: 95. NUNCA los hagas más grandes de 70x70.
+   - CRÍTICO: UN SOLO ENLACE POR CADA PAR DE NODOS:
+     Entre cualquier par de nodos conectados (ej: Actor y Boundary), crea UNA SOLA conexión en "connections". Si hay mensajes de diferentes flujos (ej: flujo 1 negro y flujo 2 rojo), TODOS deben ir dentro del arreglo "messages" de esa misma conexión. NUNCA crees dos conexiones entre los mismos dos nodos.
+   - EXTRACCIÓN DETALLADA DE MENSAJES:
+     * "sequenceNumber": número secuencial (ej: "1", "1.1", "1.2", "1.3", "2", "2.1", "2.2", "2.3").
+     * "functionName": nombre de la función u operación visible (ej: "omgXmi", "importXmi", "exportDiagram", "create", "findById", "downloadXMI", "showDiagram"). NUNCA uses "msj" si hay un nombre en la imagen.
+     * "parameters": argumentos entre los paréntesis (ej: "diagramId", "file, projectId", "data", "id", "'model.xmi'"). Si no tiene argumentos usa "". NUNCA los dejes vacíos si aparecen en la imagen.
+     * "color": color del texto del mensaje en la imagen (ej: "#241C18" para flujo negro 1.x, "#991B1B" para flujo rojo 2.x).
+     * "direction": "forward" si la flecha sobre el mensaje apunta hacia la derecha/receptor (ida); "reverse" si apunta hacia la izquierda/emisor (vuelta/retorno).
+     * "type": "sync" si es forward; "reply" si es reverse ("isReturn": true).
 6. Si el diagrama es de despliegue: detecta nodos computacionales (nodeType: "node"), dispositivos físicos (nodeType: "device"), entornos de ejecución (nodeType: "executionEnvironment"), componentes de software desplegados (nodeType: "component") y recuadros de agrupación/boundary (nodeType: "boundary_box", ej. Red/VPC/Cluster).
 7. Si el diagrama es de análisis de clases: detecta las clases estándar UML (nodeType: "class") con sus nombres, atributos y métodos, y los actores (nodeType: "actor") que interactúan con ellas, con sus relaciones (asociaciones, generalizaciones, dependencias). NO uses objetos BCE ni mensajes numerados.
 8. Si el diagrama es de componentes: detecta componentes (nodeType: "component") con interfaces requeridas/provistas o puertos.
@@ -2555,38 +2600,40 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         else if (safeId.startsWith('exec_') || safeId.startsWith('executionEnvironment_')) nodeType = 'executionEnvironment';
       }
 
-      const defaultWidth = nodeType === 'actor' ? 90
+      const defaultWidth = nodeType === 'actor' ? 65
         : nodeType === 'use_case' ? 150
         : nodeType === 'package' ? 200
         : nodeType === 'component' ? 200
         : (nodeType === 'node' || nodeType === 'device' || nodeType === 'executionEnvironment') ? 220
         : nodeType === 'lifeline' ? 120
-        : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 90
+        : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 70
         : nodeType === 'boundary_box' ? 280
         : 220;
 
-      const defaultHeight = nodeType === 'actor' ? 100
+      const defaultHeight = nodeType === 'actor' ? 95
         : nodeType === 'use_case' ? 65
         : nodeType === 'package' ? 120
         : nodeType === 'component' ? 100
         : (nodeType === 'node' || nodeType === 'device' || nodeType === 'executionEnvironment') ? 120
         : nodeType === 'lifeline' ? 48
-        : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 95
+        : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 70
         : nodeType === 'boundary_box' ? 200
         : undefined;
 
       const posX = typeof node.position?.x === 'number' ? node.position.x : 120 + (index * 260) % 780;
       const posY = typeof node.position?.y === 'number' ? node.position.y : (nodeType === 'lifeline' ? 50 : (80 + Math.floor((index * 260) / 780) * 220));
 
+      const isBce = nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity';
+
       return {
         id: safeId,
         name: node.isAnchor ? (node.name || '') : (node.name || `Node${index + 1}`),
         nodeType,
         stereotype: node.stereotype || null,
-        color: node.color || (nodeType === 'use_case' || nodeType === 'actor' ? '#FFFDDD' : nodeType === 'boundary_box' ? '#F8F9FA' : undefined),
+        color: node.color || (nodeType === 'use_case' || nodeType === 'actor' ? '#FFFDDD' : isBce ? '#D2EEF3' : nodeType === 'boundary_box' ? '#F8F9FA' : undefined),
         position: { x: posX, y: posY },
-        width: node.isAnchor ? 0 : (node.width || node.position?.width || defaultWidth),
-        height: node.isAnchor ? 0 : (node.height || defaultHeight),
+        width: node.isAnchor ? 0 : (isBce ? 70 : (node.width || node.position?.width || defaultWidth)),
+        height: node.isAnchor ? 0 : (isBce ? 70 : (node.height || defaultHeight)),
         isAnchor: node.isAnchor || false,
         assocAnchorNodeId: node.assocAnchorNodeId || undefined,
         assocMainConnId: node.assocMainConnId || undefined,
@@ -2597,67 +2644,187 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
     });
   }
 
+  /**
+   * Normaliza y extrae minuciosamente sequenceNumber, functionName, parameters y color de un mensaje UML.
+   */
+  public normalizeUmlMessage(m: any, defaultSeq = '1'): any {
+    let seq = String(m.sequenceNumber || '').trim();
+    let fn = String(m.functionName || '').trim();
+    let params = String(m.parameters ?? '').trim();
+    let returnType = m.returnType ? String(m.returnType).trim() : undefined;
+    const rawText = String(m.name || m.text || m.label || '').trim();
+
+    if ((!fn || fn.toLowerCase() === 'msj') && rawText) {
+      const fullMatch = rawText.match(/^(?:(\d+(?:\.\d+)*)\s*:\s*)?([a-zA-Z0-9_]+)(?:\((.*?)\))?(?:\s*:\s*([a-zA-Z0-9_\[\]]+))?$/);
+      if (fullMatch) {
+        if (!seq && fullMatch[1]) seq = fullMatch[1];
+        if (fullMatch[2]) fn = fullMatch[2];
+        if (fullMatch[3] !== undefined && !params) params = fullMatch[3];
+        if (fullMatch[4] && !returnType) returnType = fullMatch[4];
+      } else {
+        const seqMatch = rawText.match(/^(\d+(?:\.\d+)*)\s*:\s*(.*)$/);
+        if (seqMatch) {
+          if (!seq) seq = seqMatch[1];
+          const rest = seqMatch[2].trim();
+          const parenMatch = rest.match(/^([a-zA-Z0-9_]+)(?:\((.*?)\))?$/);
+          if (parenMatch) {
+            fn = parenMatch[1];
+            if (parenMatch[2] !== undefined && !params) params = parenMatch[2];
+          } else {
+            fn = rest.replace(/\(\)/, '');
+          }
+        } else {
+          const parenMatch = rawText.match(/^([a-zA-Z0-9_]+)(?:\((.*?)\))?$/);
+          if (parenMatch) {
+            fn = parenMatch[1];
+            if (parenMatch[2] !== undefined && !params) params = parenMatch[2];
+          } else {
+            fn = rawText.replace(/\(\)/, '');
+          }
+        }
+      }
+    }
+
+    if (!fn || fn.toLowerCase() === 'msj') {
+      fn = m.name && m.name !== 'msj' && m.name !== 'mensaje()' ? m.name.replace(/\(\)/, '') : 'msj';
+    }
+    if (!seq) seq = defaultSeq;
+
+    const isReverse = m.direction === 'reverse' || m.type === 'reply' || !!m.isReturn;
+
+    return {
+      id: m.id || `msg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      sequenceNumber: seq,
+      functionName: fn,
+      parameters: params,
+      returnType,
+      direction: isReverse ? 'reverse' : 'forward',
+      type: m.type || (isReverse ? 'reply' : 'sync'),
+      isReturn: isReverse,
+      color: m.color || undefined,
+    };
+  }
+
   private sanitizeConnections(connections: any[], nodes: UmlClassNode[]): UmlConnection[] {
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
     const nameToNodeMap = new Map(nodes.map((n) => [n.name.toLowerCase().trim(), n]));
 
-    return connections
-      .map((conn, index) => {
-        let sourceNodeId = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
-        let targetNodeId = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
+    // 1. Resolver identificadores de nodos y fusionar conexiones redundantes entre el mismo par de nodos
+    const mergedConnMap = new Map<string, any>();
 
-        if (!nodeMap.has(sourceNodeId) && nameToNodeMap.has(sourceNodeId?.toLowerCase().trim())) {
-          sourceNodeId = nameToNodeMap.get(sourceNodeId.toLowerCase().trim())!.id;
+    for (const rawConn of connections) {
+      let sourceNodeId = rawConn.sourceNodeId || rawConn.sourceId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
+      let targetNodeId = rawConn.targetNodeId || rawConn.targetId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
+
+      if (!nodeMap.has(sourceNodeId) && nameToNodeMap.has(sourceNodeId?.toLowerCase().trim())) {
+        sourceNodeId = nameToNodeMap.get(sourceNodeId.toLowerCase().trim())!.id;
+      }
+      if (!nodeMap.has(targetNodeId) && nameToNodeMap.has(targetNodeId?.toLowerCase().trim())) {
+        targetNodeId = nameToNodeMap.get(targetNodeId.toLowerCase().trim())!.id;
+      }
+
+      if (!nodeMap.has(sourceNodeId || '') || !nodeMap.has(targetNodeId || '')) {
+        continue;
+      }
+
+      const hasMessages = (rawConn.messages && rawConn.messages.length > 0) || (typeof rawConn.name === 'string' && rawConn.name.includes('('));
+      const pairKey = [sourceNodeId, targetNodeId].sort().join('___');
+
+      if (hasMessages && mergedConnMap.has(pairKey)) {
+        const existing = mergedConnMap.get(pairKey);
+        const isReversedPair = existing.sourceNodeId !== sourceNodeId;
+
+        const rawMsgs = (rawConn.messages && rawConn.messages.length > 0)
+          ? rawConn.messages
+          : (rawConn.name ? [{ name: rawConn.name }] : []);
+
+        const normalizedNewMsgs = rawMsgs.map((m: any, mIdx: number) => {
+          const norm = this.normalizeUmlMessage(m, `${existing.messages.length + mIdx + 1}`);
+          if (isReversedPair) {
+            norm.direction = norm.direction === 'reverse' ? 'forward' : 'reverse';
+          }
+          return norm;
+        });
+
+        for (const nm of normalizedNewMsgs) {
+          const exists = existing.messages.some(
+            (em: any) => em.sequenceNumber === nm.sequenceNumber && em.functionName === nm.functionName
+          );
+          if (!exists) {
+            existing.messages.push(nm);
+          }
         }
-        if (!nodeMap.has(targetNodeId) && nameToNodeMap.has(targetNodeId?.toLowerCase().trim())) {
-          targetNodeId = nameToNodeMap.get(targetNodeId.toLowerCase().trim())!.id;
-        }
+      } else {
+        const rawMsgs = (rawConn.messages && rawConn.messages.length > 0)
+          ? rawConn.messages
+          : (rawConn.name?.includes('(') ? [{ name: rawConn.name }] : []);
 
-        const isRecursive = !!sourceNodeId && !!targetNodeId && sourceNodeId === targetNodeId;
-        const relType = conn.type || 'association';
-        const isInheritance = relType === 'generalization' || relType === 'realization';
-        const isSequenceRel = ['sync', 'reply', 'async', 'create', 'self'].includes(relType) ||
-                              (conn.sourceId && conn.sourceId.includes('_slot_')) ||
-                              (conn.targetId && conn.targetId.includes('_slot_'));
+        const normalizedMsgs = rawMsgs.map((m: any, mIdx: number) =>
+          this.normalizeUmlMessage(m, `${mIdx + 1}`)
+        );
 
-        let sourceId = conn.sourceId;
-        let targetId = conn.targetId;
-
-        if (isSequenceRel) {
-          sourceId = conn.sourceId || `${sourceNodeId}_slot_${index}`;
-          targetId = conn.targetId || `${targetNodeId}_slot_${index}`;
-        } else if (isRecursive) {
-          sourceId = `${sourceNodeId}_top`;
-          targetId = `${targetNodeId}_right`;
-        } else {
-          sourceId = conn.sourceId || `${sourceNodeId}_right`;
-          targetId = conn.targetId || `${targetNodeId}_left`;
-        }
-
-        const messages = (conn.messages || []).map((m: any, mIdx: number) => ({
-          id: m.id || `msg_${Date.now()}_${mIdx}`,
-          sequenceNumber: m.sequenceNumber || `${mIdx + 1}`,
-          name: m.name || m.text || m.label || 'mensaje()',
-          direction: (m.direction === 'reverse' || m.type === 'reply' || m.isReturn) ? 'reverse' : 'forward',
-          type: m.type || ((m.direction === 'reverse' || m.isReturn) ? 'reply' : 'call'),
-        }));
-
-        return {
-          id: conn.id || `conn_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
+        mergedConnMap.set(hasMessages ? pairKey : (rawConn.id || `conn_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`), {
+          ...rawConn,
           sourceNodeId,
           targetNodeId,
-          sourceId,
-          targetId,
-          type: relType,
-          lineStyle: conn.lineStyle || (isSequenceRel ? 'straight' : 'segment'),
-          name: conn.name || conn.label || undefined,
-          sourceMultiplicity: isInheritance || isSequenceRel ? '' : (conn.sourceMultiplicity || conn.sourceCardinality || (isRecursive ? '0..1' : '')),
-          targetMultiplicity: isInheritance || isSequenceRel ? '' : (conn.targetMultiplicity || conn.targetCardinality || (isRecursive ? '0..*' : '')),
-          assocAnchorNodeId: conn.assocAnchorNodeId || undefined,
-          messages,
-        };
-      })
-      .filter(conn => nodeMap.has(conn.sourceNodeId || '') && nodeMap.has(conn.targetNodeId || ''));
+          messages: normalizedMsgs,
+        });
+      }
+    }
+
+    return Array.from(mergedConnMap.values()).map((conn, index) => {
+      const sourceNodeId = conn.sourceNodeId;
+      const targetNodeId = conn.targetNodeId;
+
+      const isRecursive = !!sourceNodeId && !!targetNodeId && sourceNodeId === targetNodeId;
+      const relType = conn.type || 'association';
+      const isInheritance = relType === 'generalization' || relType === 'realization';
+      const isSequenceRel = ['sync', 'reply', 'async', 'create', 'self'].includes(relType) ||
+                            (conn.sourceId && conn.sourceId.includes('_slot_')) ||
+                            (conn.targetId && conn.targetId.includes('_slot_'));
+
+      let sourceId = conn.sourceId;
+      let targetId = conn.targetId;
+
+      if (isSequenceRel) {
+        sourceId = conn.sourceId || `${sourceNodeId}_slot_${index}`;
+        targetId = conn.targetId || `${targetNodeId}_slot_${index}`;
+      } else if (isRecursive) {
+        sourceId = `${sourceNodeId}_top`;
+        targetId = `${targetNodeId}_right`;
+      } else {
+        sourceId = conn.sourceId || `${sourceNodeId}_right`;
+        targetId = conn.targetId || `${targetNodeId}_left`;
+      }
+
+      // Ordenar los mensajes naturalmente por secuencia (ej: 1, 1.1, 1.2, 1.3, 2, 2.1, 2.2, 2.3)
+      const sortedMessages = (conn.messages || []).slice().sort((a: any, b: any) => {
+        const parseSeq = (s: string) => String(s || '').split('.').map((n) => parseInt(n, 10) || 0);
+        const pa = parseSeq(a.sequenceNumber);
+        const pb = parseSeq(b.sequenceNumber);
+        for (let k = 0; k < Math.max(pa.length, pb.length); k++) {
+          const na = pa[k] || 0;
+          const nb = pb[k] || 0;
+          if (na !== nb) return na - nb;
+        }
+        return 0;
+      });
+
+      return {
+        id: conn.id || `conn_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
+        sourceNodeId,
+        targetNodeId,
+        sourceId,
+        targetId,
+        type: relType,
+        lineStyle: conn.lineStyle || (isSequenceRel ? 'straight' : 'segment'),
+        name: sortedMessages.length > 0 ? undefined : (conn.name || conn.label || undefined),
+        sourceMultiplicity: isInheritance || isSequenceRel ? '' : (conn.sourceMultiplicity || conn.sourceCardinality || (isRecursive ? '0..1' : '')),
+        targetMultiplicity: isInheritance || isSequenceRel ? '' : (conn.targetMultiplicity || conn.targetCardinality || (isRecursive ? '0..*' : '')),
+        assocAnchorNodeId: conn.assocAnchorNodeId || undefined,
+        messages: sortedMessages,
+      };
+    });
   }
 
   private handleFallbackPrompt(

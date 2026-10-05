@@ -635,10 +635,28 @@ export class CollaborationGateway
           sourceMultiplicity: diagramType === 'sequence' ? '' : (c.sourceMultiplicity || ''),
           targetMultiplicity: diagramType === 'sequence' ? '' : (c.targetMultiplicity || ''),
           assocAnchorNodeId: c.assocAnchorNodeId || null,
-          messages: (c.messages || []).map((m: any) => ({
-            ...m,
-            functionName: m.functionName && String(m.functionName).trim() ? String(m.functionName) : 'msj',
-          })),
+          messages: (c.messages || []).map((m: any, mIdx: number) => {
+            let fn = m.functionName && String(m.functionName).trim() ? String(m.functionName).trim() : '';
+            let params = m.parameters !== undefined ? String(m.parameters).trim() : '';
+            const raw = String(m.name || m.text || m.label || '').trim();
+            if ((!fn || fn === 'msj') && raw) {
+              const parenMatch = raw.match(/^(?:(?:\d+(?:\.\d+)*)\s*:\s*)?([a-zA-Z0-9_]+)(?:\((.*?)\))?/);
+              if (parenMatch) {
+                fn = parenMatch[1];
+                if (parenMatch[2] !== undefined && !params) params = parenMatch[2];
+              }
+            }
+            if (!fn) fn = 'msj';
+            return {
+              ...m,
+              sequenceNumber: m.sequenceNumber || `${mIdx + 1}`,
+              functionName: fn,
+              parameters: params,
+              direction: m.direction || 'forward',
+              type: m.type || 'sync',
+              color: m.color || undefined,
+            };
+          }),
         };
       }),
     };
