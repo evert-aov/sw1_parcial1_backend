@@ -750,59 +750,64 @@ FORMATO DE SALIDA ESTRICTO (JSON):
 
 const UML_COMPONENT_SYSTEM_INSTRUCTION = `
 Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE COMPONENTES (Component Diagrams).
-Tu función es estructurar módulos autónomos, subsistemas, paquetes contenedores/capas, componentes de software, interfaces y conectores de ensamble, emitiendo el AST en formato JSON.
+Tu función es estructurar módulos autónomos, subsistemas, paquetes contenedores/capas, componentes de software, bibliotecas, scripts, interfaces, recuadros agrupadores (Boundary Box) y conectores de ensamble/dependencia, emitiendo el AST en formato JSON.
 
 REGLAS DE ORO:
 1. ELEMENTOS PERMITIDOS EN EL DIAGRAMA DE COMPONENTES:
    A) COMPONENTES (nodeType: "component"):
-      - Representan componentes de software ejecutables, controladores, servicios, módulos o subsistemas (ej. "login.component.ts", "register.component.ts", "auth.controller.ts", "auth.service.ts", "jwt.strategy.ts", "OrderProcessor").
+      - Representan componentes de software ejecutables, archivos de código, controladores, servicios, módulos, librerías, scripts o tablas lógicas (ej. "main.ts", "ApiRest", "@foblex/flow", "TypeORM", "schema.sql", "users", "xmi-export.xml").
       - Propiedad "nodeType": "component".
-      - Propiedad "stereotype": puede ser "component", "subsystem", "service", "process", "specification", "realization", "implement", o null.
+      - Propiedad "stereotype": refleja su rol en la arquitectura: "file", "service", "library", "table", "script", "Report", "subsystem", "process", "specification", o null.
       - Dimensiones estándar: "width": 190, "height": 70.
       - Atributos y Métodos: pueden incluir puertos, interfaces o dejarse vacíos [].
 
    B) PAQUETES (nodeType: "package"):
-      - Representan paquetes, capas lógicas, subsistemas o namespaces que agrupan y organizan componentes (ej. "Capa Específica App", "Capa General App", "Módulo Auth", "Backend Services", "Shared Infrastructure").
+      - Representan paquetes modulares, subsistemas o namespaces que agrupan componentes o vistas (ej. "P1 Auth", "P2 Projects", "P3 Diagrams", "P4 Code-generator", "P5 AI-assistant").
       - Propiedad "nodeType": "package".
-      - Dimensiones:
-        * Si el paquete es un contenedor que envuelve varios componentes: asígnale dimensiones amplias ("width": 600-850, "height": 200-350) y ubícalo de manera que los componentes queden visualmente ordenados en su interior.
-        * Si es un paquete modular estándar: "width": 200, "height": 120.
+      - Dimensiones: "width": 200, "height": 110 (o amplias "width": 600-850, "height": 220-350 si actúa de contenedor de componentes).
       - Atributos y Métodos: "attributes": [], "methods": [].
 
    C) RECUADROS AGRUPADORES (nodeType: "boundary_box"):
-      - Delimitadores de límites de sistema o zonas lógicas.
+      - Delimitadores visuales rectangulares para agrupar subsistemas, bases de datos o entregables (ej. "BD (PostgreSQL)", "Reportes y Entregables", "Capa de Datos").
+      - Propiedad "nodeType": "boundary_box".
+      - IMPORTANTE SOBRE DIMENSIONES Y CONTENCIÓN:
+        * Si el recuadro contiene varios componentes, tablas o scripts: asígnale un tamaño holgado ("width": 550-950, "height": 300-600) y posiciona los componentes en su interior dejando un margen de al menos 40px con respecto a los bordes del recuadro.
 
 2. RELACIONES SOPORTADAS:
-   - "assembly": Conector de Ensamble UML (Ball & Socket / Lollipop & Socket) entre interfaces provistas y requeridas de dos componentes (ej. un componente de vista hacia un controlador o servicio backend). "type": "assembly", "lineStyle": "straight".
-   - "dependency": Dependencia de uso entre componentes o paquetes ("type": "dependency", "name": "«use»").
-   - "realization": Un componente realiza o provee una interfaz ("type": "realization").
-   - "association": Enlace o canal estructural entre componentes ("type": "association").
+   - "dependency": Dependencia o uso entre componentes o paquetes ("type": "dependency", "name": "«use»", "lineStyle": "straight" o "segment"). Representa llamadas, importaciones o uso funcional.
+   - "assembly": Conector de Ensamble UML (Ball & Socket / Lollipop & Socket) entre interfaces provistas y requeridas ("type": "assembly", "lineStyle": "straight").
+   - "realization": Un componente realiza o provee una interfaz o especificación ("type": "realization").
+   - "association": Enlace o canal estructural directo ("type": "association").
    - "import" / "access": Importación entre paquetes si interactúan a nivel de paquete.
+
+3. CONECTORES Y EXTREMOS:
+   - Cada conexión DEBE indicar "sourceNodeId" y "targetNodeId" usando EXACTAMENTE los IDs de los nodos creados en "nodes".
+   - "sourceId": "\${sourceNodeId}_(top|right|bottom|left)" y "targetId": "\${targetNodeId}_(top|right|bottom|left)" según la posición espacial relativa (ej. si el destino está arriba, origen sale por _top y destino entra por _bottom; si está a la derecha, origen _right y destino _left).
 
 FORMATO DE SALIDA ESTRICTO (JSON):
 {
   "isClarificationRequired": false,
   "action": "diagram_mutated",
-  "message": "Diagrama de componentes estructurado con paquetes, componentes y conectores de ensamble",
-  "changesSummary": "Paquetes contenedores con componentes y conectores assembly/dependencia",
+  "message": "Diagrama de componentes estructurado con paquetes, componentes y conectores",
+  "changesSummary": "Paquetes, componentes con estereotipos y dependencias de arquitectura",
   "nodes": [
     {
-      "id": "pkg_app_specific",
-      "name": "Capa Específica App",
+      "id": "pkg_auth",
+      "name": "P1 Auth",
       "nodeType": "package",
-      "position": { "x": 50, "y": 40 },
-      "width": 780,
-      "height": 220,
+      "position": { "x": 60, "y": 40 },
+      "width": 190,
+      "height": 100,
       "color": "#FFFDDD",
       "attributes": [],
       "methods": []
     },
     {
-      "id": "comp_login",
-      "name": "login.component.ts",
+      "id": "comp_main",
+      "name": "main.ts",
       "nodeType": "component",
-      "stereotype": "component",
-      "position": { "x": 80, "y": 100 },
+      "stereotype": "file",
+      "position": { "x": 420, "y": 280 },
       "width": 190,
       "height": 70,
       "color": "#F8E5E5",
@@ -810,48 +815,36 @@ FORMATO DE SALIDA ESTRICTO (JSON):
       "methods": []
     },
     {
-      "id": "comp_register",
-      "name": "register.component.ts",
+      "id": "box_db",
+      "name": "BD (PostgreSQL)",
+      "nodeType": "boundary_box",
+      "position": { "x": 40, "y": 420 },
+      "width": 600,
+      "height": 380,
+      "color": "#F8F9FA",
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "comp_schema",
+      "name": "schema.sql",
       "nodeType": "component",
-      "stereotype": "component",
-      "position": { "x": 330, "y": 100 },
-      "width": 190,
-      "height": 70,
+      "stereotype": "script",
+      "position": { "x": 240, "y": 560 },
+      "width": 170,
+      "height": 65,
       "color": "#F8E5E5",
       "attributes": [],
       "methods": []
     },
     {
-      "id": "pkg_app_general",
-      "name": "Capa General App",
-      "nodeType": "package",
-      "position": { "x": 50, "y": 320 },
-      "width": 780,
-      "height": 220,
-      "color": "#FFFDDD",
-      "attributes": [],
-      "methods": []
-    },
-    {
-      "id": "comp_auth_ctrl",
-      "name": "auth.controller.ts",
+      "id": "comp_users",
+      "name": "users",
       "nodeType": "component",
-      "stereotype": "component",
-      "position": { "x": 80, "y": 380 },
-      "width": 190,
-      "height": 70,
-      "color": "#F8E5E5",
-      "attributes": [],
-      "methods": []
-    },
-    {
-      "id": "comp_auth_service",
-      "name": "auth.service.ts",
-      "nodeType": "component",
-      "stereotype": "service",
-      "position": { "x": 330, "y": 380 },
-      "width": 190,
-      "height": 70,
+      "stereotype": "table",
+      "position": { "x": 430, "y": 480 },
+      "width": 160,
+      "height": 60,
       "color": "#F8E5E5",
       "attributes": [],
       "methods": []
@@ -859,21 +852,23 @@ FORMATO DE SALIDA ESTRICTO (JSON):
   ],
   "connections": [
     {
-      "id": "conn_assembly_1",
-      "sourceNodeId": "comp_login",
-      "targetNodeId": "comp_auth_ctrl",
-      "sourceId": "comp_login_bottom",
-      "targetId": "comp_auth_ctrl_top",
-      "type": "assembly",
+      "id": "conn_use_1",
+      "sourceNodeId": "comp_main",
+      "targetNodeId": "pkg_auth",
+      "sourceId": "comp_main_top",
+      "targetId": "pkg_auth_bottom",
+      "type": "dependency",
+      "name": "«use»",
       "lineStyle": "straight"
     },
     {
-      "id": "conn_assembly_2",
-      "sourceNodeId": "comp_register",
-      "targetNodeId": "comp_auth_ctrl",
-      "sourceId": "comp_register_bottom",
-      "targetId": "comp_auth_ctrl_top",
-      "type": "assembly",
+      "id": "conn_use_2",
+      "sourceNodeId": "comp_schema",
+      "targetNodeId": "comp_users",
+      "sourceId": "comp_schema_right",
+      "targetId": "comp_users_left",
+      "type": "dependency",
+      "name": "«use»",
       "lineStyle": "straight"
     }
   ]
@@ -1432,8 +1427,8 @@ REGLAS OBLIGATORIAS:
         finalConnectionsList = healed.connections;
       }
 
-      const finalNodes = this.sanitizeNodes(finalNodesList);
-      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes, diagramType);
+      const { nodes: finalNodes, idRemap } = this.sanitizeNodes(finalNodesList, currentNodes);
+      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes, diagramType, idRemap);
 
       this.broadcastAiMutation(
         dto.diagramId,
@@ -1570,8 +1565,8 @@ REGLA DE EXHAUSTIVIDAD TOTAL Y COMPLETITUD DEL DIAGRAMA:
         healedConns = healed.connections;
       }
 
-      const updatedNodes = this.sanitizeNodes(healedNodes);
-      const updatedConnections = this.sanitizeConnections(healedConns, updatedNodes, diagramType);
+      const { nodes: updatedNodes, idRemap } = this.sanitizeNodes(healedNodes, currentNodes);
+      const updatedConnections = this.sanitizeConnections(healedConns, updatedNodes, diagramType, idRemap);
 
       this.broadcastAiMutation(
         dto.diagramId,
@@ -1698,8 +1693,8 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         finalConnectionsList = healed.connections;
       }
 
-      const finalNodes = this.sanitizeNodes(finalNodesList);
-      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes, diagramType);
+      const { nodes: finalNodes, idRemap } = this.sanitizeNodes(finalNodesList, currentNodes);
+      const finalConnections = this.sanitizeConnections(finalConnectionsList, finalNodes, diagramType, idRemap);
 
       this.broadcastAiMutation(
         dto.diagramId,
@@ -2651,7 +2646,7 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
     return { nodes: currentNodes, connections: currentConns };
   }
 
-  private sanitizeNodes(nodes: any[]): UmlClassNode[] {
+  private sanitizeNodes(nodes: any[], currentNodes?: UmlClassNode[]): { nodes: UmlClassNode[]; idRemap: Map<string, string> } {
     const validTypes = [
       'UUID', 'String', 'Integer', 'Long', 'Boolean', 'Double', 'Float',
       'BigDecimal', 'LocalDate', 'LocalDateTime', 'Date', 'Text', 'byte[]',
@@ -2667,7 +2662,10 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       return validTypes.find(t => t.toLowerCase() === clean) || 'String';
     };
 
-    return nodes.map((node, index) => {
+    const seenIds = new Set<string>();
+    const idRemap = new Map<string, string>();
+
+    const sanitizedList: UmlClassNode[] = nodes.map((node, index) => {
       // Deduplicar atributos por nombre
       const seenAttrs = new Set<string>();
       const dedupedAttributes: { name: string; type: string }[] = [];
@@ -2698,9 +2696,31 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         }
       }
 
-      const safeId = (node.id && typeof node.id === 'string' && node.id.trim() !== '')
-        ? node.id.trim()
-        : `node_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`;
+      const rawId = (node.id && typeof node.id === 'string') ? node.id.trim() : '';
+      const isExistingNode = currentNodes?.some((cn) => cn.id === rawId);
+
+      let safeId: string;
+      if (
+        (isExistingNode || node.isAnchor || rawId.startsWith('anchor_') || /_\d+_[a-z0-9]+$/i.test(rawId)) &&
+        !seenIds.has(rawId)
+      ) {
+        safeId = rawId;
+      } else {
+        const base = (rawId || node.nodeType || 'node').replace(/[^a-zA-Z0-9_]/g, '_').substring(0, 30);
+        safeId = `${base}_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`;
+      }
+      seenIds.add(safeId);
+
+      if (rawId) {
+        idRemap.set(rawId, safeId);
+      }
+      if (node.name) {
+        const nodeName = String(node.name).trim();
+        idRemap.set(nodeName, safeId);
+        idRemap.set(nodeName.toLowerCase(), safeId);
+        const cleanName = nodeName.replace(/[«»]/g, '').trim().toLowerCase();
+        idRemap.set(cleanName, safeId);
+      }
 
       let nodeType = node.nodeType || 'class';
       if (/^cu[-_ \d]/i.test(node.name || '') || (typeof node.name === 'string' && /caso\s+de\s+uso/i.test(node.name))) {
@@ -2723,21 +2743,21 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       const defaultWidth = nodeType === 'actor' ? 65
         : nodeType === 'use_case' ? 150
         : nodeType === 'package' ? 200
-        : nodeType === 'component' ? 200
+        : nodeType === 'component' ? 190
         : (nodeType === 'node' || nodeType === 'device' || nodeType === 'executionEnvironment') ? 220
         : nodeType === 'lifeline' ? 120
         : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 70
-        : nodeType === 'boundary_box' ? 280
+        : nodeType === 'boundary_box' ? 380
         : 220;
 
       const defaultHeight = nodeType === 'actor' ? 95
         : nodeType === 'use_case' ? 65
-        : nodeType === 'package' ? 120
-        : nodeType === 'component' ? 100
+        : nodeType === 'package' ? 110
+        : nodeType === 'component' ? 70
         : (nodeType === 'node' || nodeType === 'device' || nodeType === 'executionEnvironment') ? 120
         : nodeType === 'lifeline' ? 48
         : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 70
-        : nodeType === 'boundary_box' ? 200
+        : nodeType === 'boundary_box' ? 250
         : undefined;
 
       const posX = typeof node.position?.x === 'number' ? node.position.x : 120 + (index * 260) % 780;
@@ -2776,6 +2796,50 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         activations: node.activations || [],
       };
     });
+
+    // Auto-ajuste de recuadros contenedores (boundary_box) para que envuelvan holgadamente a sus hijos
+    for (const box of sanitizedList) {
+      if (box.nodeType === 'boundary_box') {
+        const boxX = box.position.x;
+        const boxY = box.position.y;
+        const initialW = box.width || 380;
+        const initialH = box.height || 250;
+
+        // Encontrar nodos hijos que caen espacialmente en el ámbito de este contenedor
+        const contained = sanitizedList.filter((child) => {
+          if (child.id === box.id || child.nodeType === 'boundary_box') return false;
+          const cx = child.position.x;
+          const cy = child.position.y;
+          return (
+            cx >= boxX - 30 &&
+            cy >= boxY - 30 &&
+            cx <= boxX + initialW + 350 &&
+            cy <= boxY + initialH + 450
+          );
+        });
+
+        if (contained.length > 0) {
+          let minX = boxX;
+          let minY = boxY;
+          let maxX = boxX + initialW;
+          let maxY = boxY + initialH;
+
+          for (const c of contained) {
+            minX = Math.min(minX, c.position.x);
+            minY = Math.min(minY, c.position.y);
+            maxX = Math.max(maxX, c.position.x + (c.width || 190));
+            maxY = Math.max(maxY, c.position.y + (c.height || 70));
+          }
+
+          box.position.x = Math.min(box.position.x, minX - 35);
+          box.position.y = Math.min(box.position.y, minY - 45); // Espacio para el título
+          box.width = Math.max(initialW, maxX - box.position.x + 35);
+          box.height = Math.max(initialH, maxY - box.position.y + 35);
+        }
+      }
+    }
+
+    return { nodes: sanitizedList, idRemap };
   }
 
   /**
@@ -2888,27 +2952,91 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
     };
   }
 
-  private sanitizeConnections(connections: any[], nodes: UmlClassNode[], diagramType?: string): UmlConnection[] {
-    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-    const nameToNodeMap = new Map(nodes.map((n) => [n.name.toLowerCase().trim(), n]));
-    const isSeqDiagram = diagramType === 'sequence';
+  private getOptimalConnectorSides(
+    sourceNode?: UmlClassNode,
+    targetNode?: UmlClassNode,
+  ): { sourceSide: 'top' | 'right' | 'bottom' | 'left'; targetSide: 'top' | 'right' | 'bottom' | 'left' } {
+    if (!sourceNode || !targetNode || sourceNode.id === targetNode.id) {
+      return { sourceSide: 'top', targetSide: 'right' };
+    }
+    const sWidth = sourceNode.width || 200;
+    const sHeight = sourceNode.height || 80;
+    const tWidth = targetNode.width || 200;
+    const tHeight = targetNode.height || 80;
 
+    const sCenterX = (sourceNode.position?.x ?? 0) + sWidth / 2;
+    const sCenterY = (sourceNode.position?.y ?? 0) + sHeight / 2;
+    const tCenterX = (targetNode.position?.x ?? 0) + tWidth / 2;
+    const tCenterY = (targetNode.position?.y ?? 0) + tHeight / 2;
+
+    const dx = tCenterX - sCenterX;
+    const dy = tCenterY - sCenterY;
+
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      if (dx >= 0) {
+        return { sourceSide: 'right', targetSide: 'left' };
+      } else {
+        return { sourceSide: 'left', targetSide: 'right' };
+      }
+    } else {
+      if (dy >= 0) {
+        return { sourceSide: 'bottom', targetSide: 'top' };
+      } else {
+        return { sourceSide: 'top', targetSide: 'bottom' };
+      }
+    }
+  }
+
+  private sanitizeConnections(
+    connections: any[],
+    nodes: UmlClassNode[],
+    diagramType?: string,
+    idRemap?: Map<string, string>,
+  ): UmlConnection[] {
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+    const nameToNodeMap = new Map<string, UmlClassNode>();
+    for (const n of nodes) {
+      if (n.name) {
+        const lower = n.name.toLowerCase().trim();
+        nameToNodeMap.set(lower, n);
+        const clean = lower.replace(/[«»]/g, '').trim();
+        nameToNodeMap.set(clean, n);
+      }
+    }
+
+    const isSeqDiagram = diagramType === 'sequence';
     const cleanConns: any[] = [];
     const seqConns: any[] = [];
     const commMergedMap = new Map<string, any>();
 
+    const resolveNodeId = (idOrName?: string): string | undefined => {
+      if (!idOrName) return undefined;
+      const stripped = idOrName.replace(/_(top|bottom|left|right|slot_\d+)$/, '').trim();
+      if (idRemap && idRemap.has(stripped)) {
+        return idRemap.get(stripped);
+      }
+      if (idRemap && idRemap.has(stripped.toLowerCase())) {
+        return idRemap.get(stripped.toLowerCase());
+      }
+      if (nodeMap.has(stripped)) {
+        return stripped;
+      }
+      const lower = stripped.toLowerCase();
+      if (nameToNodeMap.has(lower)) {
+        return nameToNodeMap.get(lower)!.id;
+      }
+      const clean = lower.replace(/[«»]/g, '').trim();
+      if (nameToNodeMap.has(clean)) {
+        return nameToNodeMap.get(clean)!.id;
+      }
+      return undefined;
+    };
+
     for (const rawConn of connections) {
-      let sourceNodeId = rawConn.sourceNodeId || rawConn.sourceId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
-      let targetNodeId = rawConn.targetNodeId || rawConn.targetId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
+      let sourceNodeId = resolveNodeId(rawConn.sourceNodeId || rawConn.sourceId);
+      let targetNodeId = resolveNodeId(rawConn.targetNodeId || rawConn.targetId);
 
-      if (!nodeMap.has(sourceNodeId) && nameToNodeMap.has(sourceNodeId?.toLowerCase().trim())) {
-        sourceNodeId = nameToNodeMap.get(sourceNodeId.toLowerCase().trim())!.id;
-      }
-      if (!nodeMap.has(targetNodeId) && nameToNodeMap.has(targetNodeId?.toLowerCase().trim())) {
-        targetNodeId = nameToNodeMap.get(targetNodeId.toLowerCase().trim())!.id;
-      }
-
-      if (!nodeMap.has(sourceNodeId || '') || !nodeMap.has(targetNodeId || '')) {
+      if (!sourceNodeId || !targetNodeId || !nodeMap.has(sourceNodeId) || !nodeMap.has(targetNodeId)) {
         continue;
       }
 
@@ -2931,11 +3059,11 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
           const norm = this.normalizeUmlMessage(m, `${seqConns.length + 1}`);
           const isMsgReverse = norm.direction === 'reverse' || norm.type === 'reply' || !!norm.isReturn;
 
-          let effectiveSource = sourceNodeId;
-          let effectiveTarget = targetNodeId;
+          let effectiveSource = sourceNodeId!;
+          let effectiveTarget = targetNodeId!;
           if (isMsgReverse && !['reply'].includes(relType) && !rawConn.isReturn && mIdx > 0) {
-            effectiveSource = targetNodeId;
-            effectiveTarget = sourceNodeId;
+            effectiveSource = targetNodeId!;
+            effectiveTarget = sourceNodeId!;
           }
 
           seqConns.push({
@@ -3088,6 +3216,14 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       const sourceNodeId = conn.sourceNodeId;
       const targetNodeId = conn.targetNodeId;
       const isRecursive = sourceNodeId === targetNodeId;
+      const sourceNode = nodeMap.get(sourceNodeId);
+      const targetNode = nodeMap.get(targetNodeId);
+      const optimal = this.getOptimalConnectorSides(sourceNode, targetNode);
+
+      const sSideMatch = conn.sourceId?.match(/_(top|right|bottom|left)$/);
+      const tSideMatch = conn.targetId?.match(/_(top|right|bottom|left)$/);
+      const sSide = isRecursive ? 'top' : (sSideMatch ? sSideMatch[1] : optimal.sourceSide);
+      const tSide = isRecursive ? 'right' : (tSideMatch ? tSideMatch[1] : optimal.targetSide);
 
       const sortedMessages = (conn.messages || []).slice().sort((a: any, b: any) => {
         const parseSeq = (s: string) => String(s || '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -3102,11 +3238,11 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       });
 
       return {
-        id: conn.id || `conn_${Date.now()}_${index}`,
+        id: conn.id || `conn_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 5)}`,
         sourceNodeId,
         targetNodeId,
-        sourceId: conn.sourceId || (isRecursive ? `${sourceNodeId}_top` : `${sourceNodeId}_right`),
-        targetId: conn.targetId || (isRecursive ? `${targetNodeId}_right` : `${targetNodeId}_left`),
+        sourceId: `${sourceNodeId}_${sSide}`,
+        targetId: `${targetNodeId}_${tSide}`,
         type: conn.type || 'association',
         lineStyle: conn.lineStyle || 'straight',
         name: sortedMessages.length > 0 ? undefined : (conn.name || undefined),
@@ -3125,18 +3261,29 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       const relType = conn.type || 'association';
       const isInheritance = relType === 'generalization' || relType === 'realization';
 
+      const sourceNode = nodeMap.get(sourceNodeId);
+      const targetNode = nodeMap.get(targetNodeId);
+      const optimal = this.getOptimalConnectorSides(sourceNode, targetNode);
+
+      const sSideMatch = conn.sourceId?.match(/_(top|right|bottom|left)$/);
+      const tSideMatch = conn.targetId?.match(/_(top|right|bottom|left)$/);
+      const sSide = isRecursive ? 'top' : (sSideMatch ? sSideMatch[1] : optimal.sourceSide);
+      const tSide = isRecursive ? 'right' : (tSideMatch ? tSideMatch[1] : optimal.targetSide);
+
       return {
-        id: conn.id || `conn_${Date.now()}_${index}`,
+        id: conn.id || `conn_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 5)}`,
         sourceNodeId,
         targetNodeId,
-        sourceId: conn.sourceId || (isRecursive ? `${sourceNodeId}_top` : `${sourceNodeId}_right`),
-        targetId: conn.targetId || (isRecursive ? `${targetNodeId}_right` : `${targetNodeId}_left`),
+        sourceId: `${sourceNodeId}_${sSide}`,
+        targetId: `${targetNodeId}_${tSide}`,
         type: relType,
-        lineStyle: conn.lineStyle || 'segment',
+        lineStyle: conn.lineStyle || (relType === 'dependency' || relType === 'assembly' ? 'straight' : 'segment'),
         name: conn.name || undefined,
         sourceMultiplicity: isInheritance ? '' : (conn.sourceMultiplicity || (isRecursive ? '0..1' : '')),
         targetMultiplicity: isInheritance ? '' : (conn.targetMultiplicity || (isRecursive ? '0..*' : '')),
-        assocAnchorNodeId: conn.assocAnchorNodeId || undefined,
+        assocAnchorNodeId: (conn.assocAnchorNodeId && idRemap?.has(conn.assocAnchorNodeId))
+          ? idRemap.get(conn.assocAnchorNodeId)
+          : (conn.assocAnchorNodeId || undefined),
         messages: conn.messages || [],
       };
     });

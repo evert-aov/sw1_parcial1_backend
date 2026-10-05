@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  Logger,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DiagramRepository } from '../repositories/diagram.repository';
@@ -20,6 +21,8 @@ import { ProjectRole } from '../../projects/entities/project-role.enum';
 
 @Injectable()
 export class DiagramService {
+  private readonly logger = new Logger(DiagramService.name);
+
   constructor(
     private readonly diagramRepository: DiagramRepository,
     private readonly projectRepository: ProjectRepository,
@@ -137,9 +140,40 @@ export class DiagramService {
       }
 
       // 2. Insertar nodos nuevos con atributos y métodos
-      for (const nodeDto of astDto.nodes) {
+      // Deduplicar defensivamente por ID para evitar violación de clave primaria (PK_0fe4b36033a47eef39dc4ddb473)
+      const seenNodeIds = new Set<string>();
+      const dedupedNodeDtos: typeof astDto.nodes = [];
+      for (const nodeDto of astDto.nodes || []) {
+        if (!nodeDto || !nodeDto.id) continue;
+        if (!seenNodeIds.has(nodeDto.id)) {
+          seenNodeIds.add(nodeDto.id);
+          dedupedNodeDtos.push(nodeDto);
+        } else {
+          this.logger.warn(`[DiagramService.saveAst] Nodo con ID duplicado omitido en diagrama ${id}: ${nodeDto.id} (${nodeDto.name})`);
+        }
+      }
+
+      // Verificar colisiones con nodos de OTROS diagramas en la base de datos
+      const incomingNodeIds = dedupedNodeDtos.map((n) => n.id);
+      const idRemap = new Map<string, string>();
+      if (incomingNodeIds.length > 0) {
+        try {
+          const existingMatches = await manager.find(UmlNode, {
+            where: incomingNodeIds.map((nodeId) => ({ id: nodeId })),
+          });
+          const foreignCollisions = (existingMatches || []).filter((fn) => fn.diagramId !== id);
+          for (const collision of foreignCollisions) {
+            const newUniqueId = `${collision.id}_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+            idRemap.set(collision.id, newUniqueId);
+            this.logger.warn(`[DiagramService.saveAst] ID colisionaba con otro diagrama. Reasignado: ${collision.id} -> ${newUniqueId}`);
+          }
+        } catch (_) {}
+      }
+
+      for (const nodeDto of dedupedNodeDtos) {
+        const effectiveId = idRemap.get(nodeDto.id) || nodeDto.id;
         const node = manager.create(UmlNode, {
-          id: nodeDto.id,
+          id: effectiveId,
           diagramId: id,
           name: nodeDto.name !== undefined && nodeDto.name !== null ? nodeDto.name : (nodeDto.isAnchor ? '' : 'ClassName'),
           positionX: nodeDto.positionX,
@@ -190,16 +224,42 @@ export class DiagramService {
         }
       }
 
-      // 3. Insertar conexiones nuevas
+      // 3. Insertar conexiones nuevas (deduplicadas y con IDs de nodos remapeados si hubo colisión)
       if (astDto.connections && astDto.connections.length > 0) {
-        const connections = astDto.connections.map((connDto) =>
-          manager.create(UmlConnection, {
+        const seenConnIds = new Set<string>();
+        const dedupedConnDtos: typeof astDto.connections = [];
+        for (const connDto of astDto.connections) {
+          if (!connDto || !connDto.id) continue;
+          if (!seenConnIds.has(connDto.id)) {
+            seenConnIds.add(connDto.id);
+            dedupedConnDtos.push(connDto);
+          }
+        }
+
+        const connections = dedupedConnDtos.map((connDto) => {
+          let sNodeId = connDto.sourceNodeId;
+          let tNodeId = connDto.targetNodeId;
+          let sId = connDto.sourceId;
+          let tId = connDto.targetId;
+
+          if (idRemap.has(sNodeId)) {
+            const newS = idRemap.get(sNodeId)!;
+            sId = sId.replace(sNodeId, newS);
+            sNodeId = newS;
+          }
+          if (idRemap.has(tNodeId)) {
+            const newT = idRemap.get(tNodeId)!;
+            tId = tId.replace(tNodeId, newT);
+            tNodeId = newT;
+          }
+
+          return manager.create(UmlConnection, {
             id: connDto.id,
             diagramId: id,
-            sourceNodeId: connDto.sourceNodeId,
-            targetNodeId: connDto.targetNodeId,
-            sourceId: connDto.sourceId,
-            targetId: connDto.targetId,
+            sourceNodeId: sNodeId,
+            targetNodeId: tNodeId,
+            sourceId: sId,
+            targetId: tId,
             type: connDto.type,
             lineStyle: connDto.lineStyle || 'segment',
             name: connDto.name || null,
@@ -207,8 +267,8 @@ export class DiagramService {
             targetMultiplicity: connDto.targetMultiplicity !== undefined ? connDto.targetMultiplicity : '',
             assocAnchorNodeId: connDto.assocAnchorNodeId || null,
             messages: connDto.messages || [],
-          }),
-        );
+          });
+        });
         await manager.save(connections);
       }
 
