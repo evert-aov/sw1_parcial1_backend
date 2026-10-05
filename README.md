@@ -1,28 +1,56 @@
 # 🚀 UML/ER Studio - Backend API
 
-Servicio backend de alto rendimiento desarrollado con **NestJS**, **TypeORM**, **PostgreSQL** y **Socket.io**. Proporciona la infraestructura REST y en tiempo real para el modelado colaborativo de diagramas de clases UML, integración con modelos de lenguaje multimodal (**Google Gemini**), interoperabilidad con suites CASE tradicionales (**Enterprise Architect XMI 2.1**) y compilación automática de diagramas a código fuente fullstack (**Spring Boot 3 + PostgreSQL** y **Flutter**).
+Servicio backend de alto rendimiento desarrollado con **NestJS**, **TypeORM**, **PostgreSQL** y **Socket.io**. Proporciona la infraestructura REST y en tiempo real para el modelado colaborativo de **9 tipos de diagramas UML** (Clases, Casos de Uso, Secuencia, Comunicación, Paquetes, Análisis de Clases BCE, Capas Arquitectónicas, Componentes y Despliegue), soporte extensible para **estereotipos UML**, integración con modelos de lenguaje multimodal (**Google Gemini** y **Ollama**), interoperabilidad con suites CASE tradicionales (**Enterprise Architect XMI 2.1**) y compilación automática de diagramas a código fuente fullstack (**Spring Boot 3 + PostgreSQL** y **Flutter**).
 
 ---
 
 ## 📌 Tabla de Contenidos
 1. [Características Principales](#-características-principales)
-2. [Arquitectura del Sistema](#-arquitectura-del-sistema)
-3. [Módulos del Backend](#-módulos-del-backend)
-4. [Requisitos Previos](#-requisitos-previos)
-5. [Variables de Entorno](#-variables-de-entorno)
-6. [Instalación y Ejecución](#-instalación-y-ejecución)
-7. [Documentación de la API (Swagger)](#-documentación-de-la-api-swagger)
-8. [Estructura del Código](#-estructura-del-código)
-9. [Scripts Disponibles](#-scripts-disponibles)
+2. [Tipos de Diagrama y Estereotipos Soportados](#-tipos-de-diagrama-y-estereotipos-soportados)
+3. [Arquitectura del Sistema](#-arquitectura-del-sistema)
+4. [Módulos del Backend](#-módulos-del-backend)
+5. [Requisitos Previos](#-requisitos-previos)
+6. [Variables de Entorno](#-variables-de-entorno)
+7. [Instalación y Ejecución](#-instalación-y-ejecución)
+8. [Documentación de la API (Swagger)](#-documentación-de-la-api-swagger)
+9. [Estructura del Código](#-estructura-del-código)
+10. [Scripts Disponibles](#-scripts-disponibles)
 
 ---
 
 ## ✨ Características Principales
 
+* **Soporte Multi-Diagrama Integral (9 Tipos de Diagramas UML)**:
+  * **Diagrama de Clases (`class`)**: Modelado estructural de entidades, atributos tipados, visibilidad (`+`, `-`, `#`, `~`), operaciones con parámetros y tipos de retorno, multiplicidades ($0..1$, $1..*$, etc.) y relaciones completas (asociación, agregación, composición, herencia, dependencia, clase de asociación).
+  * **Casos de Uso (`use_case`)**: Actores primarios/secundarios, casos de uso ovalados, límites del sistema y relaciones estereotipadas (`«include»`, `«extend»`).
+  * **Diagrama de Secuencia (`sequence`)**: Líneas de vida verticales, mensajes síncronos, asíncronos y de respuesta/retorno, cálculo reactivo de barras de activación y persistencia temporal.
+  * **Diagrama de Comunicación (`communication`)**: Red de interacción entre colaboradores con mensajes numerados secuencialmente ($1.0$, $1.1$, etc.) y flechas directivas de flujo.
+  * **Diagrama de Paquetes (`package`)**: Estructuración modular de modelos con paquetes de pestaña y cuerpo, anidamiento jerárquico y dependencias de importación/acceso.
+  * **Análisis de Clases / Modelo de Robustez (`class_analysis`)**: Diagramas de análisis de Ivar Jacobson basados en estereotipos BCE (**Boundary / Interfaz**, **Control / Lógica de Negocio**, **Entity / Datos**) y Actores para modelar la separación de responsabilidades y realizar casos de uso.
+  * **Diagrama de Capas (`layered`)**: Modelado arquitectónico por niveles de abstracción (Presentación, Aplicación/Negocio, Dominio, Datos/Persistencia) mediante paquetes y cajas de agrupación (*Boundary Boxes*) con relaciones de dependencia controladas.
+  * **Diagrama de Componentes (`component`)**: Representación de subsistemas y módulos ejecutables mediante componentes UML (con icono estándar de dos rectángulos incrustados y estereotipo `«component»`), puertos y relaciones de **Ensamble / Ball-and-Socket** (`assembly`), realización y asociación.
+  * **Diagrama de Despliegue (`deployment`)**: Topologías de infraestructura física y virtual mediante nodos tridimensionales isométricos:
+    * **Nodo de Computación (`node`)**: Servidores físicos y hosts.
+    * **Dispositivo de Hardware (`device`)**: Dispositivos periféricos, sensores, terminales y gateways.
+    * **Entorno de Ejecución (`executionEnvironment`)**: Servidores de aplicaciones, JVMs, contenedores Docker y gestores de bases de datos.
+    * Relaciones de rutas de comunicación (`communication_path`), despliegue de artefactos (`deploy`), manifestación y dependencias de red.
+
+* **Soporte Extensible de Estereotipos UML en Nodos y Relaciones**:
+  * Persistencia nativa de la propiedad `stereotype` (por defecto `null`) en la tabla `uml_nodes` de PostgreSQL y en los DTOs de sincronización y persistencia AST.
+  * Catálogo de estereotipos estándar soportados: `class`, `entity`, `control`, `view`, `implementation`, `process`, `realization`, `service`, `specification`, `subsystem`, `node`, `device`, `executionEnvironment`, con soporte adicional para cualquier estereotipo personalizado del usuario (`«mi_estereotipo»`).
+  * Sincronización en tiempo real vía WebSocket Gateway de los estereotipos de nodos y conexiones.
+
 * **Autenticación & Autorización Segura**: JWT con Bcrypt, guardias globales y decorador `@Public()` para rutas públicas. Soporte para IDs polimórficos (`Long`, `Integer`, `UUID`, `String`) en los tokens y claims.
-* **Persistencia Relacional Avanzada**: Esquema relacional en PostgreSQL mapeando el Abstract Syntax Tree (AST) de clases UML (nodos, atributos, métodos, tipos de datos, multiplicidades y relaciones).
+* **Persistencia Relacional Avanzada**: Esquema relacional en PostgreSQL mapeando el Abstract Syntax Tree (AST) de clases y nodos UML (nodos, atributos, métodos, tipos de datos, multiplicidades, estereotipos y relaciones).
 * **Colaboración en Tiempo Real (WebSockets)**: Sincronización multiusuario por salas con Socket.io (cursores remotos, arrastre de nodos, bloqueo concurrente `lock_node` y chat integrado en el módulo de proyectos).
-* **Asistente de Inteligencia Artificial Híbrido (Local & Cloud)**:
+* **Asistente de Inteligencia Artificial Híbrido Multidiagrama (Local & Cloud)**:
+  * **Prompts de Sistema Especializados por Diagrama**:
+    * `UML_CLASS_SYSTEM_INSTRUCTION`: Generación y mutación de clases, herencias, interfaces y miembros tipados.
+    * `UML_USE_CASE_SYSTEM_INSTRUCTION`: Modelado de actores y casos de uso con relaciones `«include»` y `«extend»`.
+    * `UML_SEQUENCE_SYSTEM_INSTRUCTION`: Generación de interacciones temporales, participantes y mensajes numerados.
+    * `UML_COMMUNICATION_SYSTEM_INSTRUCTION`: Creación de redes de comunicación entre objetos y mensajes secuenciales.
+    * `UML_COMPONENT_SYSTEM_INSTRUCTION`: Generación asistida de subsistemas, servicios y componentes con relaciones de ensamble y dependencias.
+    * `UML_DEPLOYMENT_SYSTEM_INSTRUCTION`: Generación de topologías de nube (AWS, GCP, on-premise), servidores, contenedores y bases de datos con nodos 3D y entornos de ejecución.
   * **Inferencia Local Soberana con Ollama (`qwen2.5:3b`)**: Ejecución de comandos de lenguaje natural para mutación estructural en caliente del diagrama mediante un servidor Ollama local (`http://localhost:11434`), garantizando privacidad absoluta sin salida de datos a la red externa.
   * **Cloud Multimodal de Respaldo con Google Gemini (`gemini-2.5-flash`)**: Análisis de visión artificial (Webcam / Bocetos) para digitalizar diagramas dibujados a mano y fallback cloud vía Google Cloud Vertex AI / Google AI Studio.
   * Selector dinámico de proveedor mediante variable de entorno `AI_PROVIDER` (`ollama` o `vertex`).
@@ -41,6 +69,42 @@ Servicio backend de alto rendimiento desarrollado con **NestJS**, **TypeORM**, *
 
 ---
 
+## 📐 Tipos de Diagrama y Estereotipos Soportados
+
+### Tipos de Diagramas (`DiagramType` Enum)
+| Clave Enum | Nombre del Diagrama | Elementos y Nodos Principales |
+| :--- | :--- | :--- |
+| `class` | Diagrama de Clases | Clases UML, Clases de Asociación, Atributos, Operaciones |
+| `use_case` | Diagrama de Casos de Uso | Actores, Casos de Uso, Límites del Sistema |
+| `sequence` | Diagrama de Secuencia | Líneas de Vida, Mensajes Síncronos/Asíncronos, Activaciones |
+| `communication` | Diagrama de Comunicación | Colaboradores, Mensajes Secuenciales, Enlaces |
+| `package` | Diagrama de Paquetes | Paquetes con pestaña y cuerpo, Dependencias |
+| `class_analysis` | Análisis de Clases (BCE) | Boundary (Interfaz), Control (Gestor), Entity (Entidad), Actor |
+| `layered` | Diagrama de Capas | Capas Arquitectónicas, Paquetes de Dominio, Cajas de Límite |
+| `component` | Diagrama de Componentes | Componentes UML, Puertos, Interfaces, Cajas de Subsistema |
+| `deployment` | Diagrama de Despliegue | Nodos 3D (`node`), Dispositivos (`device`), Entornos (`executionEnvironment`) |
+
+### Catálogo de Estereotipos UML Soportados (`stereotype`)
+| Estereotipo | Uso / Contexto Típico en el Sistema |
+| :--- | :--- |
+| `null` | *(Por defecto)* Nodo estándar sin estereotipo explícito |
+| `class` | Clase canónica estándar |
+| `entity` | Objeto de entidad de negocio o persistencia en el modelo de análisis BCE |
+| `control` | Controlador o gestor de lógica de negocio en el modelo de análisis BCE |
+| `view` | Interfaz de usuario o pantalla visual en capas de presentación |
+| `implementation` | Implementación concreta de interfaz o componente |
+| `process` | Hilo de ejecución, proceso en segundo plano o servicio concurrente |
+| `realization` | Realización de especificación o interfaz abstracta |
+| `service` | Servicio de infraestructura o microservicio de negocio |
+| `specification` | Contrato o definición formal de comportamiento |
+| `subsystem` | Agrupación modular de componentes que conforman un subsistema |
+| `node` | Servidor físico, máquina virtual o nodo de cómputo en despliegue |
+| `device` | Dispositivo de hardware, router, sensor o terminal periférico |
+| `executionEnvironment` | Contenedor, JVM, servidor de aplicaciones o RDBMS en despliegue |
+| *Personalizado* | Cualquier texto libre ingresado por el usuario (`«nombre»`) |
+
+---
+
 ## 🏛 Arquitectura del Sistema
 
 El backend está diseñado bajo una arquitectura modular y limpia en 5 capas:
@@ -54,7 +118,7 @@ El backend está diseñado bajo una arquitectura modular y limpia en 5 capas:
                                │
 ┌──────────────────────────────▼──────────────────────────────┐
 │                      Capa de Servicios                      │
-│     - Lógica de Negocio      - Orquestador Gemini AI        │
+│     - Lógica de Negocio      - Orquestador Gemini & Ollama  │
 │     - Parser AST / XMI 2.1   - Generadores Spring & Flutter │
 └──────────────────────────────┬──────────────────────────────┘
                                │
@@ -79,8 +143,8 @@ Ubicados en `src/modules/`:
 | :--- | :--- |
 | **`auth/`** | Registro, login, emisión de tokens JWT, hashing con Bcrypt, soporte para IDs polimórficos (`Long`, `UUID`, etc.) y gestión de perfiles. |
 | **`projects/`** | Administración de proyectos colaborativos, control de miembros y roles (`OWNER`, `EDITOR`, `VIEWER`), junto con el **WebSocket Gateway de Colaboración** (`/collaboration`) para cursores en vivo, bloqueo de nodos (`NodeLock`) y chat de sala. |
-| **`diagrams/`** | CRUD optimizado del AST del diagrama (clases, atributos, métodos, relaciones, multiplicidades y coordenadas). |
-| **`ai-assistant/`** | Integración con Google Gemini para análisis multimodal de fotos/bocetos de cámara y comandos de mutación de diagramas en lenguaje natural. |
+| **`diagrams/`** | CRUD optimizado y sincronización en tiempo real del AST para los **9 tipos de diagramas UML**, con soporte completo para estereotipos de nodos (`stereotype`), atributos tipados, operaciones, relaciones y multiplicidades. |
+| **`ai-assistant/`** | Orquestador de IA multimodal y conversacional con prompts especializados por tipo de diagrama (Clases, Secuencia, Componentes, Despliegue, etc.) para análisis de imágenes de bocetos y mutación semántica del AST en lenguaje natural. |
 | **`code-generator/`** | Generación de arquitecturas completas en Spring Boot 3 y Flutter Móvil, empaquetado en ZIP, almacenamiento en Amazon S3 (URLs prefirmadas) y conversión bidireccional XMI 2.1 con Enterprise Architect. |
 
 ---
