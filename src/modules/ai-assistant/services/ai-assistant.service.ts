@@ -408,21 +408,26 @@ REGLAS DE ORO:
    - Las conexiones representan enlaces ("type": "association", "lineStyle": "straight" o "segment").
    - CADA CONEXIÓN CONTIENE UN ARREGLO "messages" con los mensajes UML 2.5 que transitan por ese enlace:
      * "id": identificador único del mensaje (ej: "msg_1")
-     * "sequenceNumber": número secuencial UML (ej: "1", "1.1", "2", "2.1")
-     * "functionName": nombre de la función u operación (ej: "solicitarPago", "verificarSaldo")
-     * "parameters": parámetros entre paréntesis (ej: "monto, tarjeta")
-     * "returnType": tipo de retorno si aplica (ej: "Comprobante", "Boolean")
-     * "direction": "forward" (mensaje en dirección origen -> destino) o "reverse" (mensaje en dirección destino -> origen)
+     * "sequenceNumber": número secuencial UML (ej: "1", "1.1", "1.2", "1.3", "2", "2.1", "2.2", "2.3")
+     * "functionName": nombre de la función u operación (ej: "omgXmi", "exportDiagram", "downloadXMI", "showDiagram")
+     * "parameters": parámetros entre paréntesis (ej: "file, projectId", "'model.xmi'")
+     * "returnType": tipo de retorno si aplica (ej: "Comprobante", "String")
+     * "direction": "forward" o "reverse"
      * "type": "sync" | "reply" | "async"
-     * "isReturn": true si es un mensaje de retorno/respuesta.
-   - El campo "name" de la conexión debe contener el primer mensaje resumido (ej: "1: solicitarPago()").
+     * "isReturn": true si es un mensaje de retorno/respuesta/vuelta.
+
+3. REGLA ESTRICTA DE DIRECCIÓN DE MENSAJES («forward» vs «reverse»):
+   - En un enlace entre dos nodos (ej: sourceNodeId: "actor_1", targetNodeId: "bnd_menu"):
+     * Mensajes que van del solicitante al receptor (hacia la derecha o hacia el target): "direction": "forward", "type": "sync". El lienzo renderiza la flecha → encima de la línea.
+     * Mensajes que devuelven resultados, descargas o respuestas hacia el solicitante (hacia la izquierda o hacia el actor/source, ej: "1.3: downloadXMI('model.xmi')", "2.3: showDiagram()", "3.1: tokenResult"): DEBEN TENER OBLIGATORIAMENTE "direction": "reverse", "type": "reply", "isReturn": true. El lienzo renderiza la flecha ← debajo de la línea.
+   - NUNCA pongas todos los mensajes como "forward". Si en la lógica o en la imagen el mensaje viaja de regreso hacia quien inició la acción o hacia la izquierda, DEBE ser "direction": "reverse".
 
 FORMATO DE SALIDA ESTRICTO (JSON):
 {
   "isClarificationRequired": false,
   "action": "diagram_mutated",
   "message": "Diagrama de comunicación generado con objetos BCE y mensajes numerados",
-  "changesSummary": "Objetos colaboradores y enlaces de comunicación con flujo de mensajes",
+  "changesSummary": "Objetos colaboradores y enlaces de comunicación con flujo de mensajes y respuestas de vuelta",
   "nodes": [
     {
       "id": "actor_cli",
@@ -485,6 +490,15 @@ FORMATO DE SALIDA ESTRICTO (JSON):
           "parameters": "user, pass",
           "direction": "forward",
           "type": "sync"
+        },
+        {
+          "id": "m1_ret",
+          "sequenceNumber": "1.3",
+          "functionName": "mostrarResultado",
+          "parameters": "'token'",
+          "direction": "reverse",
+          "type": "reply",
+          "isReturn": true
         }
       ]
     },
@@ -567,6 +581,9 @@ REGLAS DE ORO:
       - Dimensiones: "width": 65, "height": 95. "attributes": [], "methods": [].
    D) CLASES (nodeType: "class"):
       - Clases expuestas o contenidas en el contexto del paquete.
+   E) RECUADRO AGRUPADOR / GROUPING BOUNDARY (nodeType: "boundary_box"):
+      - Cajas delimitadoras utilizadas especialmente en diagramas de capas arquitectónicas (Layered) para agrupar paquetes por niveles del sistema (ej: "Capa de Presentación / UI", "Capa de Negocio", "Capa de Datos y Persistencia").
+      - Dimensiones: amplias para envolver los paquetes de cada capa, ej: "width": 650, "height": 220. "attributes": [], "methods": [].
 
 2. RELACIONES EN DIAGRAMAS DE PAQUETES:
    - "trace": Trazabilidad entre un paquete y casos de uso/módulos ("type": "trace", "name": "«trace»", "lineStyle": "straight"). Flecha discontinua abierta hacia el caso de uso trazado.
@@ -712,34 +729,65 @@ FORMATO DE SALIDA ESTRICTO (JSON):
 
 const UML_DEPLOYMENT_SYSTEM_INSTRUCTION = `
 Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE DESPLIEGUE (Deployment Diagrams).
-Tu función es estructurar la topología de hardware, infraestructura en la nube, servidores, dispositivos y artefactos ejecutables.
+Tu función es estructurar la topología de hardware, infraestructura en la nube, servidores, dispositivos, entornos de ejecución, componentes de software y recuadros agrupadores (Grouping Boundary).
 
 REGLAS DE ORO:
-1. NODOS DE DESPLIEGUE (nodeType: "node", "device", "executionEnvironment" o "class"):
-   - Representan servidores físicos, máquinas virtuales, contenedores Docker, dispositivos cliente o nubes.
-   - Propiedad "stereotype": puede ser "node", "device", "executionEnvironment", "service", "artifact", "database", o null.
-   - Nombres recomendados: "Servidor Web (EC2)", "Motor BD (PostgreSQL / RDS)", "API Gateway", "Dispositivo Móvil", "Cluster Kubernetes".
-   - Dimensiones: "width": 220, "height": 120.
+1. ELEMENTOS PERMITIDOS EN DIAGRAMAS DE DESPLIEGUE:
+   A) NODOS DE DESPLIEGUE (nodeType: "node", "device" o "executionEnvironment"):
+      - "node": Servidores físicos, instancias de cómputo en la nube (ej: "AWS EC2", "GCP Compute Engine", "Servidor Bare Metal"). "width": 230, "height": 130.
+      - "device": Dispositivos físicos, hardware, routers, sensores, terminales o dispositivos móviles (ej: "Router Gateway", "Smartphone Cliente", "Terminal POS"). "width": 230, "height": 130.
+      - "executionEnvironment": Entornos de ejecución de software, contenedores Docker, pods de Kubernetes, JVMs, servidores web o motores de BD (ej: "Docker Container", "Node.js Runtime", "JVM 21", "RDS PostgreSQL 16", "Redis Cache"). "width": 240, "height": 140.
+      - Propiedad "stereotype": "node", "device", "executionEnvironment", "service", "database", o null.
+   B) COMPONENTES UML (nodeType: "component"):
+      - Artefactos ejecutables, microservicios, módulos o librerías empaquetadas que se despliegan dentro de los nodos (ej: "AuthService.jar", "ApiGateway.bin", "FrontendApp.apk").
+      - Dimensiones: "width": 190, "height": 70.
+      - Estereotipo: "component" o "artifact".
+   C) RECUADRO AGRUPADOR / GROUPING BOUNDARY (nodeType: "boundary_box"):
+      - Cajas delimitadoras con borde discontinuo que agrupan lógicamente conjuntos de nodos y componentes para representar redes, zonas o nubes (ej: "Virtual Private Cloud (VPC)", "Subred Pública", "Subred Privada", "Cluster Kubernetes", "Zona DMZ").
+      - Dimensiones: amplias para contener los nodos internos (ej: "width": 600, "height": 400).
+      - "attributes": [], "methods": [].
+      - Posición: deben envolver las coordenadas de los nodos contenidos en su interior.
 
 2. RELACIONES DE DESPLIEGUE:
-   - "association": Ruta de comunicación de red entre nodos ("name": "HTTPS / 443", "TCP/IP / 5432", "gRPC").
-   - "dependency": Despliegue o manifestación de un artefacto en un nodo ("type": "dependency", "name": "«deploy»" o "«manifest»").
+   - "association": Ruta de comunicación de red entre nodos ("name": "HTTPS / 443", "TCP/IP / 5432", "gRPC", "WebSocket / 8080").
+   - "dependency": Despliegue de un componente/artefacto en un nodo ("type": "dependency", "name": "«deploy»" o "«manifest»").
 
 FORMATO DE SALIDA ESTRICTO (JSON):
 {
   "isClarificationRequired": false,
   "action": "diagram_mutated",
-  "message": "Topología de despliegue generada exitosamente",
-  "changesSummary": "Nodos físicos, dispositivos y rutas de comunicación",
+  "message": "Topología de despliegue generada exitosamente con nodos, componentes y recuadros agrupadores",
+  "changesSummary": "Nodos físicos, componentes, agrupación de red y rutas de comunicación",
   "nodes": [
+    {
+      "id": "bbox_vpc",
+      "name": "AWS VPC (10.0.0.0/16)",
+      "nodeType": "boundary_box",
+      "position": { "x": 60, "y": 60 },
+      "width": 600,
+      "height": 400,
+      "attributes": [],
+      "methods": []
+    },
     {
       "id": "node_web",
       "name": "EC2 Web Server",
       "nodeType": "device",
       "stereotype": "device",
-      "position": { "x": 100, "y": 100 },
+      "position": { "x": 100, "y": 140 },
       "width": 220,
-      "height": 120,
+      "height": 130,
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "comp_api",
+      "name": "BackendAPI.jar",
+      "nodeType": "component",
+      "stereotype": "component",
+      "position": { "x": 115, "y": 290 },
+      "width": 190,
+      "height": 70,
       "attributes": [],
       "methods": []
     },
@@ -748,9 +796,9 @@ FORMATO DE SALIDA ESTRICTO (JSON):
       "name": "RDS PostgreSQL",
       "nodeType": "executionEnvironment",
       "stereotype": "executionEnvironment",
-      "position": { "x": 420, "y": 100 },
+      "position": { "x": 380, "y": 140 },
       "width": 220,
-      "height": 120,
+      "height": 130,
       "attributes": [],
       "methods": []
     }
@@ -765,6 +813,104 @@ FORMATO DE SALIDA ESTRICTO (JSON):
       "type": "association",
       "lineStyle": "straight",
       "name": "TCP/IP:5432"
+    },
+    {
+      "id": "conn_deploy_comp",
+      "sourceNodeId": "comp_api",
+      "targetNodeId": "node_web",
+      "sourceId": "comp_api_top",
+      "targetId": "node_web_bottom",
+      "type": "dependency",
+      "lineStyle": "straight",
+      "name": "«deploy»"
+    }
+  ]
+}
+`;
+
+const UML_CLASS_ANALYSIS_SYSTEM_INSTRUCTION = `
+Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE ANÁLISIS DE CLASES (Class Analysis Diagrams).
+Tu función es modelar diagramas estructurales donde interactúan CLASES UML ESTÁNDAR y ACTORES humanos o externos del sistema, emitiendo el Árbol de Sintaxis Abstracta (AST) en formato JSON.
+
+REGLAS DE ORO:
+1. ELEMENTOS PERMITIDOS:
+   A) CLASES UML (nodeType: "class"):
+      - Representan las clases y entidades del modelo de análisis con sus atributos tipados y operaciones.
+      - Tipos válidos: "UUID", "String", "Integer", "Long", "Boolean", "Double", "Float", "BigDecimal", "LocalDate", "LocalDateTime", "Date", "Text", "byte[]".
+      - Atributos con nombre y tipo: [{"name": "id", "type": "UUID"}, {"name": "nombre", "type": "String"}]
+      - Métodos u operaciones con parámetros y retorno: [{"name": "calcularTotal", "parameters": "descuento: Double", "returnType": "Double"}]
+      - Dimensiones: "width": 220, "height": 160.
+      - Color: "#FFFDDD".
+   B) ACTORES (nodeType: "actor"):
+      - Representan roles humanos (ej: "Administrador", "Cliente", "Cajero") o sistemas externos que interactúan con las clases del sistema.
+      - Dimensiones: "width": 65, "height": 95.
+      - "attributes": [], "methods": [].
+      - Color: "#FFFDDD".
+
+2. RELACIONES PERMITIDAS:
+   - ENTRE CLASES:
+     * "association": Asociación simple bidireccional o dirigida.
+     * "aggregation": Agregación débil (rombo vacío en el origen).
+     * "composition": Composición fuerte (rombo lleno en el origen).
+     * "generalization": Herencia / especialización (triángulo vacío en el destino).
+     * "dependency": Dependencia (línea discontinua con flecha abierta).
+     * Multiplicidades: "0..1", "1", "0..*", "1..*", "*".
+   - ENTRE ACTOR Y CLASE:
+     * "association": El actor interactúa con o ejecuta operaciones de la clase ("type": "association", "lineStyle": "straight" o "segment").
+     * "dependency": El actor depende de la clase ("type": "dependency").
+
+3. DISTRIBUCIÓN VISUAL:
+   - Actores ubicados en los laterales (ej: x: 80 o x: 750).
+   - Clases distribuidas en una cuadrícula clara y legible con espaciado horizontal (min 260px) y vertical (min 220px).
+
+FORMATO DE SALIDA ESTRICTO (JSON):
+{
+  "isClarificationRequired": false,
+  "action": "diagram_mutated",
+  "message": "Diagrama de análisis de clases generado exitosamente",
+  "changesSummary": "Clases UML y actores interactuando con relaciones estructurales",
+  "nodes": [
+    {
+      "id": "actor_admin",
+      "name": "Administrador",
+      "nodeType": "actor",
+      "position": { "x": 80, "y": 140 },
+      "width": 65,
+      "height": 95,
+      "color": "#FFFDDD",
+      "attributes": [],
+      "methods": []
+    },
+    {
+      "id": "class_proyecto",
+      "name": "Proyecto",
+      "nodeType": "class",
+      "position": { "x": 260, "y": 100 },
+      "width": 220,
+      "height": 160,
+      "color": "#FFFDDD",
+      "attributes": [
+        { "name": "id", "type": "UUID" },
+        { "name": "titulo", "type": "String" },
+        { "name": "estado", "type": "String" }
+      ],
+      "methods": [
+        { "name": "cambiarEstado", "parameters": "nuevoEstado: String", "returnType": "void" }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn_1",
+      "sourceNodeId": "actor_admin",
+      "targetNodeId": "class_proyecto",
+      "sourceId": "actor_admin_right",
+      "targetId": "class_proyecto_left",
+      "type": "association",
+      "lineStyle": "straight",
+      "name": "gestiona",
+      "sourceMultiplicity": "1",
+      "targetMultiplicity": "0..*"
     }
   ]
 }
@@ -857,12 +1003,12 @@ export class AiAssistantService {
       const dt = dto.diagramType.toLowerCase().trim();
       if (dt === 'sequence' || dt === 'secuencia') return 'sequence';
       if (dt === 'use_case' || dt === 'usecase' || dt === 'casos_de_uso' || dt === 'caso_de_uso') return 'use_case';
-      if (dt === 'communication' || dt === 'comunicacion' || dt === 'colaboracion') return 'communication';
+      if (dt === 'communication' || dt === 'comunicacion' || dt === 'colaboracion' || dt === 'robustez' || dt === 'bce') return 'communication';
       if (dt === 'package' || dt === 'paquete' || dt === 'paquetes') return 'package';
       if (dt === 'component' || dt === 'componente' || dt === 'componentes') return 'component';
       if (dt === 'deployment' || dt === 'despliegue' || dt === 'despliege') return 'deployment';
       if (dt === 'layered' || dt === 'capas' || dt === 'capa') return 'layered';
-      if (dt === 'class_analysis' || dt === 'analisis_clases' || dt === 'analisis_de_clases' || dt === 'robustez') return 'class_analysis';
+      if (dt === 'class_analysis' || dt === 'analisis_clases' || dt === 'analisis_de_clases' || dt === 'clases_actores') return 'class_analysis';
       if (dt === 'class' || dt === 'clase' || dt === 'clases') return 'class';
     }
 
@@ -877,13 +1023,13 @@ export class AiAssistantService {
     if (/(?:diagrama\s+de\s+capas?|arquitectura\s+en\s+capas|layered)/i.test(prompt)) {
       return 'layered';
     }
-    if (/(?:an[aá]lisis\s+de\s+clases?|diagrama\s+de\s+robustez|patr[oó]n\s+bce)/i.test(prompt)) {
+    if (/(?:an[aá]lisis\s+de\s+clases?|diagrama\s+de\s+an[aá]lisis|clases?\s+y\s+actores)/i.test(prompt)) {
       return 'class_analysis';
     }
     if (/(?:diagrama\s+de\s+secuencia|secuencia\b|l[ií]neas?\s+de\s+vida|lifeline|mensajes?\s+s[ií]ncrono|llamada\s+s[ií]ncrona)/i.test(prompt)) {
       return 'sequence';
     }
-    if (/(?:diagrama\s+de\s+comunicaci[oó]n|diagrama\s+de\s+colaboraci[oó]n|comunicaci[oó]n\b|colaboraci[oó]n|patr[oó]n\s+bce|boundary|enlace\s+de\s+comunicaci)/i.test(prompt)) {
+    if (/(?:diagrama\s+de\s+comunicaci[oó]n|diagrama\s+de\s+colaboraci[oó]n|comunicaci[oó]n\b|colaboraci[oó]n|patr[oó]n\s+bce|diagrama\s+de\s+robustez|boundary|enlace\s+de\s+comunicaci)/i.test(prompt)) {
       return 'communication';
     }
     if (/(?:diagrama\s+de\s+paquetes?|paquetes?\b|packages?|dependencia\s+entre\s+capas)/i.test(prompt)) {
@@ -937,7 +1083,7 @@ export class AiAssistantService {
       case 'use_case':
         return UML_USE_CASE_SYSTEM_INSTRUCTION;
       case 'class_analysis':
-        return UML_COMMUNICATION_SYSTEM_INSTRUCTION;
+        return UML_CLASS_ANALYSIS_SYSTEM_INSTRUCTION;
       case 'class':
       default:
         return UML_CLASS_SYSTEM_INSTRUCTION;
@@ -1186,10 +1332,17 @@ REGLA DE EXHAUSTIVIDAD TOTAL Y COMPLETITUD DEL DIAGRAMA:
 1. DEBES EXTRAER EL 100% DE TODOS LOS ELEMENTOS PRESENTES EN LA IMAGEN SIN EXCEPCIÓN.
 2. Si el diagrama es de secuencia: detecta las líneas de vida en la parte superior y los mensajes horizontales conectando los slots correspondientes.
 3. Si el diagrama es de casos de uso: detecta actores humanos y casos de uso (óvalos) con sus relaciones «include», «extend» y asociaciones.
-4. Si el diagrama es de paquetes: detecta los paquetes modulares (rectángulos con pestaña superior) Y los casos de uso asociados (óvalos con nombres tipo CU-xx o descripciones funcionales) conectados con relaciones «trace», «import», «access» o dependencias. Si un elemento en la imagen es un óvalo o tiene nombre de caso de uso (ej. CU-01, CU-02, CU-03, CU-05), asígnale nodeType: "use_case", width: 160, height: 65, color: "#FFFDDD"; NUNCA lo conviertas a paquete. Las flechas discontinuas con etiqueta «trace» son type: "trace", name: "«trace»".
-5. Si el diagrama es de comunicación: detecta los objetos y enlaces con mensajes numerados secuenciales.
-6. Si el diagrama es de clases: detecta todas las tablas, atributos tipados, y resuelve relaciones muchos a muchos.
-7. Asigna posiciones (x, y) ordenadas y separadas en una cuadrícula clara.
+4. Si el diagrama es de paquetes o capas: detecta los paquetes modulares (rectángulos con pestaña superior), los casos de uso asociados (óvalos con nombres tipo CU-xx) y los recuadros de agrupación (nodeType: "boundary_box"). Si un elemento en la imagen es un óvalo o tiene nombre de caso de uso (ej. CU-01, CU-02, CU-03, CU-05), asígnale nodeType: "use_case", width: 160, height: 65, color: "#FFFDDD"; NUNCA lo conviertas a paquete. Las flechas discontinuas con etiqueta «trace» son type: "trace", name: "«trace»".
+5. Si el diagrama es de comunicación: detecta los objetos (o actores si los hay) y enlaces con mensajes numerados secuenciales.
+   CRÍTICO PARA LA DIRECCIÓN DE MENSAJES (FLECHAS):
+   Observa atentamente la punta de la flecha pequeña dibujada al lado de cada mensaje numérico sobre la línea:
+   - Si la flecha apunta desde el nodo de origen hacia el nodo de destino (de izquierda a derecha o emisor a receptor): "direction": "forward", "type": "call".
+   - Si la flecha apunta de regreso hacia el emisor/actor (flecha apuntando a la izquierda "<-" o volviendo, p. ej. respuestas como "1.3: downloadXMI(...)" o "2.3: showDiagram()"): DEBES ASIGNAR OBLIGATORIAMENTE "direction": "reverse", "type": "reply", "isReturn": true.
+6. Si el diagrama es de despliegue: detecta nodos computacionales (nodeType: "node"), dispositivos físicos (nodeType: "device"), entornos de ejecución (nodeType: "executionEnvironment"), componentes de software desplegados (nodeType: "component") y recuadros de agrupación/boundary (nodeType: "boundary_box", ej. Red/VPC/Cluster).
+7. Si el diagrama es de análisis de clases: detecta las clases estándar UML (nodeType: "class") con sus nombres, atributos y métodos, y los actores (nodeType: "actor") que interactúan con ellas, con sus relaciones (asociaciones, generalizaciones, dependencias). NO uses objetos BCE ni mensajes numerados.
+8. Si el diagrama es de componentes: detecta componentes (nodeType: "component") con interfaces requeridas/provistas o puertos.
+9. Si el diagrama es de clases: detecta todas las tablas, atributos tipados, y resuelve relaciones muchos a muchos.
+10. Asigna posiciones (x, y) ordenadas y separadas en una cuadrícula clara.
 `;
 
     try {
@@ -2387,6 +2540,8 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
       let nodeType = node.nodeType || 'class';
       if (/^cu[-_ \d]/i.test(node.name || '') || (typeof node.name === 'string' && /caso\s+de\s+uso/i.test(node.name))) {
         nodeType = 'use_case';
+      } else if (nodeType === 'boundary_box' || safeId.startsWith('boundary_box_') || safeId.startsWith('bbox_')) {
+        nodeType = 'boundary_box';
       } else if (nodeType === 'class' || (nodeType === 'package' && (safeId.startsWith('uc_') || safeId.startsWith('use_case_')))) {
         if (safeId.startsWith('actor_')) nodeType = 'actor';
         else if (safeId.startsWith('uc_') || safeId.startsWith('use_case_')) nodeType = 'use_case';
@@ -2407,6 +2562,7 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         : (nodeType === 'node' || nodeType === 'device' || nodeType === 'executionEnvironment') ? 220
         : nodeType === 'lifeline' ? 120
         : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 90
+        : nodeType === 'boundary_box' ? 280
         : 220;
 
       const defaultHeight = nodeType === 'actor' ? 100
@@ -2416,6 +2572,7 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         : (nodeType === 'node' || nodeType === 'device' || nodeType === 'executionEnvironment') ? 120
         : nodeType === 'lifeline' ? 48
         : (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? 95
+        : nodeType === 'boundary_box' ? 200
         : undefined;
 
       const posX = typeof node.position?.x === 'number' ? node.position.x : 120 + (index * 260) % 780;
@@ -2426,7 +2583,7 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         name: node.isAnchor ? (node.name || '') : (node.name || `Node${index + 1}`),
         nodeType,
         stereotype: node.stereotype || null,
-        color: node.color || (nodeType === 'use_case' || nodeType === 'actor' ? '#FFFDDD' : undefined),
+        color: node.color || (nodeType === 'use_case' || nodeType === 'actor' ? '#FFFDDD' : nodeType === 'boundary_box' ? '#F8F9FA' : undefined),
         position: { x: posX, y: posY },
         width: node.isAnchor ? 0 : (node.width || node.position?.width || defaultWidth),
         height: node.isAnchor ? 0 : (node.height || defaultHeight),
@@ -2477,6 +2634,14 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
           targetId = conn.targetId || `${targetNodeId}_left`;
         }
 
+        const messages = (conn.messages || []).map((m: any, mIdx: number) => ({
+          id: m.id || `msg_${Date.now()}_${mIdx}`,
+          sequenceNumber: m.sequenceNumber || `${mIdx + 1}`,
+          name: m.name || m.text || m.label || 'mensaje()',
+          direction: (m.direction === 'reverse' || m.type === 'reply' || m.isReturn) ? 'reverse' : 'forward',
+          type: m.type || ((m.direction === 'reverse' || m.isReturn) ? 'reply' : 'call'),
+        }));
+
         return {
           id: conn.id || `conn_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
           sourceNodeId,
@@ -2489,7 +2654,7 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
           sourceMultiplicity: isInheritance || isSequenceRel ? '' : (conn.sourceMultiplicity || conn.sourceCardinality || (isRecursive ? '0..1' : '')),
           targetMultiplicity: isInheritance || isSequenceRel ? '' : (conn.targetMultiplicity || conn.targetCardinality || (isRecursive ? '0..*' : '')),
           assocAnchorNodeId: conn.assocAnchorNodeId || undefined,
-          messages: conn.messages || [],
+          messages,
         };
       })
       .filter(conn => nodeMap.has(conn.sourceNodeId || '') && nodeMap.has(conn.targetNodeId || ''));
