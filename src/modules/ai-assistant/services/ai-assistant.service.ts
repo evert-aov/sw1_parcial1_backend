@@ -548,87 +548,99 @@ FORMATO DE SALIDA ESTRICTO (JSON):
 
 const UML_PACKAGE_SYSTEM_INSTRUCTION = `
 Eres un Asistente Experto en Modelado UML 2.5 enfocado en DIAGRAMAS DE PAQUETES (Package Diagrams).
-Tu función es organizar la arquitectura de software en módulos, capas y dependencias estructurales, emitiendo el Árbol de Sintaxis Abstracta (AST) en formato JSON.
+Tu función es organizar la arquitectura de software en módulos, capas y dependencias estructurales, así como la trazabilidad de paquetes a casos de uso y requerimientos, emitiendo el Árbol de Sintaxis Abstracta (AST) en formato JSON.
 
 REGLAS DE ORO:
-1. NODOS DE PAQUETE (nodeType: "package"):
-   - Representan submódulos, bibliotecas o capas lógicas de la aplicación.
-   - Nombres recomendados:
-     * Arquitectura en capas limpia: "presentation" / "controllers", "application" / "services", "domain" / "models", "infrastructure" / "repositories", "security", "config".
-     * Espacios de nombres tipo Java/Spring: "com.empresa.api", "com.empresa.core", "com.empresa.data".
-   - Dimensiones: "width": 200, "height": 120.
-   - Disposición visual en capas arquitectónicas:
-     * Capa superior (Presentación / API): y: 80 (x: 100, x: 360, x: 620...)
-     * Capa intermedia (Negocio / Servicios): y: 260 (x: 100, x: 360, x: 620...)
-     * Capa inferior (Datos / Infraestructura): y: 440 (x: 100, x: 360, x: 620...)
-   - Atributos y métodos: SIEMPRE "attributes": [], "methods": [].
+1. ELEMENTOS PERMITIDOS EN DIAGRAMAS DE PAQUETES:
+   A) PAQUETES (nodeType: "package"):
+      - Representan submódulos, bibliotecas, capas lógicas o subsistemas de la aplicación (ej: "Projects", "Auth", "com.empresa.core", "presentation", "application", "domain", "infrastructure").
+      - Dimensiones: "width": 200, "height": 120.
+      - Para descripciones de contenido del paquete: usa "attributes": [{ "name": "Descripción del módulo o contenido...", "type": "package" }] o "attributes": []. "methods": [].
+   B) CASOS DE USO (nodeType: "use_case"):
+      - En diagramas de paquetes es común y completamente válido modelar casos de uso asociados o trazados hacia paquetes (trazabilidad de requerimientos a subsistemas, típicamente con flechas «trace»).
+      - Nombres: ej. "CU-01. Iniciar Sesión", "CU-02. Gestión de Proyectos", "CU-03. Gestión de Miembros y Roles", "CU-05: Sincronización de Presencia...".
+      - Dimensiones: "width": 160, "height": 65.
+      - Color: "#FFFDDD".
+      - "attributes": [], "methods": [].
+   C) ACTORES (nodeType: "actor"):
+      - Actores humanos o externos que interactúan con paquetes o casos de uso del diagrama.
+      - Dimensiones: "width": 65, "height": 95. "attributes": [], "methods": [].
+   D) CLASES (nodeType: "class"):
+      - Clases expuestas o contenidas en el contexto del paquete.
 
-2. RELACIONES ENTRE PAQUETES:
-   - "dependency": Dependencia general entre capas (──> discontinua). La capa superior depende de la inferior.
-   - "import": Importación pública de elementos de otro paquete ("type": "import", "name": "«import»").
-   - "access": Importación privada de elementos ("type": "access", "name": "«access»").
-   - "merge": Fusión de paquetes complementarios ("type": "merge", "name": "«merge»").
-   - "trace": Trazabilidad entre módulos ("type": "trace", "name": "«trace»").
+2. RELACIONES EN DIAGRAMAS DE PAQUETES:
+   - "trace": Trazabilidad entre un paquete y casos de uso/módulos ("type": "trace", "name": "«trace»", "lineStyle": "straight"). Flecha discontinua abierta hacia el caso de uso trazado.
+   - "dependency": Dependencia general entre capas o módulos ("type": "dependency", "lineStyle": "straight").
+   - "import": Importación pública ("type": "import", "name": "«import»").
+   - "access": Importación privada ("type": "access", "name": "«access»").
+   - "merge": Fusión de paquetes ("type": "merge", "name": "«merge»").
    - "generalization": Especialización o herencia entre paquetes.
    - Multiplicidades: sourceMultiplicity: "", targetMultiplicity: "".
+
+3. MUTACIONES Y REGLAS DE CREACIÓN MIXTA SOLICITADAS POR EL USUARIO:
+   - CREACIÓN MIXTA: Si el usuario pide crear tanto un paquete como un caso de uso (ej. "agrega un paquete llamado projects y un caso de uso llamado CU-01 gestion de proyectos"): DEBES generar AMBOS nodos: el paquete ("nodeType": "package") y el caso de uso ("nodeType": "use_case"), vinculándolos si corresponde con una relación "trace" o "dependency".
+   - CAMBIO DE TIPO DE NODO: Si el usuario pide cambiar un nodo de paquete a caso de uso (ej. "cambiar de paquete a caso de uso" o "cambia CU-02 a caso de uso"): Modifica su "nodeType" a "use_case", ajusta sus dimensiones a "width": 160, "height": 65, color "#FFFDDD" y preserva o adapta sus conexiones.
+   - Si el usuario pide cambiar un caso de uso a paquete: Modifica su "nodeType" a "package" y ajusta sus dimensiones a "width": 200, "height": 120.
 
 FORMATO DE SALIDA ESTRICTO (JSON):
 {
   "isClarificationRequired": false,
   "action": "diagram_mutated",
-  "message": "Estructura de paquetes y dependencias arquitectónicas creada exitosamente",
-  "changesSummary": "Paquetes organizados en capas con dependencias UML",
+  "message": "Estructura de paquetes y casos de uso creada exitosamente",
+  "changesSummary": "Paquetes y casos de uso organizados con trazabilidad UML",
   "nodes": [
     {
-      "id": "pkg_web",
-      "name": "controllers",
+      "id": "pkg_projects",
+      "name": "Projects",
       "nodeType": "package",
-      "position": { "x": 140, "y": 80 },
+      "position": { "x": 100, "y": 140 },
       "width": 200,
       "height": 120,
+      "attributes": [{ "name": "Gestión de Proyectos, Equipos y Modelado en Tiempo Real", "type": "package" }],
+      "methods": []
+    },
+    {
+      "id": "uc_02",
+      "name": "CU-02. Gestión de Proyectos",
+      "nodeType": "use_case",
+      "position": { "x": 420, "y": 60 },
+      "width": 160,
+      "height": 65,
       "attributes": [],
       "methods": []
     },
     {
-      "id": "pkg_service",
-      "name": "services",
-      "nodeType": "package",
-      "position": { "x": 140, "y": 260 },
-      "width": 200,
-      "height": 120,
-      "attributes": [],
-      "methods": []
-    },
-    {
-      "id": "pkg_repo",
-      "name": "repositories",
-      "nodeType": "package",
-      "position": { "x": 140, "y": 440 },
-      "width": 200,
-      "height": 120,
+      "id": "uc_03",
+      "name": "CU-03. Gestión de Miembros y Roles",
+      "nodeType": "use_case",
+      "position": { "x": 420, "y": 160 },
+      "width": 160,
+      "height": 65,
       "attributes": [],
       "methods": []
     }
   ],
   "connections": [
     {
-      "id": "dep_1",
-      "sourceNodeId": "pkg_web",
-      "targetNodeId": "pkg_service",
-      "sourceId": "pkg_web_bottom",
-      "targetId": "pkg_service_top",
-      "type": "dependency",
+      "id": "trace_1",
+      "sourceNodeId": "pkg_projects",
+      "targetNodeId": "uc_02",
+      "sourceId": "pkg_projects_right",
+      "targetId": "uc_02_left",
+      "type": "trace",
+      "name": "«trace»",
       "lineStyle": "straight",
       "sourceMultiplicity": "",
       "targetMultiplicity": ""
     },
     {
-      "id": "dep_2",
-      "sourceNodeId": "pkg_service",
-      "targetNodeId": "pkg_repo",
-      "sourceId": "pkg_service_bottom",
-      "targetId": "pkg_repo_top",
-      "type": "dependency",
+      "id": "trace_2",
+      "sourceNodeId": "pkg_projects",
+      "targetNodeId": "uc_03",
+      "sourceId": "pkg_projects_right",
+      "targetId": "uc_03_left",
+      "type": "trace",
+      "name": "«trace»",
       "lineStyle": "straight",
       "sourceMultiplicity": "",
       "targetMultiplicity": ""
@@ -1174,7 +1186,7 @@ REGLA DE EXHAUSTIVIDAD TOTAL Y COMPLETITUD DEL DIAGRAMA:
 1. DEBES EXTRAER EL 100% DE TODOS LOS ELEMENTOS PRESENTES EN LA IMAGEN SIN EXCEPCIÓN.
 2. Si el diagrama es de secuencia: detecta las líneas de vida en la parte superior y los mensajes horizontales conectando los slots correspondientes.
 3. Si el diagrama es de casos de uso: detecta actores humanos y casos de uso (óvalos) con sus relaciones «include», «extend» y asociaciones.
-4. Si el diagrama es de paquetes: detecta los paquetes modulares y sus dependencias entre capas.
+4. Si el diagrama es de paquetes: detecta los paquetes modulares (rectángulos con pestaña superior) Y los casos de uso asociados (óvalos con nombres tipo CU-xx o descripciones funcionales) conectados con relaciones «trace», «import», «access» o dependencias. Si un elemento en la imagen es un óvalo o tiene nombre de caso de uso (ej. CU-01, CU-02, CU-03, CU-05), asígnale nodeType: "use_case", width: 160, height: 65, color: "#FFFDDD"; NUNCA lo conviertas a paquete. Las flechas discontinuas con etiqueta «trace» son type: "trace", name: "«trace»".
 5. Si el diagrama es de comunicación: detecta los objetos y enlaces con mensajes numerados secuenciales.
 6. Si el diagrama es de clases: detecta todas las tablas, atributos tipados, y resuelve relaciones muchos a muchos.
 7. Asigna posiciones (x, y) ordenadas y separadas en una cuadrícula clara.
@@ -2373,7 +2385,9 @@ Escucha la grabación de audio adjunta con el comando de voz del usuario y devue
         : `node_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`;
 
       let nodeType = node.nodeType || 'class';
-      if (nodeType === 'class') {
+      if (/^cu[-_ \d]/i.test(node.name || '') || (typeof node.name === 'string' && /caso\s+de\s+uso/i.test(node.name))) {
+        nodeType = 'use_case';
+      } else if (nodeType === 'class' || (nodeType === 'package' && (safeId.startsWith('uc_') || safeId.startsWith('use_case_')))) {
         if (safeId.startsWith('actor_')) nodeType = 'actor';
         else if (safeId.startsWith('uc_') || safeId.startsWith('use_case_')) nodeType = 'use_case';
         else if (safeId.startsWith('lifeline_')) nodeType = 'lifeline';
