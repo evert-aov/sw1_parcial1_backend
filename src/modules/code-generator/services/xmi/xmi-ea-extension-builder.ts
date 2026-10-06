@@ -14,13 +14,67 @@ export class XmiEaExtensionBuilder {
 
     for (const node of this.ctx.visibleNodes) {
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
+      const isUseCase = node.nodeType === 'use_case' || (!node.nodeType && (node.id?.startsWith('use_case_') || node.id?.startsWith('uc_')));
+
       if (isActor) {
         xml += this.buildActorElementXml(node);
+      } else if (isUseCase) {
+        xml += this.buildUseCaseElementXml(node);
       } else {
         xml += this.buildClassElementXml(node);
       }
     }
 
+    return xml;
+  }
+
+  private buildUseCaseElementXml(node: UmlNodeData): string {
+    const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+    const localId = this.ctx.nodeLocalIdMap.get(node.id) || 1;
+
+    const ucConns = this.ctx.validConnections.filter((c) => {
+      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      const t = c.targetNodeId || c.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      return s === node.id || t === node.id;
+    });
+
+    let ucLinksXml = '';
+    if (ucConns.length > 0) {
+      ucLinksXml = `\t\t\t\t<links>\n`;
+      for (const cc of ucConns) {
+        const cId = this.ctx.connEaIdMap.get(cc.id)!;
+        const s = cc.sourceNodeId || cc.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+        const t = cc.targetNodeId || cc.targetId?.replace(/_(top|bottom|left|right)$/, '');
+        const sEaId = this.ctx.nodeEaIdMap.get(s)!;
+        const tEaId = this.ctx.nodeEaIdMap.get(t)!;
+
+        const isExtendOrInclude =
+          cc.type === 'extend' ||
+          cc.type === 'include' ||
+          cc.name?.toLowerCase().includes('extend') ||
+          cc.name?.toLowerCase().includes('include');
+        const linkTag = cc.type === 'generalization' ? 'Generalization' : isExtendOrInclude ? 'UseCase' : 'Association';
+        ucLinksXml += `\t\t\t\t\t<${linkTag} xmi:id="${cId}" start="${sEaId}" end="${tEaId}"/>\n`;
+      }
+      ucLinksXml += `\t\t\t\t</links>\n`;
+    }
+
+    const defaultUcColor = XmiUtils.resolveDefaultNodeColor('use_case');
+    const eaUcColor = XmiUtils.hexToEaColor(node.color || defaultUcColor);
+
+    let xml = `\t\t\t<element xmi:idref="${eaId}" xmi:type="uml:UseCase" name="${XmiUtils.escapeXml(node.name)}" scope="public">\n`;
+    xml += `\t\t\t\t<model package="EAPK_${this.ctx.pkgGuid}" tpos="0" ea_localid="${localId}" ea_eleType="element"/>\n`;
+    xml += `\t\t\t\t<properties isSpecification="false" sType="UseCase" nType="0" scope="public" isRoot="false" isLeaf="false" isAbstract="false"/>\n`;
+    xml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${this.ctx.now}" modified="${this.ctx.now}" complexity="1" status="Proposed"/>\n`;
+    xml += `\t\t\t\t<code gentype="&lt;none&gt;"/>\n`;
+    xml += `\t\t\t\t<style appearance="BackColor=${eaUcColor};BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
+    xml += `\t\t\t\t<tags/>\n`;
+    xml += `\t\t\t\t<xrefs/>\n`;
+    xml += `\t\t\t\t<extendedProperties tagged="0" package_name="${XmiUtils.escapeXml(this.ctx.packageName)}"/>\n`;
+    if (ucLinksXml) {
+      xml += ucLinksXml;
+    }
+    xml += `\t\t\t</element>\n`;
     return xml;
   }
 
@@ -203,13 +257,19 @@ export class XmiEaExtensionBuilder {
       const assocNodeEaId = assocNodeId ? this.ctx.nodeEaIdMap.get(assocNodeId) : null;
       const assocLocalId = assocNodeId ? this.ctx.nodeLocalIdMap.get(assocNodeId) : null;
 
-      let eaRelType = XmiUtils.mapToEaRelationshipType(conn.type);
-      const isAnyActor =
+      const isAnyActorOrUseCase =
         sourceNode?.nodeType === 'actor' ||
         targetNode?.nodeType === 'actor' ||
+        sourceNode?.nodeType === 'use_case' ||
+        targetNode?.nodeType === 'use_case' ||
         sourceNode?.id?.startsWith('actor_') ||
-        targetNode?.id?.startsWith('actor_');
-      const aggregationType = isAnyActor
+        targetNode?.id?.startsWith('actor_') ||
+        sourceNode?.id?.startsWith('use_case_') ||
+        targetNode?.id?.startsWith('use_case_') ||
+        sourceNode?.id?.startsWith('uc_') ||
+        targetNode?.id?.startsWith('uc_');
+
+      const aggregationType = isAnyActorOrUseCase
         ? 'none'
         : conn.type === 'composition'
           ? 'composite'
@@ -217,13 +277,34 @@ export class XmiEaExtensionBuilder {
             ? 'shared'
             : 'none';
 
-      const { linemode } = XmiUtils.mapLineStyleToEaMode(conn.lineStyle || this.ctx.diagram.defaultLineStyle);
+      const { linemode } = XmiUtils.mapLineStyleToEaMode(
+        conn.lineStyle || this.ctx.diagram.defaultLineStyle,
+      );
 
+      const isExtend = conn.type === 'extend' || conn.name?.toLowerCase().includes('extend');
+      const isInclude = conn.type === 'include' || conn.name?.toLowerCase().includes('include');
+
+      let eaRelType = XmiUtils.mapToEaRelationshipType(conn.type);
+      let directionAttr = ' direction="Unspecified"';
       let subtypeAttr = '';
       let extendedProps = '';
       let labelsXml = '';
 
-      if (isAssocConnector && assocNodeEaId) {
+      if (isExtend) {
+        eaRelType = 'UseCase';
+        subtypeAttr = ' subtype="Extends" stereotype="extend"';
+        directionAttr = ' direction="Source -&gt; Destination"';
+        labelsXml = `\t\t\t\t<labels mb="«extend»"/>\n`;
+      } else if (isInclude) {
+        eaRelType = 'UseCase';
+        subtypeAttr = ' subtype="Includes" stereotype="include"';
+        directionAttr = ' direction="Source -&gt; Destination"';
+        labelsXml = `\t\t\t\t<labels mb="«include»"/>\n`;
+      } else if (conn.type === 'generalization') {
+        eaRelType = 'Generalization';
+        directionAttr = ' direction="Source -&gt; Destination"';
+        labelsXml = `\t\t\t\t<labels/>\n`;
+      } else if (isAssocConnector && assocNodeEaId) {
         eaRelType = 'Association';
         subtypeAttr = ' subtype="Class"';
         const pData = assocLocalId ? ` privatedata1="${assocLocalId}"` : '';
@@ -237,11 +318,17 @@ export class XmiEaExtensionBuilder {
         ]
           .filter(Boolean)
           .join(' ');
-        labelsXml = `\t\t\t\t<labels ${labelsAttrs}/>\n`;
+        labelsXml = labelsAttrs ? `\t\t\t\t<labels ${labelsAttrs}/>\n` : `\t\t\t\t<labels/>\n`;
       }
 
-      const sModelType = sourceNode?.nodeType === 'actor' || sourceNode?.id?.startsWith('actor_') ? 'Actor' : 'Class';
-      const tModelType = targetNode?.nodeType === 'actor' || targetNode?.id?.startsWith('actor_') ? 'Actor' : 'Class';
+      const getModelType = (n?: UmlNodeData) => {
+        if (!n) return 'Class';
+        if (n.nodeType === 'actor' || n.id?.startsWith('actor_')) return 'Actor';
+        if (n.nodeType === 'use_case' || n.id?.startsWith('use_case_') || n.id?.startsWith('uc_')) return 'UseCase';
+        return 'Class';
+      };
+      const sModelType = getModelType(sourceNode);
+      const tModelType = getModelType(targetNode);
 
       xml += `\t\t\t<connector xmi:idref="${connEaId}">\n`;
       xml += `\t\t\t\t<source xmi:idref="${sourceEaId}">\n`;
@@ -254,7 +341,7 @@ export class XmiEaExtensionBuilder {
       xml += `\t\t\t\t\t<role visibility="Public" targetScope="instance"/>\n`;
       xml += `\t\t\t\t\t<type ${tMult ? `multiplicity="${XmiUtils.escapeXml(tMult)}"` : ''} aggregation="none" containment="Unspecified"/>\n`;
       xml += `\t\t\t\t</target>\n`;
-      xml += `\t\t\t\t<properties ea_type="${eaRelType}"${subtypeAttr} direction="Unspecified"/>\n`;
+      xml += `\t\t\t\t<properties ea_type="${eaRelType}"${subtypeAttr}${directionAttr}/>\n`;
       if (extendedProps) {
         xml += extendedProps;
       }
@@ -302,14 +389,34 @@ export class XmiEaExtensionBuilder {
 
     const uniqueStereos = Array.from(new Set(this.ctx.profileApplications.map((p) => p.stereotype)));
     for (const st of uniqueStereos) {
-      xml += `\t\t\t\t<packagedElement xmi:type="uml:Stereotype" xmi:id="${st}" name="${st}">\n`;
-      xml += `\t\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="base_Class_${st}" name="base_Class" association="Class_${st}">\n`;
-      xml += `\t\t\t\t\t\t<type href="http://schema.omg.org/spec/UML/2.1/uml.xml#Class"/>\n`;
-      xml += `\t\t\t\t\t</ownedAttribute>\n`;
-      xml += `\t\t\t\t</packagedElement>\n`;
-      xml += `\t\t\t\t<packagedElement xmi:type="uml:Extension" xmi:id="Class_${st}" name="A_Class_${st}" memberEnd="extension_${st} base_Class_${st}">\n`;
-      xml += `\t\t\t\t\t<ownedEnd xmi:type="uml:ExtensionEnd" xmi:id="extension_${st}" name="extension_${st}" type="${st}" isComposite="true" lower="0" upper="1" memberEnd="extension_${st} base_Class_${st}"/>\n`;
-      xml += `\t\t\t\t</packagedElement>\n`;
+      if (st === 'extend') {
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Stereotype" xmi:id="extend" name="extend">\n`;
+        xml += `\t\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="extend-base_Extend" name="base_Extend" association="Extend_extend">\n`;
+        xml += `\t\t\t\t\t\t<type href="http://schema.omg.org/spec/UML/2.1/Extend"/>\n`;
+        xml += `\t\t\t\t\t</ownedAttribute>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Extension" xmi:id="Extend_extend" name="A_Extend_extend" memberEnd="extension_extend extend-base_Extend">\n`;
+        xml += `\t\t\t\t\t<ownedEnd xmi:type="uml:ExtensionEnd" xmi:id="extension_extend" name="extension_extend" type="extend" isComposite="true" lower="0" upper="1" memberEnd="extension_extend extend-base_Extend"/>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+      } else if (st === 'include') {
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Stereotype" xmi:id="include" name="include">\n`;
+        xml += `\t\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="include-base_Include" name="base_Include" association="Include_include">\n`;
+        xml += `\t\t\t\t\t\t<type href="http://schema.omg.org/spec/UML/2.1/Include"/>\n`;
+        xml += `\t\t\t\t\t</ownedAttribute>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Extension" xmi:id="Include_include" name="A_Include_include" memberEnd="extension_include include-base_Include">\n`;
+        xml += `\t\t\t\t\t<ownedEnd xmi:type="uml:ExtensionEnd" xmi:id="extension_include" name="extension_include" type="include" isComposite="true" lower="0" upper="1" memberEnd="extension_include include-base_Include"/>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+      } else {
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Stereotype" xmi:id="${st}" name="${st}">\n`;
+        xml += `\t\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="base_Class_${st}" name="base_Class" association="Class_${st}">\n`;
+        xml += `\t\t\t\t\t\t<type href="http://schema.omg.org/spec/UML/2.1/uml.xml#Class"/>\n`;
+        xml += `\t\t\t\t\t</ownedAttribute>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Extension" xmi:id="Class_${st}" name="A_Class_${st}" memberEnd="extension_${st} base_Class_${st}">\n`;
+        xml += `\t\t\t\t\t<ownedEnd xmi:type="uml:ExtensionEnd" xmi:id="extension_${st}" name="extension_${st}" type="${st}" isComposite="true" lower="0" upper="1" memberEnd="extension_${st} base_Class_${st}"/>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+      }
     }
     xml += `\t\t\t</uml:Profile>\n`;
     xml += `\t\t</profiles>\n`;

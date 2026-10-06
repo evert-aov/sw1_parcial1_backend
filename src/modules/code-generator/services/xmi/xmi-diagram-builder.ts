@@ -6,11 +6,15 @@ export class XmiDiagramBuilder {
 
   buildDiagramsXml(): string {
     const eaDiagramElementsXml = this.buildDiagramElementsXml();
+    const isUseCaseDiagram =
+      this.ctx.diagram.diagramType === 'use_case' ||
+      this.ctx.visibleNodes.some((n) => n.nodeType === 'use_case');
+    const diagType = isUseCaseDiagram ? 'Use Case' : 'Logical';
 
     let xml = `\t\t<diagrams>\n`;
     xml += `\t\t\t<diagram xmi:id="EAID_${this.ctx.diagramGuid}">\n`;
     xml += `\t\t\t\t<model package="EAPK_${this.ctx.pkgGuid}" localID="1" owner="EAPK_${this.ctx.pkgGuid}" tpos="0"/>\n`;
-    xml += `\t\t\t\t<properties name="${XmiUtils.escapeXml(this.ctx.packageName)}" type="Logical"/>\n`;
+    xml += `\t\t\t\t<properties name="${XmiUtils.escapeXml(this.ctx.packageName)}" type="${diagType}"/>\n`;
     xml += `\t\t\t\t<project author="UML Studio" version="1.0" created="${this.ctx.now}" modified="${this.ctx.now}"/>\n`;
     xml += `\t\t\t\t<style1 value="ShowPrivate=1;ShowProtected=1;ShowPublic=1;HideRelationships=0;Locked=0;Border=1;HighlightForeign=1;PackageContents=1;SequenceNotes=0;ScalePrintImage=0;PPgs.cx=1;PPgs.cy=1;DocSize.cx=826;DocSize.cy=1169;ShowDetails=0;Orientation=P;Zoom=100;ShowTags=0;OpParams=1;VisibleAttributeDetail=0;ShowOpRetType=1;ShowIcons=1;CollabNums=0;HideProps=0;ShowReqs=0;ShowCons=0;PaperSize=9;HideParents=0;UseAlias=0;HideAtts=0;HideOps=0;HideStereo=0;HideElemStereo=0;ShowTests=0;ShowMaint=0;ConnectorNotation=UML 2.1;ExplicitNavigability=0;ShowShape=1;AllDockable=0;AdvancedElementProps=1;AdvancedFeatureProps=1;AdvancedConnectorProps=1;m_bElementClassifier=1;SPT=1;ShowNotes=0;SuppressBrackets=0;SuppConnectorLabels=0;PrintPageHeadFoot=0;ShowAsList=0;"/>\n`;
     xml += `\t\t\t\t<style2 value="ExcludeRTF=0;DocAll=0;HideQuals=0;AttPkg=1;ShowTests=0;ShowMaint=0;SuppressFOC=1;MatrixActive=0;SwimlanesActive=1;KanbanActive=0;MatrixLineWidth=1;MatrixLineClr=0;MatrixLocked=0;TConnectorNotation=UML 2.1;TExplicitNavigability=0;AdvancedElementProps=1;AdvancedFeatureProps=1;AdvancedConnectorProps=1;m_bElementClassifier=1;SPT=1;MDGDgm=;STBLDgm=;ShowNotes=0;VisibleAttributeDetail=0;ShowOpRetType=1;SuppressBrackets=0;SuppConnectorLabels=0;PrintPageHeadFoot=0;ShowAsList=0;SuppressedCompartments=;Theme=:119;SaveTag=AD77BF90;"/>\n`;
@@ -34,6 +38,7 @@ export class XmiDiagramBuilder {
       const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
       const duid = this.ctx.nodeDuidMap.get(node.id)!;
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
+      const isUseCase = node.nodeType === 'use_case' || (!node.nodeType && (node.id?.startsWith('use_case_') || node.id?.startsWith('uc_')));
 
       const left = Math.max(20, Math.round(node.position?.x || 50));
       const top = Math.max(20, Math.round(node.position?.y || 50));
@@ -47,6 +52,15 @@ export class XmiDiagramBuilder {
         const actorBcolStr = eaActorColor !== -1 ? `BCol=${eaActorColor};` : 'BCol=-1;';
 
         xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};NSL=0;${actorBcolStr}BFol=-1;LCol=-1;LWth=-1;fontsz=0;bold=0;black=0;italic=0;ul=0;charset=0;pitch=0;"/>\n`;
+      } else if (isUseCase) {
+        const width = Math.max(60, Math.round(node.width || 140));
+        const height = Math.max(35, Math.round(node.height || 70));
+        const right = left + width;
+        const bottom = top + height;
+        const eaUcColor = XmiUtils.hexToEaColor(node.color || XmiUtils.resolveDefaultNodeColor('use_case'));
+        const ucBcolStr = eaUcColor !== -1 ? `BCol=${eaUcColor};` : 'BCol=-1;';
+
+        xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};NSL=0;${ucBcolStr}BFol=-1;LCol=-1;LWth=-1;fontsz=0;bold=0;black=0;italic=0;ul=0;charset=0;pitch=0;"/>\n`;
       } else {
         const width = Math.max(160, Math.round(node.width || 220));
         const height = Math.max(80, Math.round(node.height || XmiUtils.estimateNodeHeight(node)));

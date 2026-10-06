@@ -35,6 +35,16 @@ export class XmiConnectionExtractor {
           }
         }
       }
+
+      if (type === 'uml:UseCase' || type === 'UseCase') {
+        const ucConns = this.parseUseCaseRelationships(elem, nodeMap);
+        for (const uc of ucConns) {
+          if (!connectionSet.has(uc.id)) {
+            connectionSet.add(uc.id);
+            connections.push(uc);
+          }
+        }
+      }
     }
 
     // B) Conectores de la extensión de EA (si no se encontraron en <uml:Model>)
@@ -152,6 +162,23 @@ export class XmiConnectionExtractor {
       if (!targetMultiplicity && lbl.tMult) targetMultiplicity = lbl.tMult;
     }
 
+    const sNode = nodeMap.get(sourceNodeId);
+    const tNode = nodeMap.get(targetNodeId);
+    const isActorOrUseCase =
+      sNode?.nodeType === 'actor' ||
+      sNode?.nodeType === 'use_case' ||
+      tNode?.nodeType === 'actor' ||
+      tNode?.nodeType === 'use_case';
+
+    if (isActorOrUseCase) {
+      if (sourceMultiplicity === '1' && !end0['lowerValue'] && !end1['lowerValue']) {
+        sourceMultiplicity = '';
+      }
+      if (targetMultiplicity === '1' && !end0['lowerValue'] && !end1['lowerValue']) {
+        targetMultiplicity = '';
+      }
+    }
+
     return {
       id,
       sourceNodeId,
@@ -164,6 +191,84 @@ export class XmiConnectionExtractor {
       targetMultiplicity,
       lineStyle: 'segment',
     };
+  }
+
+  private parseUseCaseRelationships(
+    ucElem: any,
+    nodeMap: Map<string, UmlNodeData>,
+  ): UmlConnectionData[] {
+    const conns: UmlConnectionData[] = [];
+    const sourceId = ucElem['@_xmi:id'] || ucElem['@_id'];
+    if (!sourceId || !nodeMap.has(sourceId)) return conns;
+
+    // A) Extend: <extend xmi:type="uml:Extend" xmi:id="..." visibility="public" extendedCase="..."/>
+    const rawExtends = ucElem['extend'];
+    if (rawExtends) {
+      const list = Array.isArray(rawExtends) ? rawExtends : [rawExtends];
+      for (const ext of list) {
+        const targetId = ext['@_extendedCase'];
+        if (targetId && nodeMap.has(targetId)) {
+          const id = ext['@_xmi:id'] || ext['@_id'] || `ext_${sourceId}_${targetId}`;
+          conns.push({
+            id,
+            sourceNodeId: sourceId,
+            targetNodeId: targetId,
+            sourceId: `${sourceId}_right`,
+            targetId: `${targetId}_left`,
+            type: 'extend',
+            name: '«extend»',
+            lineStyle: 'segment',
+          });
+        }
+      }
+    }
+
+    // B) Include: <include xmi:type="uml:Include" xmi:id="..." visibility="public" addition="..."/>
+    const rawIncludes = ucElem['include'];
+    if (rawIncludes) {
+      const list = Array.isArray(rawIncludes) ? rawIncludes : [rawIncludes];
+      for (const inc of list) {
+        const targetId = inc['@_addition'];
+        if (targetId && nodeMap.has(targetId)) {
+          const id = inc['@_xmi:id'] || inc['@_id'] || `inc_${sourceId}_${targetId}`;
+          conns.push({
+            id,
+            sourceNodeId: sourceId,
+            targetNodeId: targetId,
+            sourceId: `${sourceId}_right`,
+            targetId: `${targetId}_left`,
+            type: 'include',
+            name: '«include»',
+            lineStyle: 'segment',
+          });
+        }
+      }
+    }
+
+    // C) Generalization: <generalization xmi:type="uml:Generalization" xmi:id="..." general="..."/>
+    const rawGens = ucElem['generalization'];
+    if (rawGens) {
+      const list = Array.isArray(rawGens) ? rawGens : [rawGens];
+      for (const g of list) {
+        const targetId =
+          g['@_general'] || (g['general'] && g['general']['@_xmi:idref']);
+        if (targetId && nodeMap.has(targetId)) {
+          const id = g['@_xmi:id'] || `gen_${sourceId}_${targetId}`;
+          conns.push({
+            id,
+            sourceNodeId: sourceId,
+            targetNodeId: targetId,
+            sourceId: `${sourceId}_top`,
+            targetId: `${targetId}_bottom`,
+            type: 'generalization',
+            name: undefined,
+            lineStyle: 'segment',
+          });
+        }
+      }
+    }
+
+    return conns;
   }
 
   private parseClassGeneralizations(
@@ -242,11 +347,37 @@ export class XmiConnectionExtractor {
 
       const eaProps = c['properties'] || {};
       const eaType = eaProps['@_ea_type'] || 'Association';
+      const eaSubtype = (eaProps['@_subtype'] || '').toLowerCase();
+      const eaStereo = (eaProps['@_stereotype'] || '').toLowerCase();
+      const labels = c['labels'] || {};
+      const mbText = (labels['@_mb'] || '').toLowerCase();
 
       let type = 'association';
-      if (eaType === 'Generalization') type = 'generalization';
-      else if (eaType === 'Realisation') type = 'realization';
-      else if (eaType === 'Dependency') type = 'dependency';
+      let connName = labels['@_mb'] || undefined;
+
+      if (eaType === 'UseCase') {
+        if (
+          eaSubtype === 'extends' ||
+          eaStereo === 'extend' ||
+          mbText.includes('extend')
+        ) {
+          type = 'extend';
+          connName = '«extend»';
+        } else if (
+          eaSubtype === 'includes' ||
+          eaStereo === 'include' ||
+          mbText.includes('include')
+        ) {
+          type = 'include';
+          connName = '«include»';
+        }
+      } else if (eaType === 'Generalization') {
+        type = 'generalization';
+      } else if (eaType === 'Realisation') {
+        type = 'realization';
+      } else if (eaType === 'Dependency') {
+        type = 'dependency';
+      }
 
       const srcType = source['type'] || {};
       const tgtType = target['type'] || {};
@@ -262,10 +393,8 @@ export class XmiConnectionExtractor {
         type = 'aggregation';
       }
 
-      const labels = c['labels'] || {};
       const sMult = labels['@_lb'] || srcType['@_multiplicity'] || '';
       const tMult = labels['@_rb'] || tgtType['@_multiplicity'] || '';
-      const name = labels['@_mb'] || undefined;
 
       conns.push({
         id,
@@ -274,7 +403,7 @@ export class XmiConnectionExtractor {
         sourceId: `${sourceId}_right`,
         targetId: `${targetId}_left`,
         type,
-        name,
+        name: connName,
         sourceMultiplicity: sMult,
         targetMultiplicity: tMult,
         lineStyle: 'segment',

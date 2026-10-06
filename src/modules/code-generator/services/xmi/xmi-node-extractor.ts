@@ -63,13 +63,90 @@ export class XmiNodeExtractor {
         continue;
       }
 
-      // B) Clases UML y Clases Estereotipadas (BCE / Robustez)
+      // B) Casos de Uso UML
+      if (type === 'uml:UseCase' || type === 'UseCase') {
+        let pos = {
+          x: 80 + (gridIndex % 3) * 280,
+          y: 80 + Math.floor(gridIndex / 3) * 220,
+        };
+        let width = 140;
+        let height = 70;
+
+        if (geometryMap.has(id)) {
+          const g = geometryMap.get(id)!;
+          pos = { x: g.left, y: g.top };
+          if (g.width > 20) width = g.width;
+          if (g.height > 20) height = g.height;
+        }
+
+        const customUcColor =
+          geometryMap.get(id)?.color || eaElementMetaMap.get(id)?.color;
+        const defaultUcColor = XmiUtils.resolveDefaultNodeColor('use_case');
+
+        const nodeData: UmlNodeData = {
+          id,
+          name: (name || `CU_${gridIndex + 1}`).trim(),
+          position: pos,
+          width,
+          height,
+          nodeType: 'use_case',
+          stereotype: null,
+          color: customUcColor || defaultUcColor,
+          attributes: [],
+          methods: [],
+          isAnchor: false,
+        };
+
+        nodeMap.set(id, nodeData);
+        gridIndex++;
+        continue;
+      }
+
+      // C) Clases UML y Clases Estereotipadas (BCE / Robustez)
       if (
         type === 'uml:Class' ||
         type === 'uml:AssociationClass' ||
         type === 'Class'
       ) {
         const meta = eaElementMetaMap.get(id);
+
+        if (meta?.sType === 'UseCase') {
+          let pos = {
+            x: 80 + (gridIndex % 3) * 280,
+            y: 80 + Math.floor(gridIndex / 3) * 220,
+          };
+          let width = 140;
+          let height = 70;
+
+          if (geometryMap.has(id)) {
+            const g = geometryMap.get(id)!;
+            pos = { x: g.left, y: g.top };
+            if (g.width > 20) width = g.width;
+            if (g.height > 20) height = g.height;
+          }
+
+          const customUcMetaColor =
+            geometryMap.get(id)?.color || meta?.color;
+          const defaultUcColor = XmiUtils.resolveDefaultNodeColor('use_case');
+
+          const nodeData: UmlNodeData = {
+            id,
+            name: (name || meta?.name || `CU_${gridIndex + 1}`).trim(),
+            position: pos,
+            width,
+            height,
+            nodeType: 'use_case',
+            stereotype: null,
+            color: customUcMetaColor || defaultUcColor,
+            attributes: [],
+            methods: [],
+            isAnchor: false,
+          };
+
+          nodeMap.set(id, nodeData);
+          gridIndex++;
+          continue;
+        }
 
         if (meta?.sType === 'Actor') {
           let pos = {
@@ -151,16 +228,25 @@ export class XmiNodeExtractor {
       }
     }
 
-    // C) Elementos declarados en extensión de EA no presentes en packagedElements
+    // D) Elementos declarados en extensión de EA no presentes en packagedElements
     for (const [eId, meta] of eaElementMetaMap.entries()) {
-      if (!nodeMap.has(eId) && (meta.sType === 'Actor' || meta.sType === 'Class')) {
+      if (
+        !nodeMap.has(eId) &&
+        (meta.sType === 'Actor' ||
+          meta.sType === 'Class' ||
+          meta.sType === 'UseCase' ||
+          meta.sType === 'Boundary')
+      ) {
         const isActor = meta.sType === 'Actor';
+        const isUseCase = meta.sType === 'UseCase';
+        const isBoundary = meta.sType === 'Boundary';
+
         let pos = {
           x: 80 + (gridIndex % 3) * 280,
           y: 80 + Math.floor(gridIndex / 3) * 220,
         };
-        let width = isActor ? 65 : 220;
-        let height = isActor ? 95 : 120;
+        let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : 220;
+        let height = isActor ? 95 : isUseCase ? 70 : isBoundary ? 300 : 120;
 
         if (geometryMap.has(eId)) {
           const g = geometryMap.get(eId)!;
@@ -169,20 +255,38 @@ export class XmiNodeExtractor {
           if (g.height > 20) height = g.height;
         }
 
-        let nodeType = isActor ? 'actor' : 'class';
+        let nodeType = isActor
+          ? 'actor'
+          : isUseCase
+            ? 'use_case'
+            : isBoundary
+              ? 'boundary_box'
+              : 'class';
         let stereotype: string | null = null;
-        if (!isActor) {
+        if (!isActor && !isUseCase && !isBoundary) {
           const res = this.resolveTypeAndStereotype(meta.stereotype);
           nodeType = res.nodeType;
           stereotype = res.stereotype;
         }
 
         const customExtColor = geometryMap.get(eId)?.color || meta?.color;
-        const defaultExtColor = XmiUtils.resolveDefaultNodeColor(nodeType, stereotype || undefined);
+        const defaultExtColor = XmiUtils.resolveDefaultNodeColor(
+          nodeType,
+          stereotype || undefined,
+        );
 
         nodeMap.set(eId, {
           id: eId,
-          name: (meta.name || (isActor ? `Actor_${gridIndex + 1}` : `Class_${gridIndex + 1}`)).trim(),
+          name: (
+            meta.name ||
+            (isActor
+              ? `Actor_${gridIndex + 1}`
+              : isUseCase
+                ? `CU_${gridIndex + 1}`
+                : isBoundary
+                  ? `Sistema`
+                  : `Class_${gridIndex + 1}`)
+          ).trim(),
           position: pos,
           width,
           height,

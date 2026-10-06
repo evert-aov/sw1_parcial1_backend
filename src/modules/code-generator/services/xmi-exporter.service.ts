@@ -55,7 +55,8 @@ export class XmiExporterService {
 
     if (hasCustomProfiles) {
       for (const app of ctx.profileApplications) {
-        xml += `\t\t<thecustomprofile:${app.stereotype} base_Class="${app.eaId}"/>\n`;
+        const baseAttr = app.baseType || 'base_Class';
+        xml += `\t\t<thecustomprofile:${app.stereotype} ${baseAttr}="${app.eaId}"/>\n`;
       }
     }
 

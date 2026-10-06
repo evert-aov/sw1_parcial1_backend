@@ -15,15 +15,76 @@ export class XmiUmlModelBuilder {
     for (const node of this.ctx.visibleNodes) {
       const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
+      const isUseCase = node.nodeType === 'use_case' || (!node.nodeType && (node.id?.startsWith('use_case_') || node.id?.startsWith('uc_')));
 
       if (isActor) {
         xml += this.buildActorPackagedElement(node, eaId);
+      } else if (isUseCase) {
+        xml += this.buildUseCasePackagedElement(node, eaId);
       } else {
         xml += this.buildClassPackagedElement(node, eaId);
       }
     }
 
     xml += this.buildAssociationPackagedElements();
+    return xml;
+  }
+
+  private buildUseCasePackagedElement(node: UmlNodeData, eaId: string): string {
+    const outgoingExtends = this.ctx.validConnections.filter((c) => {
+      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      return s === node.id && (c.type === 'extend' || c.name?.toLowerCase().includes('extend'));
+    });
+
+    const outgoingIncludes = this.ctx.validConnections.filter((c) => {
+      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      return s === node.id && (c.type === 'include' || c.name?.toLowerCase().includes('include'));
+    });
+
+    const outgoingGens = this.ctx.validConnections.filter((c) => {
+      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      return s === node.id && c.type === 'generalization';
+    });
+
+    const hasChildren = outgoingExtends.length > 0 || outgoingIncludes.length > 0 || outgoingGens.length > 0;
+    if (!hasChildren) {
+      return `\t\t\t<packagedElement xmi:type="uml:UseCase" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
+    }
+
+    let xml = `\t\t\t<packagedElement xmi:type="uml:UseCase" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public">\n`;
+
+    for (const ext of outgoingExtends) {
+      const cId = this.ctx.connEaIdMap.get(ext.id)!;
+      const targetId = ext.targetNodeId || ext.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      const tEaId = this.ctx.nodeEaIdMap.get(targetId!)!;
+      xml += `\t\t\t\t<extend xmi:type="uml:Extend" xmi:id="${cId}" visibility="public" extendedCase="${tEaId}"/>\n`;
+      this.ctx.profileApplications.push({
+        eaId: cId,
+        stereotype: 'extend',
+        baseType: 'base_Extend',
+      });
+    }
+
+    for (const inc of outgoingIncludes) {
+      const cId = this.ctx.connEaIdMap.get(inc.id)!;
+      const targetId = inc.targetNodeId || inc.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      const tEaId = this.ctx.nodeEaIdMap.get(targetId!)!;
+      xml += `\t\t\t\t<include xmi:type="uml:Include" xmi:id="${cId}" visibility="public" addition="${tEaId}"/>\n`;
+      this.ctx.profileApplications.push({
+        eaId: cId,
+        stereotype: 'include',
+        baseType: 'base_Include',
+      });
+    }
+
+    for (const g of outgoingGens) {
+      const cId = this.ctx.connEaIdMap.get(g.id)!;
+      const targetId = g.targetNodeId || g.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      const tEaId = this.ctx.nodeEaIdMap.get(targetId!)!;
+      xml += `\t\t\t\t<generalization xmi:type="uml:Generalization" xmi:id="${cId}" general="${tEaId}"/>\n`;
+    }
+
+    xml += `\t\t\t</packagedElement>\n`;
     return xml;
   }
 
@@ -133,7 +194,13 @@ export class XmiUmlModelBuilder {
 
     for (const conn of this.ctx.validConnections) {
       const isAssocConnector = this.ctx.mainConnToAssocNode.has(conn.id);
-      if (conn.type === 'generalization' || isAssocConnector) continue;
+      const isExtendOrInclude =
+        conn.type === 'extend' ||
+        conn.type === 'include' ||
+        conn.name?.toLowerCase().includes('extend') ||
+        conn.name?.toLowerCase().includes('include');
+
+      if (conn.type === 'generalization' || isExtendOrInclude || isAssocConnector) continue;
 
       const connEaId = this.ctx.connEaIdMap.get(conn.id)!;
       const sourceId = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
@@ -143,13 +210,19 @@ export class XmiUmlModelBuilder {
 
       const sourceNode = this.ctx.visibleNodes.find((n) => n.id === sourceId);
       const targetNode = this.ctx.visibleNodes.find((n) => n.id === targetId);
-      const isAnyActor =
+      const isAnyActorOrUseCase =
         sourceNode?.nodeType === 'actor' ||
         targetNode?.nodeType === 'actor' ||
+        sourceNode?.nodeType === 'use_case' ||
+        targetNode?.nodeType === 'use_case' ||
         sourceNode?.id?.startsWith('actor_') ||
-        targetNode?.id?.startsWith('actor_');
+        targetNode?.id?.startsWith('actor_') ||
+        sourceNode?.id?.startsWith('use_case_') ||
+        targetNode?.id?.startsWith('use_case_') ||
+        sourceNode?.id?.startsWith('uc_') ||
+        targetNode?.id?.startsWith('uc_');
 
-      const aggregationType = isAnyActor
+      const aggregationType = isAnyActorOrUseCase
         ? 'none'
         : conn.type === 'composition'
           ? 'composite'

@@ -191,4 +191,50 @@ describe('XmiParserService', () => {
       expect(reParsed.nodes.find(n => n.nodeType === 'actor')?.name).toBe(actor?.name);
     }
   });
+
+  it('should parse real Enterprise Architect caso_uso.xml file correctly with actors, use cases, and extend relationships', () => {
+    const fs = require('fs');
+    const filePath = '/mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/docs/ea/ejemplos_xmi/caso_uso.xml';
+
+    if (fs.existsSync(filePath)) {
+      const xml = fs.readFileSync(filePath, 'utf-8');
+      const parsed = service.parseXmi(xml);
+
+      expect(parsed).toBeDefined();
+      expect(parsed.diagramType).toBe('use_case');
+      expect(parsed.nodes.length).toBe(4);
+
+      // Verify actors
+      const actors = parsed.nodes.filter((n) => n.nodeType === 'actor');
+      expect(actors.length).toBe(2);
+      expect(actors.some((a) => a.name.includes('Ingeniero Anfitrion'))).toBe(true);
+
+      // Verify use cases
+      const useCases = parsed.nodes.filter((n) => n.nodeType === 'use_case');
+      expect(useCases.length).toBe(2);
+      expect(useCases.some((uc) => uc.name.includes('CU-02'))).toBe(true);
+      expect(useCases.some((uc) => uc.name.includes('CU-03'))).toBe(true);
+
+      // Verify connections
+      expect(parsed.connections.length).toBe(2);
+      const assoc = parsed.connections.find((c) => c.type === 'association');
+      expect(assoc).toBeDefined();
+      expect(assoc?.sourceMultiplicity).toBeFalsy();
+      expect(assoc?.targetMultiplicity).toBeFalsy();
+
+      const extendConn = parsed.connections.find((c) => c.type === 'extend');
+      expect(extendConn).toBeDefined();
+      expect(extendConn?.name).toBe('«extend»');
+
+      // Roundtrip export and re-parse
+      const exporter = new XmiExporterService();
+      const exportedXml = exporter.exportToXmi(parsed);
+      const reParsed = service.parseXmi(exportedXml);
+
+      expect(reParsed.diagramType).toBe('use_case');
+      expect(reParsed.nodes.length).toBe(4);
+      expect(reParsed.connections.length).toBe(2);
+      expect(reParsed.connections.some((c) => c.type === 'extend')).toBe(true);
+    }
+  });
 });

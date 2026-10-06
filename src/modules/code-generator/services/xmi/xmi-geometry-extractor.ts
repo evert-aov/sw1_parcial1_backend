@@ -1,31 +1,39 @@
-import { EaGeometry, EaConnectorLabel } from './xmi-shared.types';
+import { EaGeometry, EaConnectorLabel, EaDiagramMeta } from './xmi-shared.types';
 import { XmiUtils } from './xmi-utils';
 
 export class XmiGeometryExtractor {
   extractGeometry(xmiRoot: any): {
     geometryMap: Map<string, EaGeometry>;
     connectorLabelsMap: Map<string, EaConnectorLabel>;
+    diagramMeta: EaDiagramMeta;
   } {
     const geometryMap = new Map<string, EaGeometry>();
     const connectorLabelsMap = new Map<string, EaConnectorLabel>();
+    const diagramMeta: EaDiagramMeta = {};
 
     const ext = xmiRoot['xmi:Extension'] || xmiRoot['Extension'];
-    if (!ext) return { geometryMap, connectorLabelsMap };
+    if (!ext) return { geometryMap, connectorLabelsMap, diagramMeta };
 
     const diagrams = ext['diagrams'];
-    if (!diagrams) return { geometryMap, connectorLabelsMap };
+    if (!diagrams) return { geometryMap, connectorLabelsMap, diagramMeta };
 
     const diagramList = diagrams['diagram'];
-    if (!diagramList) return { geometryMap, connectorLabelsMap };
+    if (!diagramList) return { geometryMap, connectorLabelsMap, diagramMeta };
 
     const primaryDiagram = Array.isArray(diagramList) ? diagramList[0] : diagramList;
-    if (!primaryDiagram) return { geometryMap, connectorLabelsMap };
+    if (!primaryDiagram) return { geometryMap, connectorLabelsMap, diagramMeta };
+
+    const diagramProps = primaryDiagram['properties'];
+    if (diagramProps) {
+      diagramMeta.type = diagramProps['@_type'];
+      diagramMeta.name = diagramProps['@_name'];
+    }
 
     const elementsContainer = primaryDiagram['elements'];
-    if (!elementsContainer) return { geometryMap, connectorLabelsMap };
+    if (!elementsContainer) return { geometryMap, connectorLabelsMap, diagramMeta };
 
     const elementList = elementsContainer['element'];
-    if (!elementList) return { geometryMap, connectorLabelsMap };
+    if (!elementList) return { geometryMap, connectorLabelsMap, diagramMeta };
 
     const rawList = Array.isArray(elementList) ? elementList : [elementList];
     for (const elem of rawList) {
@@ -68,6 +76,6 @@ export class XmiGeometryExtractor {
       }
     }
 
-    return { geometryMap, connectorLabelsMap };
+    return { geometryMap, connectorLabelsMap, diagramMeta };
   }
 }

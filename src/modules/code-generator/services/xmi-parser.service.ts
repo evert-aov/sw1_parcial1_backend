@@ -57,8 +57,12 @@ export class XmiParserService {
     }
 
     // 2. Extraer geometría y etiquetas desde el diagrama de EA
-    const { geometryMap, connectorLabelsMap } =
+    const { geometryMap, connectorLabelsMap, diagramMeta } =
       this.geometryExtractor.extractGeometry(xmiRoot);
+
+    if (diagramMeta?.name) {
+      diagramName = diagramMeta.name;
+    }
 
     // 3. Extraer metadatos de elementos de Enterprise Architect y perfiles
     const eaElementMetaMap = this.metadataExtractor.extractMetadata(xmiRoot);
@@ -66,14 +70,14 @@ export class XmiParserService {
     // 4. Recolectar packagedElements de forma recursiva
     const rawPackagedElements = this.collectPackagedElements(umlModel);
 
-    // 5. Extraer Nodos (Actores, Clases, BCE, elementos de extensión)
+    // 5. Extraer Nodos (Actores, Clases, Casos de Uso, BCE, elementos de extensión)
     const nodeMap = this.nodeExtractor.extractNodes(
       rawPackagedElements,
       geometryMap,
       eaElementMetaMap,
     );
 
-    // 6. Extraer Conexiones (Asociaciones, Generalizaciones, Conectores EA, Clases Asociativas)
+    // 6. Extraer Conexiones (Asociaciones, Generalizaciones, Conectores EA, Clases Asociativas, Extend, Include)
     const connections = this.connectionExtractor.extractConnections(
       rawPackagedElements,
       xmiRoot,
@@ -83,9 +87,11 @@ export class XmiParserService {
 
     // 7. Inferir tipo de diagrama
     let hasActor = false;
+    let hasUseCase = false;
     let hasBce = false;
     for (const node of nodeMap.values()) {
       if (node.nodeType === 'actor') hasActor = true;
+      if (node.nodeType === 'use_case') hasUseCase = true;
       if (
         node.nodeType === 'boundary' ||
         node.nodeType === 'control' ||
@@ -94,7 +100,14 @@ export class XmiParserService {
         hasBce = true;
       }
     }
-    const diagramType = hasActor || hasBce ? 'class_analysis' : 'class';
+
+    let diagramType = 'class';
+    const eaDiagType = (diagramMeta?.type || '').toLowerCase();
+    if (eaDiagType.includes('use case') || hasUseCase) {
+      diagramType = 'use_case';
+    } else if (hasActor || hasBce) {
+      diagramType = 'class_analysis';
+    }
 
     return {
       name: diagramName,

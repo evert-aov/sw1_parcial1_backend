@@ -257,4 +257,99 @@ describe('XmiExporterService', () => {
     expect(xml).toContain('type="Class"');
     expect(xml).toContain('<properties ea_type="Association"');
   });
+
+  it('should export a Use Case diagram with Actor, UseCase, extend, include, and EA extensions', () => {
+    const mockDiagram: DiagramAstData = {
+      name: 'DiagramaCasosDeUso',
+      diagramType: 'use_case',
+      nodes: [
+        {
+          id: 'actor_1',
+          name: 'Cliente',
+          nodeType: 'actor',
+          position: { x: 50, y: 100 },
+        },
+        {
+          id: 'uc_1',
+          name: 'CU-01. Realizar Pedido',
+          nodeType: 'use_case',
+          position: { x: 250, y: 100 },
+          width: 140,
+          height: 70,
+        },
+        {
+          id: 'uc_2',
+          name: 'CU-02. Validar Stock',
+          nodeType: 'use_case',
+          position: { x: 450, y: 50 },
+          width: 140,
+          height: 70,
+        },
+        {
+          id: 'uc_3',
+          name: 'CU-03. Aplicar Cupon',
+          nodeType: 'use_case',
+          position: { x: 450, y: 180 },
+          width: 140,
+          height: 70,
+        },
+      ],
+      connections: [
+        {
+          id: 'c_assoc',
+          sourceNodeId: 'actor_1',
+          targetNodeId: 'uc_1',
+          type: 'association',
+        },
+        {
+          id: 'c_inc',
+          sourceNodeId: 'uc_1',
+          targetNodeId: 'uc_2',
+          type: 'include',
+          name: '«include»',
+        },
+        {
+          id: 'c_ext',
+          sourceNodeId: 'uc_3',
+          targetNodeId: 'uc_1',
+          type: 'extend',
+          name: '«extend»',
+        },
+      ],
+    };
+
+    const xml = service.exportToXmi(mockDiagram);
+
+    // UML Model packaged elements
+    expect(xml).toContain('<packagedElement xmi:type="uml:Actor"');
+    expect(xml).toContain('name="Cliente"');
+    expect(xml).toContain('<packagedElement xmi:type="uml:UseCase"');
+    expect(xml).toContain('name="CU-01. Realizar Pedido"');
+
+    // Child extend and include elements inside Use Cases
+    expect(xml).toContain('<include xmi:type="uml:Include"');
+    expect(xml).toContain('addition="');
+    expect(xml).toContain('<extend xmi:type="uml:Extend"');
+    expect(xml).toContain('extendedCase="');
+
+    // EA Extension elements
+    expect(xml).toContain('sType="UseCase"');
+    expect(xml).toContain('sType="Actor"');
+
+    // EA Connectors
+    expect(xml).toContain('ea_type="UseCase" subtype="Includes" stereotype="include"');
+    expect(xml).toContain('ea_type="UseCase" subtype="Extends" stereotype="extend"');
+    expect(xml).toContain('mb="«include»"');
+    expect(xml).toContain('mb="«extend»"');
+
+    // EA Diagram section
+    expect(xml).toContain('type="Use Case"');
+    expect(xml).toContain('Left=250;Top=100;Right=390;Bottom=170;');
+
+    // Custom profile tags for extend and include
+    expect(xml).toContain('<thecustomprofile:include base_Include="');
+    expect(xml).toContain('<thecustomprofile:extend base_Extend="');
+    expect(xml).toContain('<packagedElement xmi:type="uml:Stereotype" xmi:id="include" name="include"');
+    expect(xml).toContain('<packagedElement xmi:type="uml:Stereotype" xmi:id="extend" name="extend"');
+  });
 });
