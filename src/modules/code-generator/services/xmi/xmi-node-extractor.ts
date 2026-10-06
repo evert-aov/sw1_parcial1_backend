@@ -70,13 +70,13 @@ export class XmiNodeExtractor {
           y: 80 + Math.floor(gridIndex / 3) * 220,
         };
         let width = 140;
-        let height = 70;
+        let height = 65;
 
         if (geometryMap.has(id)) {
           const g = geometryMap.get(id)!;
           pos = { x: g.left, y: g.top };
-          if (g.width > 20) width = g.width;
-          if (g.height > 20) height = g.height;
+          if (g.width > 20) width = Math.min(200, g.width);
+          if (g.height > 20) height = Math.min(65, g.height);
         }
 
         const customUcColor =
@@ -116,13 +116,13 @@ export class XmiNodeExtractor {
             y: 80 + Math.floor(gridIndex / 3) * 220,
           };
           let width = 140;
-          let height = 70;
+          let height = 65;
 
           if (geometryMap.has(id)) {
             const g = geometryMap.get(id)!;
             pos = { x: g.left, y: g.top };
-            if (g.width > 20) width = g.width;
-            if (g.height > 20) height = g.height;
+            if (g.width > 20) width = Math.min(200, g.width);
+            if (g.height > 20) height = Math.min(65, g.height);
           }
 
           const customUcMetaColor =
@@ -246,13 +246,13 @@ export class XmiNodeExtractor {
           y: 80 + Math.floor(gridIndex / 3) * 220,
         };
         let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : 220;
-        let height = isActor ? 95 : isUseCase ? 70 : isBoundary ? 300 : 120;
+        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : 120;
 
         if (geometryMap.has(eId)) {
           const g = geometryMap.get(eId)!;
           pos = { x: g.left, y: g.top };
-          if (g.width > 20) width = g.width;
-          if (g.height > 20) height = g.height;
+          if (g.width > 20) width = isUseCase ? Math.min(200, g.width) : g.width;
+          if (g.height > 20) height = isUseCase ? Math.min(65, g.height) : g.height;
         }
 
         let nodeType = isActor

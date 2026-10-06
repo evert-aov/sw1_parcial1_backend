@@ -53,8 +53,12 @@ export class XmiDiagramBuilder {
 
         xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};NSL=0;${actorBcolStr}BFol=-1;LCol=-1;LWth=-1;fontsz=0;bold=0;black=0;italic=0;ul=0;charset=0;pitch=0;"/>\n`;
       } else if (isUseCase) {
-        const width = Math.max(60, Math.round(node.width || 140));
-        const height = Math.max(35, Math.round(node.height || 70));
+        const width = (node.width && node.width >= 80 && node.width <= 180)
+          ? Math.round(node.width)
+          : 140;
+        const height = (node.height && node.height >= 35 && node.height <= 75)
+          ? Math.round(node.height)
+          : 60;
         const right = left + width;
         const bottom = top + height;
         const eaUcColor = XmiUtils.hexToEaColor(node.color || XmiUtils.resolveDefaultNodeColor('use_case'));
