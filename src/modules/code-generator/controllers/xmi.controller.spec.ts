@@ -42,8 +42,8 @@ describe('XmiController', () => {
 
     await controller.exportDiagram('11111111-1111-1111-1111-111111111111', { id: 'user-1' } as any, mockRes);
     expect(service.exportDiagramToXmi).toHaveBeenCalledWith('11111111-1111-1111-1111-111111111111', 'user-1');
-    expect(mockRes.setHeader).toHaveBeenCalledWith('Content-Type', 'application/xml');
-    expect(mockRes.send).toHaveBeenCalledWith('<xmi:XMI></xmi:XMI>');
+    expect(mockRes.setHeader).toHaveBeenCalledWith('Content-Type', 'application/xml; charset=utf-8');
+    expect(mockRes.send).toHaveBeenCalledWith(Buffer.from('<xmi:XMI></xmi:XMI>', 'utf8'));
   });
 
   it('should import XMI content', async () => {

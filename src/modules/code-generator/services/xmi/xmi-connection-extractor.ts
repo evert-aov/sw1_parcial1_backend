@@ -3,6 +3,7 @@ import {
   UmlConnectionData,
   EaConnectorLabel,
 } from './xmi-shared.types';
+import { XmiUtils } from './xmi-utils';
 
 export class XmiConnectionExtractor {
   extractConnections(
@@ -186,7 +187,7 @@ export class XmiConnectionExtractor {
       sourceId: `${sourceNodeId}_right`,
       targetId: `${targetNodeId}_left`,
       type,
-      name: name || undefined,
+      name: XmiUtils.fixUtf8Mojibake(name) || undefined,
       sourceMultiplicity,
       targetMultiplicity,
       lineStyle: 'segment',
@@ -403,7 +404,7 @@ export class XmiConnectionExtractor {
         sourceId: `${sourceId}_right`,
         targetId: `${targetId}_left`,
         type,
-        name: connName,
+        name: XmiUtils.fixUtf8Mojibake(connName || '') || undefined,
         sourceMultiplicity: sMult,
         targetMultiplicity: tMult,
         lineStyle: 'segment',

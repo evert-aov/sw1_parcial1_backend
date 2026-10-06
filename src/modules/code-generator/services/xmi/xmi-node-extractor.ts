@@ -46,7 +46,7 @@ export class XmiNodeExtractor {
 
         const nodeData: UmlNodeData = {
           id,
-          name: (name || `Actor_${gridIndex + 1}`).trim(),
+          name: XmiUtils.fixUtf8Mojibake(name || `Actor_${gridIndex + 1}`).trim(),
           position: pos,
           width,
           height,
@@ -65,18 +65,21 @@ export class XmiNodeExtractor {
 
       // B) Casos de Uso UML
       if (type === 'uml:UseCase' || type === 'UseCase') {
+        const cleanName = XmiUtils.fixUtf8Mojibake(name || `CU_${gridIndex + 1}`).trim();
         let pos = {
           x: 80 + (gridIndex % 3) * 280,
           y: 80 + Math.floor(gridIndex / 3) * 220,
         };
-        let width = 140;
-        let height = 65;
+        const tempNode: UmlNodeData = { id, name: cleanName, position: pos, nodeType: 'use_case', attributes: [], methods: [] };
+        const dims = XmiUtils.estimateUseCaseDimensions(tempNode);
+        let width = dims.width;
+        let height = dims.height;
 
         if (geometryMap.has(id)) {
           const g = geometryMap.get(id)!;
           pos = { x: g.left, y: g.top };
-          if (g.width > 20) width = Math.min(200, g.width);
-          if (g.height > 20) height = Math.min(65, g.height);
+          if (g.width > 20) width = Math.max(dims.width, Math.min(300, g.width));
+          if (g.height > 20) height = Math.max(dims.height, Math.min(180, g.height));
         }
 
         const customUcColor =
@@ -85,7 +88,7 @@ export class XmiNodeExtractor {
 
         const nodeData: UmlNodeData = {
           id,
-          name: (name || `CU_${gridIndex + 1}`).trim(),
+          name: cleanName,
           position: pos,
           width,
           height,
@@ -111,18 +114,21 @@ export class XmiNodeExtractor {
         const meta = eaElementMetaMap.get(id);
 
         if (meta?.sType === 'UseCase') {
+          const cleanName = XmiUtils.fixUtf8Mojibake(name || meta?.name || `CU_${gridIndex + 1}`).trim();
           let pos = {
             x: 80 + (gridIndex % 3) * 280,
             y: 80 + Math.floor(gridIndex / 3) * 220,
           };
-          let width = 140;
-          let height = 65;
+          const tempNode: UmlNodeData = { id, name: cleanName, position: pos, nodeType: 'use_case', attributes: [], methods: [] };
+          const dims = XmiUtils.estimateUseCaseDimensions(tempNode);
+          let width = dims.width;
+          let height = dims.height;
 
           if (geometryMap.has(id)) {
             const g = geometryMap.get(id)!;
             pos = { x: g.left, y: g.top };
-            if (g.width > 20) width = Math.min(200, g.width);
-            if (g.height > 20) height = Math.min(65, g.height);
+            if (g.width > 20) width = Math.max(dims.width, Math.min(300, g.width));
+            if (g.height > 20) height = Math.max(dims.height, Math.min(180, g.height));
           }
 
           const customUcMetaColor =
@@ -131,7 +137,7 @@ export class XmiNodeExtractor {
 
           const nodeData: UmlNodeData = {
             id,
-            name: (name || meta?.name || `CU_${gridIndex + 1}`).trim(),
+            name: cleanName,
             position: pos,
             width,
             height,
@@ -211,7 +217,7 @@ export class XmiNodeExtractor {
 
         const nodeData: UmlNodeData = {
           id,
-          name: (name || meta?.name || `Class_${gridIndex + 1}`).trim(),
+          name: XmiUtils.fixUtf8Mojibake(name || meta?.name || `Class_${gridIndex + 1}`).trim(),
           position: pos,
           width,
           height,
@@ -277,7 +283,7 @@ export class XmiNodeExtractor {
 
         nodeMap.set(eId, {
           id: eId,
-          name: (
+          name: XmiUtils.fixUtf8Mojibake(
             meta.name ||
             (isActor
               ? `Actor_${gridIndex + 1}`
@@ -365,7 +371,7 @@ export class XmiNodeExtractor {
       const isUnique = raw['@_isUnique'] === 'true' || raw['@_isUnique'] === true;
 
       attrs.push({
-        name,
+        name: XmiUtils.fixUtf8Mojibake(name),
         type: XmiUtils.mapJavaTypeToUml(type),
         visibility,
         isPk: isUnique && (name.toLowerCase().endsWith('id') || name.toLowerCase() === 'id'),
@@ -414,7 +420,7 @@ export class XmiNodeExtractor {
       }
 
       methods.push({
-        name,
+        name: XmiUtils.fixUtf8Mojibake(name),
         returnType,
         parameters: paramList.join(', '),
         visibility: raw['@_visibility'] || 'public',

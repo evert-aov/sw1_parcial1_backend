@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { XMLParser } from 'fast-xml-parser';
 import { DiagramAstData } from './xmi/xmi-shared.types';
+import { XmiUtils } from './xmi/xmi-utils';
 import { XmiGeometryExtractor } from './xmi/xmi-geometry-extractor';
 import { XmiMetadataExtractor } from './xmi/xmi-metadata-extractor';
 import { XmiNodeExtractor } from './xmi/xmi-node-extractor';
@@ -28,14 +29,16 @@ export class XmiParserService {
    * Parsea contenido XMI 2.1 (de Enterprise Architect u otras herramientas CASE)
    * y construye un AST de diagrama UML completo y listo para Foblex Flow y PostgreSQL.
    */
-  parseXmi(xmlContent: string): DiagramAstData {
-    if (!xmlContent || xmlContent.trim().length === 0) {
+  parseXmi(xmlContent: string | Buffer): DiagramAstData {
+    if (!xmlContent || (typeof xmlContent === 'string' && xmlContent.trim().length === 0)) {
       throw new BadRequestException('El contenido XMI está vacío.');
     }
 
+    const decodedXml = XmiUtils.autoDecodeXml(xmlContent);
+
     let parsed: any;
     try {
-      parsed = this.parser.parse(xmlContent);
+      parsed = this.parser.parse(decodedXml);
     } catch (err: any) {
       throw new BadRequestException(
         `Error al parsear estructura XML: ${err?.message || err}`,

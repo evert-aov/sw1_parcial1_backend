@@ -50,9 +50,9 @@ export class XmiController {
     @Res() res: Response,
   ) {
     const { filename, xmiContent } = await this.xmiService.exportDiagramToXmi(diagramId, user.id);
-    res.setHeader('Content-Type', 'application/xml');
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    return res.send(xmiContent);
+    return res.send(Buffer.from(xmiContent, 'utf8'));
   }
 
   @Post('import')

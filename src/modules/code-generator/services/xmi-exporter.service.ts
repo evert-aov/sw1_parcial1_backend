@@ -45,7 +45,7 @@ export class XmiExporterService {
       ? ' xmlns:thecustomprofile="http://www.sparxsystems.com/profiles/thecustomprofile/1.0"'
       : '';
 
-    let xml = `<?xml version="1.0" encoding="windows-1252"?>\n`;
+    let xml = `<?xml version="1.0" encoding="utf-8"?>\n`;
     xml += `<xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmi:version="2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"${customNs}>\n`;
     xml += `\t<xmi:Documentation exporter="Enterprise Architect" exporterVersion="6.5" exporterID="1716"/>\n`;
     xml += `\t<uml:Model xmi:type="uml:Model" name="EA_Model" visibility="public">\n`;

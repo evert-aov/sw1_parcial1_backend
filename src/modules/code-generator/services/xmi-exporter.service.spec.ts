@@ -63,7 +63,7 @@ describe('XmiExporterService', () => {
 
     const xml = service.exportToXmi(mockDiagram);
 
-    expect(xml).toContain('<?xml version="1.0" encoding="windows-1252"?>');
+    expect(xml).toContain('<?xml version="1.0" encoding="utf-8"?>');
     expect(xml).toContain('<xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1"');
     expect(xml).toContain('<xmi:Documentation exporter="Enterprise Architect"');
     expect(xml).toContain('<uml:Model xmi:type="uml:Model"');
@@ -344,7 +344,7 @@ describe('XmiExporterService', () => {
 
     // EA Diagram section
     expect(xml).toContain('type="Use Case"');
-    expect(xml).toContain('Left=250;Top=100;Right=390;Bottom=170;');
+    expect(xml).toContain('Left=250;Top=100;Right=455;Bottom=170;');
 
     // Custom profile tags for extend and include
     expect(xml).toContain('<thecustomprofile:include base_Include="');

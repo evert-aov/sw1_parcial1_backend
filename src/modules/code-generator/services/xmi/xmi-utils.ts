@@ -189,4 +189,58 @@ export class XmiUtils {
     }
     return UML_NODE_DEFAULT_COLORS[UmlNodeType.CLASS];
   }
+
+  static estimateUseCaseDimensions(node: UmlNodeData): { width: number; height: number } {
+    const cleanName = this.fixUtf8Mojibake(node.name || '');
+    const nameLen = cleanName.length;
+    const dynamicWidth = Math.min(260, Math.max(140, Math.round(nameLen * 7.5 + 40)));
+    const usableWidth = Math.max(50, dynamicWidth - 24);
+    const charsPerLine = Math.max(8, Math.floor(usableWidth / 6.8));
+    const lines = Math.max(1, Math.ceil(nameLen / charsPerLine));
+    const dynamicHeight = Math.max(60, 45 + (lines - 1) * 18);
+
+    const width = node.width && node.width > dynamicWidth
+      ? Math.round(node.width)
+      : dynamicWidth;
+    const height = node.height && node.height > dynamicHeight
+      ? Math.round(node.height)
+      : dynamicHeight;
+
+    return { width, height };
+  }
+
+  static autoDecodeXml(input: Buffer | string): string {
+    if (typeof input === 'string') {
+      return this.fixUtf8Mojibake(input);
+    }
+    if (Buffer.isBuffer(input)) {
+      const head = input.subarray(0, 300).toString('binary');
+      const is1252 = /encoding=['"](windows-1252|iso-8859-1|latin1)['"]/i.test(head);
+      if (is1252) {
+        return input.toString('latin1');
+      }
+      try {
+        const dec = new TextDecoder('utf-8', { fatal: true });
+        return dec.decode(input);
+      } catch {
+        return input.toString('latin1');
+      }
+    }
+    return String(input || '');
+  }
+
+  static fixUtf8Mojibake(str: string): string {
+    if (!str || typeof str !== 'string') return str || '';
+    if (!/Ã[\x80-\xBF]|Â[\x80-\xBF]/.test(str)) return str;
+    try {
+      const bytes = Buffer.from(str, 'latin1');
+      const decoded = bytes.toString('utf8');
+      if (!decoded.includes('\uFFFD')) {
+        return decoded;
+      }
+    } catch {
+      // fallback
+    }
+    return str;
+  }
 }
