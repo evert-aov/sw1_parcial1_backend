@@ -1,0 +1,322 @@
+import {
+  UmlNodeData,
+  UmlAttributeData,
+  UmlMethodData,
+  EaGeometry,
+  EaElementMeta,
+} from './xmi-shared.types';
+import { XmiUtils } from './xmi-utils';
+import { UmlStereotype } from '../../../diagrams/entities/uml-stereotype.enum';
+
+export class XmiNodeExtractor {
+  extractNodes(
+    rawPackagedElements: any[],
+    geometryMap: Map<string, EaGeometry>,
+    eaElementMetaMap: Map<string, EaElementMeta>,
+  ): Map<string, UmlNodeData> {
+    const nodeMap = new Map<string, UmlNodeData>();
+    let gridIndex = 0;
+
+    for (const elem of rawPackagedElements) {
+      const type = elem['@_xmi:type'] || elem['@_type'];
+      const id = elem['@_xmi:id'] || elem['@_id'];
+      const name = elem['@_name'];
+
+      if (!id) continue;
+
+      // A) Actores UML (Casos de Uso, Análisis de Clases)
+      if (type === 'uml:Actor' || type === 'Actor') {
+        let pos = {
+          x: 80 + (gridIndex % 3) * 280,
+          y: 80 + Math.floor(gridIndex / 3) * 220,
+        };
+        let width = 65;
+        let height = 95;
+
+        if (geometryMap.has(id)) {
+          const g = geometryMap.get(id)!;
+          pos = { x: g.left, y: g.top };
+          if (g.width > 20) width = g.width;
+          if (g.height > 20) height = g.height;
+        }
+
+        const customActorColor =
+          geometryMap.get(id)?.color || eaElementMetaMap.get(id)?.color;
+        const defaultActorColor = XmiUtils.resolveDefaultNodeColor('actor');
+
+        const nodeData: UmlNodeData = {
+          id,
+          name: (name || `Actor_${gridIndex + 1}`).trim(),
+          position: pos,
+          width,
+          height,
+          nodeType: 'actor',
+          stereotype: null,
+          color: customActorColor || defaultActorColor,
+          attributes: [],
+          methods: [],
+          isAnchor: false,
+        };
+
+        nodeMap.set(id, nodeData);
+        gridIndex++;
+        continue;
+      }
+
+      // B) Clases UML y Clases Estereotipadas (BCE / Robustez)
+      if (
+        type === 'uml:Class' ||
+        type === 'uml:AssociationClass' ||
+        type === 'Class'
+      ) {
+        const meta = eaElementMetaMap.get(id);
+
+        if (meta?.sType === 'Actor') {
+          let pos = {
+            x: 80 + (gridIndex % 3) * 280,
+            y: 80 + Math.floor(gridIndex / 3) * 220,
+          };
+          let width = 65;
+          let height = 95;
+
+          if (geometryMap.has(id)) {
+            const g = geometryMap.get(id)!;
+            pos = { x: g.left, y: g.top };
+            if (g.width > 20) width = g.width;
+            if (g.height > 20) height = g.height;
+          }
+
+          const customActorMetaColor =
+            geometryMap.get(id)?.color || meta?.color;
+          const defaultActorColor = XmiUtils.resolveDefaultNodeColor('actor');
+
+          const nodeData: UmlNodeData = {
+            id,
+            name: (name || meta?.name || `Actor_${gridIndex + 1}`).trim(),
+            position: pos,
+            width,
+            height,
+            nodeType: 'actor',
+            stereotype: null,
+            color: customActorMetaColor || defaultActorColor,
+            attributes: [],
+            methods: [],
+            isAnchor: false,
+          };
+
+          nodeMap.set(id, nodeData);
+          gridIndex++;
+          continue;
+        }
+
+        const { nodeType, stereotype } = this.resolveTypeAndStereotype(meta?.stereotype);
+        const attributes = this.extractAttributes(elem);
+        const methods = this.extractMethods(elem);
+
+        // Coordenadas
+        let pos = {
+          x: 80 + (gridIndex % 3) * 280,
+          y: 80 + Math.floor(gridIndex / 3) * 220,
+        };
+        let width = 220;
+        let height = 120;
+
+        if (geometryMap.has(id)) {
+          const g = geometryMap.get(id)!;
+          pos = { x: g.left, y: g.top };
+          if (g.width > 40) width = g.width;
+          if (g.height > 30) height = g.height;
+        }
+
+        const customClassColor =
+          geometryMap.get(id)?.color || meta?.color;
+        const defaultClassColor = XmiUtils.resolveDefaultNodeColor(nodeType, stereotype || undefined);
+
+        const nodeData: UmlNodeData = {
+          id,
+          name: (name || meta?.name || `Class_${gridIndex + 1}`).trim(),
+          position: pos,
+          width,
+          height,
+          nodeType,
+          stereotype,
+          color: customClassColor || defaultClassColor,
+          attributes,
+          methods,
+          isAnchor: false,
+        };
+
+        nodeMap.set(id, nodeData);
+        gridIndex++;
+      }
+    }
+
+    // C) Elementos declarados en extensión de EA no presentes en packagedElements
+    for (const [eId, meta] of eaElementMetaMap.entries()) {
+      if (!nodeMap.has(eId) && (meta.sType === 'Actor' || meta.sType === 'Class')) {
+        const isActor = meta.sType === 'Actor';
+        let pos = {
+          x: 80 + (gridIndex % 3) * 280,
+          y: 80 + Math.floor(gridIndex / 3) * 220,
+        };
+        let width = isActor ? 65 : 220;
+        let height = isActor ? 95 : 120;
+
+        if (geometryMap.has(eId)) {
+          const g = geometryMap.get(eId)!;
+          pos = { x: g.left, y: g.top };
+          if (g.width > 20) width = g.width;
+          if (g.height > 20) height = g.height;
+        }
+
+        let nodeType = isActor ? 'actor' : 'class';
+        let stereotype: string | null = null;
+        if (!isActor) {
+          const res = this.resolveTypeAndStereotype(meta.stereotype);
+          nodeType = res.nodeType;
+          stereotype = res.stereotype;
+        }
+
+        const customExtColor = geometryMap.get(eId)?.color || meta?.color;
+        const defaultExtColor = XmiUtils.resolveDefaultNodeColor(nodeType, stereotype || undefined);
+
+        nodeMap.set(eId, {
+          id: eId,
+          name: (meta.name || (isActor ? `Actor_${gridIndex + 1}` : `Class_${gridIndex + 1}`)).trim(),
+          position: pos,
+          width,
+          height,
+          nodeType,
+          stereotype,
+          color: customExtColor || defaultExtColor,
+          attributes: [],
+          methods: [],
+          isAnchor: false,
+        });
+        gridIndex++;
+      }
+    }
+
+    return nodeMap;
+  }
+
+  private resolveTypeAndStereotype(rawStereo?: string): { nodeType: string; stereotype: string | null } {
+    let nodeType = 'class';
+    let stereotype: string | null = null;
+    const s = (rawStereo || '').toLowerCase().trim();
+
+    if (s === 'entity.') {
+      nodeType = 'class';
+      stereotype = UmlStereotype.ENTITY_DOT;
+    } else if (s === 'controller.') {
+      nodeType = 'class';
+      stereotype = UmlStereotype.CONTROLLER_DOT;
+    } else if (s === 'ui') {
+      nodeType = 'class';
+      stereotype = UmlStereotype.UI;
+    } else if (s === 'boundary') {
+      nodeType = 'boundary';
+      stereotype = UmlStereotype.BOUNDARY;
+    } else if (s === 'control' || s === 'controller') {
+      nodeType = 'control';
+      stereotype = UmlStereotype.CONTROL;
+    } else if (s === 'entity') {
+      nodeType = 'entity';
+      stereotype = UmlStereotype.ENTITY;
+    } else if (rawStereo) {
+      const match = Object.values(UmlStereotype).find(
+        (v) => (v as string).toLowerCase() === s,
+      );
+      stereotype = match || rawStereo;
+    }
+
+    return { nodeType, stereotype };
+  }
+
+  private extractAttributes(classElem: any): UmlAttributeData[] {
+    const attrs: UmlAttributeData[] = [];
+    const ownedAttributes = classElem['ownedAttribute'] || classElem['attribute'];
+    if (!ownedAttributes) return attrs;
+
+    const rawList = Array.isArray(ownedAttributes) ? ownedAttributes : [ownedAttributes];
+    for (const raw of rawList) {
+      const name = raw['@_name'];
+      if (!name) continue;
+
+      let type = 'String';
+      const typeElem = raw['type'];
+      if (typeElem) {
+        if (typeElem['@_xmi:idref']) {
+          type = XmiUtils.cleanTypeName(typeElem['@_xmi:idref']);
+        } else if (typeElem['@_name']) {
+          type = typeElem['@_name'];
+        } else if (typeof typeElem === 'string') {
+          type = XmiUtils.cleanTypeName(typeElem);
+        }
+      } else if (raw['@_type']) {
+        type = XmiUtils.cleanTypeName(raw['@_type']);
+      }
+
+      const visibility = raw['@_visibility'] || 'private';
+      const isUnique = raw['@_isUnique'] === 'true' || raw['@_isUnique'] === true;
+
+      attrs.push({
+        name,
+        type: XmiUtils.mapJavaTypeToUml(type),
+        visibility,
+        isPk: isUnique && (name.toLowerCase().endsWith('id') || name.toLowerCase() === 'id'),
+        isNullable: false,
+      });
+    }
+
+    return attrs;
+  }
+
+  private extractMethods(classElem: any): UmlMethodData[] {
+    const methods: UmlMethodData[] = [];
+    const ownedOperations = classElem['ownedOperation'] || classElem['operation'];
+    if (!ownedOperations) return methods;
+
+    const rawList = Array.isArray(ownedOperations) ? ownedOperations : [ownedOperations];
+    for (const raw of rawList) {
+      const name = raw['@_name'];
+      if (!name) continue;
+
+      let returnType = 'void';
+      const paramList: string[] = [];
+
+      const rawParams = raw['ownedParameter'] || raw['parameter'];
+      if (rawParams) {
+        const pList = Array.isArray(rawParams) ? rawParams : [rawParams];
+        for (const p of pList) {
+          const pName = p['@_name'] || 'param';
+          const pDirection = p['@_direction'];
+          let pType = 'String';
+
+          if (p['type'] && p['type']['@_xmi:idref']) {
+            pType = XmiUtils.cleanTypeName(p['type']['@_xmi:idref']);
+          } else if (p['@_type']) {
+            pType = XmiUtils.cleanTypeName(p['@_type']);
+          }
+
+          pType = XmiUtils.mapJavaTypeToUml(pType);
+
+          if (pDirection === 'return' || pName === 'return') {
+            returnType = pType;
+          } else {
+            paramList.push(`${pName}: ${pType}`);
+          }
+        }
+      }
+
+      methods.push({
+        name,
+        returnType,
+        parameters: paramList.join(', '),
+        visibility: raw['@_visibility'] || 'public',
+      });
+    }
+
+    return methods;
+  }
+}

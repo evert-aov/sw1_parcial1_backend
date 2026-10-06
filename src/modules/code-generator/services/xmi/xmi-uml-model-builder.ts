@@ -1,0 +1,203 @@
+import { UmlNodeData, UmlConnectionData } from './xmi-shared.types';
+import { XmiExportContext } from './xmi-export-context';
+import { XmiUtils } from './xmi-utils';
+
+export class XmiUmlModelBuilder {
+  constructor(private readonly ctx: XmiExportContext) {}
+
+  buildPackagedElementsXml(): string {
+    return this.buildModelElementsXml();
+  }
+
+  buildModelElementsXml(): string {
+    let xml = '';
+
+    for (const node of this.ctx.visibleNodes) {
+      const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+      const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
+
+      if (isActor) {
+        xml += this.buildActorPackagedElement(node, eaId);
+      } else {
+        xml += this.buildClassPackagedElement(node, eaId);
+      }
+    }
+
+    xml += this.buildAssociationPackagedElements();
+    return xml;
+  }
+
+  private buildActorPackagedElement(node: UmlNodeData, eaId: string): string {
+    return `\t\t\t<packagedElement xmi:type="uml:Actor" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
+  }
+
+  private buildClassPackagedElement(node: UmlNodeData, eaId: string): string {
+    const isAssocClass = this.ctx.assocNodeToMainConn.has(node.id);
+    const pkgType = isAssocClass ? 'uml:AssociationClass' : 'uml:Class';
+    const eaStereotype = this.resolveStereotype(node);
+
+    if (eaStereotype) {
+      this.ctx.profileApplications.push({ eaId, stereotype: eaStereotype });
+    }
+
+    let xml = `\t\t\t<packagedElement xmi:type="${pkgType}" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public">\n`;
+
+    // Atributos
+    if (node.attributes && node.attributes.length > 0) {
+      for (const attr of node.attributes) {
+        const attrId = `EAID_${XmiUtils.generateGuid()}`;
+        const attrType = attr.type || 'String';
+        const eaTypeRef = XmiUtils.getEaTypeReference(attrType);
+
+        xml += `\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="${attrId}" name="${XmiUtils.escapeXml(attr.name)}" visibility="${(attr.visibility || 'private').toLowerCase()}" isStatic="false" isReadOnly="false" isDerived="false" isOrdered="false" isUnique="${attr.isPk ? 'true' : 'false'}" isDerivedUnion="false">\n`;
+        xml += `\t\t\t\t\t<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI_${XmiUtils.generateGuid().substring(0, 8)}" value="1"/>\n`;
+        xml += `\t\t\t\t\t<upperValue xmi:type="uml:LiteralInteger" xmi:id="EAID_UI_${XmiUtils.generateGuid().substring(0, 8)}" value="1"/>\n`;
+        xml += `\t\t\t\t\t<type xmi:idref="${eaTypeRef}"/>\n`;
+        xml += `\t\t\t\t</ownedAttribute>\n`;
+      }
+    }
+
+    // Métodos / Operaciones
+    if (node.methods && node.methods.length > 0) {
+      for (const method of node.methods) {
+        const opId = `EAID_${XmiUtils.generateGuid()}`;
+        const retType = method.returnType || 'void';
+        const eaRetTypeRef = XmiUtils.getEaTypeReference(retType);
+
+        xml += `\t\t\t\t<ownedOperation xmi:id="${opId}" name="${XmiUtils.escapeXml(method.name)}" visibility="${(method.visibility || 'public').toLowerCase()}" concurrency="sequential">\n`;
+        xml += `\t\t\t\t\t<ownedParameter xmi:id="EAID_RET_${XmiUtils.generateGuid().substring(0, 8)}" name="return" direction="return" type="${eaRetTypeRef}"/>\n`;
+
+        if (method.parameters && method.parameters.trim().length > 0) {
+          const rawParams = method.parameters.split(',');
+          for (const paramStr of rawParams) {
+            const parts = paramStr.split(':');
+            const pName = parts[0]?.trim() || 'param';
+            const pType = parts[1]?.trim() || 'String';
+            xml += `\t\t\t\t\t<ownedParameter xmi:id="EAID_P_${XmiUtils.generateGuid().substring(0, 8)}" name="${XmiUtils.escapeXml(pName)}" type="${XmiUtils.getEaTypeReference(pType)}"/>\n`;
+          }
+        }
+        xml += `\t\t\t\t</ownedOperation>\n`;
+      }
+    }
+
+    // Generalizaciones salientes (Herencia)
+    const outGeneralizations = this.ctx.validConnections.filter((c) => {
+      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      return s === node.id && c.type === 'generalization';
+    });
+
+    for (const gen of outGeneralizations) {
+      const targetId = gen.targetNodeId || gen.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      const targetEaId = this.ctx.nodeEaIdMap.get(targetId);
+      if (targetEaId) {
+        xml += `\t\t\t\t<generalization xmi:type="uml:Generalization" xmi:id="EAID_GEN_${XmiUtils.generateGuid().substring(0, 8)}" general="${targetEaId}"/>\n`;
+      }
+    }
+
+    // AssociationClass memberEnds
+    if (isAssocClass) {
+      const mainConnId = this.ctx.assocNodeToMainConn.get(node.id)!;
+      const mainConn = (this.ctx.diagram.connections || []).find((c) => c.id === mainConnId);
+      if (mainConn) {
+        const s = mainConn.sourceNodeId || mainConn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+        const t = mainConn.targetNodeId || mainConn.targetId?.replace(/_(top|bottom|left|right)$/, '');
+        const sEaId = this.ctx.nodeEaIdMap.get(s);
+        const tEaId = this.ctx.nodeEaIdMap.get(t);
+        if (sEaId && tEaId) {
+          const dstPropId = `EAID_dst_${XmiUtils.generateGuid().substring(0, 8)}`;
+          const srcPropId = `EAID_src_${XmiUtils.generateGuid().substring(0, 8)}`;
+          const sMult = mainConn.sourceMultiplicity || '';
+          const tMult = mainConn.targetMultiplicity || '';
+
+          xml += `\t\t\t\t<memberEnd xmi:idref="${dstPropId}"/>\n`;
+          xml += `\t\t\t\t<ownedEnd xmi:type="uml:Property" xmi:id="${dstPropId}" visibility="public" association="${eaId}" aggregation="none">\n`;
+          xml += `\t\t\t\t\t<type xmi:idref="${tEaId}"/>\n`;
+          if (tMult) xml += XmiUtils.buildMultiplicityXml(tMult);
+          xml += `\t\t\t\t</ownedEnd>\n`;
+
+          xml += `\t\t\t\t<memberEnd xmi:idref="${srcPropId}"/>\n`;
+          xml += `\t\t\t\t<ownedEnd xmi:type="uml:Property" xmi:id="${srcPropId}" visibility="public" association="${eaId}" aggregation="none">\n`;
+          xml += `\t\t\t\t\t<type xmi:idref="${sEaId}"/>\n`;
+          if (sMult) xml += XmiUtils.buildMultiplicityXml(sMult);
+          xml += `\t\t\t\t</ownedEnd>\n`;
+        }
+      }
+    }
+
+    xml += `\t\t\t</packagedElement>\n`;
+    return xml;
+  }
+
+  private buildAssociationPackagedElements(): string {
+    let xml = '';
+
+    for (const conn of this.ctx.validConnections) {
+      const isAssocConnector = this.ctx.mainConnToAssocNode.has(conn.id);
+      if (conn.type === 'generalization' || isAssocConnector) continue;
+
+      const connEaId = this.ctx.connEaIdMap.get(conn.id)!;
+      const sourceId = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      const targetId = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      const sourceEaId = this.ctx.nodeEaIdMap.get(sourceId)!;
+      const targetEaId = this.ctx.nodeEaIdMap.get(targetId)!;
+
+      const sourceNode = this.ctx.visibleNodes.find((n) => n.id === sourceId);
+      const targetNode = this.ctx.visibleNodes.find((n) => n.id === targetId);
+      const isAnyActor =
+        sourceNode?.nodeType === 'actor' ||
+        targetNode?.nodeType === 'actor' ||
+        sourceNode?.id?.startsWith('actor_') ||
+        targetNode?.id?.startsWith('actor_');
+
+      const aggregationType = isAnyActor
+        ? 'none'
+        : conn.type === 'composition'
+          ? 'composite'
+          : conn.type === 'aggregation'
+            ? 'shared'
+            : 'none';
+
+      const sMult = conn.sourceMultiplicity || '';
+      const tMult = conn.targetMultiplicity || '';
+      const connName = conn.name || '';
+
+      const dstPropId = `EAID_dst_${XmiUtils.generateGuid().substring(0, 8)}`;
+      const srcPropId = `EAID_src_${XmiUtils.generateGuid().substring(0, 8)}`;
+
+      xml += `\t\t\t<packagedElement xmi:type="uml:Association" xmi:id="${connEaId}" name="${XmiUtils.escapeXml(connName)}" visibility="public">\n`;
+      xml += `\t\t\t\t<memberEnd xmi:idref="${dstPropId}"/>\n`;
+      xml += `\t\t\t\t<ownedEnd xmi:type="uml:Property" xmi:id="${dstPropId}" visibility="public" association="${connEaId}" aggregation="${aggregationType}">\n`;
+      xml += `\t\t\t\t\t<type xmi:idref="${targetEaId}"/>\n`;
+      if (tMult) xml += XmiUtils.buildMultiplicityXml(tMult);
+      xml += `\t\t\t\t</ownedEnd>\n`;
+
+      xml += `\t\t\t\t<memberEnd xmi:idref="${srcPropId}"/>\n`;
+      xml += `\t\t\t\t<ownedEnd xmi:type="uml:Property" xmi:id="${srcPropId}" visibility="public" association="${connEaId}" aggregation="none">\n`;
+      xml += `\t\t\t\t\t<type xmi:idref="${sourceEaId}"/>\n`;
+      if (sMult) xml += XmiUtils.buildMultiplicityXml(sMult);
+      xml += `\t\t\t\t</ownedEnd>\n`;
+      xml += `\t\t\t</packagedElement>\n`;
+    }
+
+    return xml;
+  }
+
+  resolveStereotype(node: UmlNodeData): string {
+    const rawStereo = (node.stereotype || '').toLowerCase().trim();
+    const rawType = (node.nodeType || '').toLowerCase().trim();
+
+    if (rawType === 'boundary' || rawStereo === 'boundary' || rawStereo === 'ui') {
+      return 'UI';
+    }
+    if (rawType === 'control' || rawStereo === 'control' || rawStereo.includes('controller')) {
+      return 'Controller.';
+    }
+    if (rawType === 'entity' || rawStereo === 'entity' || rawStereo.includes('entity')) {
+      return 'Entity.';
+    }
+    if (node.stereotype) {
+      return node.stereotype.trim();
+    }
+    return '';
+  }
+}

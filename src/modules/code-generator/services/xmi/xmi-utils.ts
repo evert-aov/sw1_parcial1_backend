@@ -1,0 +1,192 @@
+import * as crypto from 'crypto';
+import { UmlNodeData } from './xmi-shared.types';
+import { UmlNodeType, UML_NODE_DEFAULT_COLORS } from '../../../diagrams/entities/uml-node-type.enum';
+
+export class XmiUtils {
+  static generateGuid(): string {
+    const raw = crypto.randomUUID().replace(/-/g, '').toUpperCase();
+    return `${raw.substring(0, 8)}_${raw.substring(8, 12)}_${raw.substring(12, 16)}_${raw.substring(16, 20)}_${raw.substring(20, 32)}`;
+  }
+
+  static generateDuid(seed: string): string {
+    const hash = crypto.createHash('md5').update(seed || crypto.randomUUID()).digest('hex');
+    return hash.substring(0, 8).toUpperCase();
+  }
+
+  static escapeXml(unsafe: string): string {
+    if (!unsafe) return '';
+    return unsafe
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  static capitalize(str: string): string {
+    if (!str) return '';
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  static hexToEaColor(hex: string | null | undefined): number {
+    if (!hex || typeof hex !== 'string') return -1;
+    const clean = hex.trim().replace(/^#/, '');
+    if (clean.length !== 6 && clean.length !== 3) return -1;
+    let r = 0, g = 0, b = 0;
+    if (clean.length === 6) {
+      r = parseInt(clean.substring(0, 2), 16);
+      g = parseInt(clean.substring(2, 4), 16);
+      b = parseInt(clean.substring(4, 6), 16);
+    } else {
+      r = parseInt(clean[0] + clean[0], 16);
+      g = parseInt(clean[1] + clean[1], 16);
+      b = parseInt(clean[2] + clean[2], 16);
+    }
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return -1;
+    return r + (g << 8) + (b << 16);
+  }
+
+  static eaColorToHex(val: number): string {
+    const r = val & 0xFF;
+    const g = (val >> 8) & 0xFF;
+    const b = (val >> 16) & 0xFF;
+    return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+
+  static mapLineStyleToEaMode(lineStyle?: string): { linemode: string; eaStyleName: string } {
+    switch (lineStyle) {
+      case 'straight':
+        return { linemode: '1', eaStyleName: 'Direct' };
+      case 'bezier':
+        return { linemode: '4', eaStyleName: 'Bezier' };
+      case 'adaptive-curve':
+      case 'orthogonal-rounded':
+        return { linemode: '10', eaStyleName: 'Orthogonal - Rounded' };
+      case 'orthogonal-square':
+        return { linemode: '9', eaStyleName: 'Orthogonal - Square' };
+      case 'tree-vertical':
+        return { linemode: '5', eaStyleName: 'Tree Style - Vertical' };
+      case 'tree-horizontal':
+        return { linemode: '6', eaStyleName: 'Tree Style - Horizontal' };
+      case 'lateral-vertical':
+        return { linemode: '7', eaStyleName: 'Lateral - Vertical' };
+      case 'lateral-horizontal':
+        return { linemode: '8', eaStyleName: 'Lateral - Horizontal' };
+      case 'auto-routing':
+        return { linemode: '2', eaStyleName: 'Auto Routing' };
+      case 'custom':
+      case 'segment':
+      default:
+        return { linemode: '3', eaStyleName: 'Custom Line' };
+    }
+  }
+
+  static mapToEaRelationshipType(type: string): string {
+    switch (type) {
+      case 'generalization':
+        return 'Generalization';
+      case 'realization':
+        return 'Realisation';
+      case 'composition':
+      case 'aggregation':
+      case 'association':
+      case 'association_class':
+        return 'Association';
+      case 'dependency':
+        return 'Dependency';
+      default:
+        return 'Association';
+    }
+  }
+
+  static getEaTypeReference(typeName: string): string {
+    const lower = (typeName || '').toLowerCase().trim();
+    if (lower.includes('uuid')) return 'EAJava_uuid';
+    if (lower.includes('string') || lower.includes('text') || lower.includes('char')) return 'EAJava_String';
+    if (lower.includes('int') || lower.includes('short') || lower.includes('byte')) return 'EAJava_int';
+    if (lower.includes('long')) return 'EAJava_long';
+    if (lower.includes('bool')) return 'EAJava_boolean';
+    if (lower.includes('double') || lower.includes('decimal') || lower.includes('numeric')) return 'EAJava_double';
+    if (lower.includes('float')) return 'EAJava_float';
+    if (lower.includes('date') || lower.includes('time')) return 'EAJava_Date';
+    if (lower.includes('void')) return 'EAJava_void';
+    return 'EAJava_String';
+  }
+
+  static mapJavaTypeToUml(type: string): string {
+    const lower = (type || '').toLowerCase().trim();
+    if (lower === 'uuid') return 'UUID';
+    if (lower === 'string' || lower === 'text' || lower === 'varchar') return 'String';
+    if (lower === 'int' || lower === 'integer') return 'Integer';
+    if (lower === 'long' || lower === 'bigint') return 'Long';
+    if (lower === 'bool' || lower === 'boolean') return 'Boolean';
+    if (lower === 'double') return 'Double';
+    if (lower === 'float') return 'Float';
+    if (lower === 'bigdecimal' || lower === 'decimal' || lower === 'numeric') return 'BigDecimal';
+    if (lower === 'localdate' || lower === 'date') return 'LocalDate';
+    if (lower === 'localdatetime' || lower === 'timestamp') return 'LocalDateTime';
+    if (lower === 'void') return 'void';
+    return type || 'String';
+  }
+
+  static cleanTypeName(raw: string): string {
+    if (!raw) return 'String';
+    return raw.replace(/^EAJava_/, '').replace(/^uml:/, '');
+  }
+
+  static buildMultiplicityXml(multiplicity: string): string {
+    const mult = multiplicity.trim();
+    let lower = '1';
+    let upper = '1';
+
+    if (mult === '*' || mult === '0..*' || mult === '0..n') {
+      lower = '0';
+      upper = '-1';
+    } else if (mult === '1..*' || mult === '1..n') {
+      lower = '1';
+      upper = '-1';
+    } else if (mult === '0..1') {
+      lower = '0';
+      upper = '1';
+    } else if (mult.includes('..')) {
+      const parts = mult.split('..');
+      lower = parts[0]?.trim() || '1';
+      upper = parts[1]?.trim() === '*' ? '-1' : parts[1]?.trim() || '1';
+    }
+
+    let out = `\t\t\t\t\t<lowerValue xmi:type="uml:${upper === '-1' ? 'LiteralUnlimitedNatural' : 'LiteralInteger'}" xmi:id="EAID_L_${XmiUtils.generateGuid().substring(0, 8)}" value="${lower}"/>\n`;
+    out += `\t\t\t\t\t<upperValue xmi:type="uml:${upper === '-1' ? 'LiteralUnlimitedNatural' : 'LiteralInteger'}" xmi:id="EAID_U_${XmiUtils.generateGuid().substring(0, 8)}" value="${upper}"/>\n`;
+    return out;
+  }
+
+  static estimateNodeHeight(node: UmlNodeData): number {
+    const attrCount = node.attributes?.length || 0;
+    const methodCount = node.methods?.length || 0;
+    return 36 + Math.max(1, attrCount) * 22 + Math.max(1, methodCount) * 22 + 16;
+  }
+
+  static resolveDefaultNodeColor(nodeType?: string, stereotype?: string): string {
+    const rawType = (nodeType || '').toLowerCase().trim();
+    const rawStereo = (stereotype || '').toLowerCase().trim();
+
+    if (rawType === 'actor' || rawType === 'use_case') return UML_NODE_DEFAULT_COLORS[UmlNodeType.ACTOR];
+    if (
+      rawType === 'boundary' || rawStereo === 'boundary' || rawStereo === 'ui' ||
+      rawType === 'control' || rawStereo === 'control' || rawStereo.includes('controller') ||
+      rawType === 'entity' || rawStereo === 'entity' || rawStereo.includes('entity') ||
+      rawType === 'lifeline'
+    ) {
+      return UML_NODE_DEFAULT_COLORS[UmlNodeType.BOUNDARY];
+    }
+    if (rawType === 'package' || rawType === 'component' || rawType === 'boundary_box') {
+      return UML_NODE_DEFAULT_COLORS[UmlNodeType.PACKAGE];
+    }
+    if (rawType === 'device' || rawType === 'node') {
+      return UML_NODE_DEFAULT_COLORS[UmlNodeType.DEVICE];
+    }
+    if (rawType === 'executionenvironment' || rawType === 'execution_environment') {
+      return UML_NODE_DEFAULT_COLORS[UmlNodeType.EXECUTION_ENVIRONMENT];
+    }
+    return UML_NODE_DEFAULT_COLORS[UmlNodeType.CLASS];
+  }
+}

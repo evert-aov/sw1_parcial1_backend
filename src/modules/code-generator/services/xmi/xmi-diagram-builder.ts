@@ -1,0 +1,80 @@
+import { XmiExportContext } from './xmi-export-context';
+import { XmiUtils } from './xmi-utils';
+
+export class XmiDiagramBuilder {
+  constructor(private readonly ctx: XmiExportContext) {}
+
+  buildDiagramsXml(): string {
+    const eaDiagramElementsXml = this.buildDiagramElementsXml();
+
+    let xml = `\t\t<diagrams>\n`;
+    xml += `\t\t\t<diagram xmi:id="EAID_${this.ctx.diagramGuid}">\n`;
+    xml += `\t\t\t\t<model package="EAPK_${this.ctx.pkgGuid}" localID="1" owner="EAPK_${this.ctx.pkgGuid}" tpos="0"/>\n`;
+    xml += `\t\t\t\t<properties name="${XmiUtils.escapeXml(this.ctx.packageName)}" type="Logical"/>\n`;
+    xml += `\t\t\t\t<project author="UML Studio" version="1.0" created="${this.ctx.now}" modified="${this.ctx.now}"/>\n`;
+    xml += `\t\t\t\t<style1 value="ShowPrivate=1;ShowProtected=1;ShowPublic=1;HideRelationships=0;Locked=0;Border=1;HighlightForeign=1;PackageContents=1;SequenceNotes=0;ScalePrintImage=0;PPgs.cx=1;PPgs.cy=1;DocSize.cx=826;DocSize.cy=1169;ShowDetails=0;Orientation=P;Zoom=100;ShowTags=0;OpParams=1;VisibleAttributeDetail=0;ShowOpRetType=1;ShowIcons=1;CollabNums=0;HideProps=0;ShowReqs=0;ShowCons=0;PaperSize=9;HideParents=0;UseAlias=0;HideAtts=0;HideOps=0;HideStereo=0;HideElemStereo=0;ShowTests=0;ShowMaint=0;ConnectorNotation=UML 2.1;ExplicitNavigability=0;ShowShape=1;AllDockable=0;AdvancedElementProps=1;AdvancedFeatureProps=1;AdvancedConnectorProps=1;m_bElementClassifier=1;SPT=1;ShowNotes=0;SuppressBrackets=0;SuppConnectorLabels=0;PrintPageHeadFoot=0;ShowAsList=0;"/>\n`;
+    xml += `\t\t\t\t<style2 value="ExcludeRTF=0;DocAll=0;HideQuals=0;AttPkg=1;ShowTests=0;ShowMaint=0;SuppressFOC=1;MatrixActive=0;SwimlanesActive=1;KanbanActive=0;MatrixLineWidth=1;MatrixLineClr=0;MatrixLocked=0;TConnectorNotation=UML 2.1;TExplicitNavigability=0;AdvancedElementProps=1;AdvancedFeatureProps=1;AdvancedConnectorProps=1;m_bElementClassifier=1;SPT=1;MDGDgm=;STBLDgm=;ShowNotes=0;VisibleAttributeDetail=0;ShowOpRetType=1;SuppressBrackets=0;SuppConnectorLabels=0;PrintPageHeadFoot=0;ShowAsList=0;SuppressedCompartments=;Theme=:119;SaveTag=AD77BF90;"/>\n`;
+    xml += `\t\t\t\t<swimlanes value="locked=false;orientation=0;width=0;inbar=false;names=false;color=-1;bold=false;fcol=0;tcol=-1;ofCol=-1;ufCol=-1;hl=0;ufh=0;hh=0;cls=0;bw=0;hli=0;bro=0;"/>\n`;
+    xml += `\t\t\t\t<matrixitems value="locked=false;matrixactive=false;swimlanesactive=true;kanbanactive=false;width=1;clrLine=0;"/>\n`;
+    xml += `\t\t\t\t<extendedProperties/>\n`;
+    xml += `\t\t\t\t<elements>\n`;
+    xml += eaDiagramElementsXml;
+    xml += `\t\t\t\t</elements>\n`;
+    xml += `\t\t\t</diagram>\n`;
+    xml += `\t\t</diagrams>\n`;
+    return xml;
+  }
+
+  private buildDiagramElementsXml(): string {
+    let xml = '';
+    let seqno = 1;
+
+    // Elementos de nodo en el diagrama
+    for (const node of this.ctx.visibleNodes) {
+      const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+      const duid = this.ctx.nodeDuidMap.get(node.id)!;
+      const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
+
+      const left = Math.max(20, Math.round(node.position?.x || 50));
+      const top = Math.max(20, Math.round(node.position?.y || 50));
+
+      if (isActor) {
+        const width = Math.max(30, Math.round(node.width || 65));
+        const height = Math.max(50, Math.round(node.height || 95));
+        const right = left + width;
+        const bottom = top + height;
+        const eaActorColor = XmiUtils.hexToEaColor(node.color || XmiUtils.resolveDefaultNodeColor('actor'));
+        const actorBcolStr = eaActorColor !== -1 ? `BCol=${eaActorColor};` : 'BCol=-1;';
+
+        xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};NSL=0;${actorBcolStr}BFol=-1;LCol=-1;LWth=-1;fontsz=0;bold=0;black=0;italic=0;ul=0;charset=0;pitch=0;"/>\n`;
+      } else {
+        const width = Math.max(160, Math.round(node.width || 220));
+        const height = Math.max(80, Math.round(node.height || XmiUtils.estimateNodeHeight(node)));
+        const right = left + width;
+        const bottom = top + height;
+        const defaultClassColor = XmiUtils.resolveDefaultNodeColor(node.nodeType, node.stereotype || undefined);
+        const eaClassColor = XmiUtils.hexToEaColor(node.color || defaultClassColor);
+        const classBcolStr = eaClassColor !== -1 ? `BCol=${eaClassColor};` : 'BCol=-1;';
+
+        xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${classBcolStr}"/>\n`;
+      }
+      seqno++;
+    }
+
+    // Elementos de conectores en el diagrama
+    for (const conn of this.ctx.validConnections) {
+      const connEaId = this.ctx.connEaIdMap.get(conn.id)!;
+      const sourceId = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      const targetId = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      const sourceDuid = this.ctx.nodeDuidMap.get(sourceId!)!;
+      const targetDuid = this.ctx.nodeDuidMap.get(targetId!)!;
+
+      const styleToUse = conn.lineStyle || this.ctx.diagram.defaultLineStyle || 'custom';
+      const { linemode } = XmiUtils.mapLineStyleToEaMode(styleToUse);
+
+      xml += `\t\t\t\t\t<element geometry="SX=0;SY=0;EX=0;EY=0;EDGE=2;$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;Path=;" subject="${connEaId}" style="Mode=${linemode};EOID=${targetDuid};SOID=${sourceDuid};Color=-1;LWidth=0;Hidden=0;"/>\n`;
+    }
+
+    return xml;
+  }
+}

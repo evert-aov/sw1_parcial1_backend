@@ -1,0 +1,122 @@
+import { DiagramAstData, UmlConnectionData, UmlNodeData, ProfileApplication } from './xmi-shared.types';
+import { XmiUtils } from './xmi-utils';
+
+export class XmiExportContext {
+  readonly pkgGuid: string;
+  readonly diagramGuid: string;
+  readonly packageName: string;
+  readonly now: string;
+
+  readonly nodeEaIdMap = new Map<string, string>();
+  readonly nodeDuidMap = new Map<string, string>();
+  readonly nodeLocalIdMap = new Map<string, number>();
+  readonly connEaIdMap = new Map<string, string>();
+
+  readonly assocNodeToMainConn = new Map<string, string>();
+  readonly mainConnToAssocNode = new Map<string, string>();
+
+  readonly visibleNodes: UmlNodeData[];
+  readonly validConnections: UmlConnectionData[];
+  readonly profileApplications: ProfileApplication[] = [];
+
+  constructor(readonly diagram: DiagramAstData) {
+    this.pkgGuid = XmiUtils.generateGuid();
+    this.diagramGuid = XmiUtils.generateGuid();
+    this.packageName = diagram.name || 'Diagrama_Principal';
+    this.now = new Date().toISOString().replace('T', ' ').substring(0, 19);
+
+    this.resolveAssociationClasses();
+    this.visibleNodes = (diagram.nodes || []).filter((n) => !n.isAnchor);
+    this.initNodeMappings();
+    this.validConnections = this.resolveValidConnections();
+    this.initConnectionMappings();
+  }
+
+  private resolveAssociationClasses(): void {
+    // 1. Nodos que ya tienen assocMainConnId directo
+    for (const node of this.diagram.nodes || []) {
+      if (!node.isAnchor && node.assocMainConnId) {
+        this.assocNodeToMainConn.set(node.id, node.assocMainConnId);
+        this.mainConnToAssocNode.set(node.assocMainConnId, node.id);
+      }
+    }
+
+    // 2. Conexiones que referencian assocAnchorNodeId
+    for (const conn of this.diagram.connections || []) {
+      if (conn.assocAnchorNodeId) {
+        const anchorId = conn.assocAnchorNodeId;
+        const dashed = (this.diagram.connections || []).find(
+          (c) =>
+            c.type === 'association_class' &&
+            (c.sourceNodeId === anchorId ||
+              c.targetNodeId === anchorId ||
+              c.sourceId?.startsWith(anchorId) ||
+              c.targetId?.startsWith(anchorId)),
+        );
+        if (dashed) {
+          const s = dashed.sourceNodeId || dashed.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+          const t = dashed.targetNodeId || dashed.targetId?.replace(/_(top|bottom|left|right)$/, '');
+          const intermediateId = s === anchorId ? t : s;
+          if (intermediateId) {
+            this.assocNodeToMainConn.set(intermediateId, conn.id);
+            this.mainConnToAssocNode.set(conn.id, intermediateId);
+          }
+        }
+      }
+    }
+
+    // 3. Conexiones de tipo association_class entre anchor y tabla intermedia
+    for (const conn of this.diagram.connections || []) {
+      if (conn.type === 'association_class') {
+        const s = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+        const t = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right)$/, '');
+        const sNode = (this.diagram.nodes || []).find((n) => n.id === s);
+        const tNode = (this.diagram.nodes || []).find((n) => n.id === t);
+        const anchor = sNode?.isAnchor ? sNode : tNode?.isAnchor ? tNode : null;
+        const assoc = !sNode?.isAnchor ? sNode : !tNode?.isAnchor ? tNode : null;
+        if (anchor && assoc && !this.assocNodeToMainConn.has(assoc.id)) {
+          const mainC = (this.diagram.connections || []).find((c) => c.assocAnchorNodeId === anchor.id);
+          if (mainC) {
+            this.assocNodeToMainConn.set(assoc.id, mainC.id);
+            this.mainConnToAssocNode.set(mainC.id, assoc.id);
+          }
+        }
+      }
+    }
+
+    // 4. Fallback final si quedó algún assocMainConnId sin mapear
+    for (const node of this.diagram.nodes || []) {
+      if (node.assocMainConnId && !this.assocNodeToMainConn.has(node.id)) {
+        this.assocNodeToMainConn.set(node.id, node.assocMainConnId);
+        this.mainConnToAssocNode.set(node.assocMainConnId, node.id);
+      }
+    }
+  }
+
+  private initNodeMappings(): void {
+    let localIdSeq = 1370;
+    for (const node of this.visibleNodes) {
+      const eaId = `EAID_${XmiUtils.generateGuid()}`;
+      const duid = XmiUtils.generateDuid(node.id);
+      this.nodeEaIdMap.set(node.id, eaId);
+      this.nodeDuidMap.set(node.id, duid);
+      this.nodeLocalIdMap.set(node.id, localIdSeq++);
+    }
+  }
+
+  private resolveValidConnections(): UmlConnectionData[] {
+    return (this.diagram.connections || []).filter((c) => {
+      if (c.type === 'association_class') return false;
+      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      const t = c.targetNodeId || c.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      return this.nodeEaIdMap.has(s) && this.nodeEaIdMap.has(t);
+    });
+  }
+
+  private initConnectionMappings(): void {
+    for (const conn of this.validConnections) {
+      const connEaId = `EAID_${XmiUtils.generateGuid()}`;
+      this.connEaIdMap.set(conn.id, connEaId);
+    }
+  }
+}
