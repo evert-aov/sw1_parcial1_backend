@@ -9,7 +9,14 @@ export class XmiDiagramBuilder {
     const isUseCaseDiagram =
       this.ctx.diagram.diagramType === 'use_case' ||
       this.ctx.visibleNodes.some((n) => n.nodeType === 'use_case');
-    const diagType = isUseCaseDiagram ? 'Use Case' : 'Logical';
+    const isCommunicationDiagram =
+      this.ctx.diagram.diagramType === 'communication' ||
+      this.ctx.diagram.diagramType === 'collaboration';
+    const diagType = isCommunicationDiagram
+      ? 'Collaboration'
+      : isUseCaseDiagram
+      ? 'Use Case'
+      : 'Logical';
 
     let xml = `\t\t<diagrams>\n`;
     xml += `\t\t\t<diagram xmi:id="EAID_${this.ctx.diagramGuid}">\n`;
@@ -61,8 +68,25 @@ export class XmiDiagramBuilder {
 
         xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};NSL=0;${ucBcolStr}BFol=-1;LCol=-1;LWth=-1;fontsz=0;bold=0;black=0;italic=0;ul=0;charset=0;pitch=0;"/>\n`;
       } else {
-        const width = Math.max(160, Math.round(node.width || 220));
-        const height = Math.max(80, Math.round(node.height || XmiUtils.estimateNodeHeight(node)));
+        const rawType = (node.nodeType || '').toLowerCase().trim();
+        const rawStereo = (node.stereotype || '').toLowerCase().trim();
+        const isBce =
+          rawType === 'boundary' ||
+          rawStereo === 'boundary' ||
+          rawStereo === 'ui' ||
+          rawType === 'control' ||
+          rawStereo === 'control' ||
+          rawStereo.includes('controller') ||
+          rawType === 'entity' ||
+          rawStereo === 'entity' ||
+          rawStereo.includes('entity');
+
+        const width = isBce
+          ? Math.max(60, Math.round(node.width || 70))
+          : Math.max(160, Math.round(node.width || 220));
+        const height = isBce
+          ? Math.max(60, Math.round(node.height || 70))
+          : Math.max(80, Math.round(node.height || XmiUtils.estimateNodeHeight(node)));
         const right = left + width;
         const bottom = top + height;
         const defaultClassColor = XmiUtils.resolveDefaultNodeColor(node.nodeType, node.stereotype || undefined);

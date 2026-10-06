@@ -157,10 +157,12 @@ export class XmiConnectionExtractor {
       type = 'aggregation';
     }
 
+    let rawLabelName = name;
     if (connectorLabelsMap.has(id)) {
       const lbl = connectorLabelsMap.get(id)!;
       if (!sourceMultiplicity && lbl.sMult) sourceMultiplicity = lbl.sMult;
       if (!targetMultiplicity && lbl.tMult) targetMultiplicity = lbl.tMult;
+      if (!rawLabelName && lbl.name) rawLabelName = lbl.name;
     }
 
     const sNode = nodeMap.get(sourceNodeId);
@@ -180,6 +182,9 @@ export class XmiConnectionExtractor {
       }
     }
 
+    const cleanLabel = XmiUtils.fixUtf8Mojibake(rawLabelName || '');
+    const commMsgs = this.parseCommunicationMessages(cleanLabel);
+
     return {
       id,
       sourceNodeId,
@@ -187,10 +192,11 @@ export class XmiConnectionExtractor {
       sourceId: `${sourceNodeId}_right`,
       targetId: `${targetNodeId}_left`,
       type,
-      name: XmiUtils.fixUtf8Mojibake(name) || undefined,
+      name: commMsgs.length > 0 ? undefined : (cleanLabel || undefined),
       sourceMultiplicity,
       targetMultiplicity,
       lineStyle: 'segment',
+      messages: commMsgs.length > 0 ? commMsgs : undefined,
     };
   }
 
@@ -394,24 +400,53 @@ export class XmiConnectionExtractor {
         type = 'aggregation';
       }
 
-      const sMult = labels['@_lb'] || srcType['@_multiplicity'] || '';
-      const tMult = labels['@_rb'] || tgtType['@_multiplicity'] || '';
+        const sMult = labels['@_lb'] || srcType['@_multiplicity'] || '';
+        const tMult = labels['@_rb'] || tgtType['@_multiplicity'] || '';
+        const cleanConnName = XmiUtils.fixUtf8Mojibake(connName || '');
+        const commMsgs = this.parseCommunicationMessages(cleanConnName);
 
-      conns.push({
-        id,
-        sourceNodeId: sourceId,
-        targetNodeId: targetId,
-        sourceId: `${sourceId}_right`,
-        targetId: `${targetId}_left`,
-        type,
-        name: XmiUtils.fixUtf8Mojibake(connName || '') || undefined,
-        sourceMultiplicity: sMult,
-        targetMultiplicity: tMult,
-        lineStyle: 'segment',
-      });
+        conns.push({
+          id,
+          sourceNodeId: sourceId,
+          targetNodeId: targetId,
+          sourceId: `${sourceId}_right`,
+          targetId: `${targetId}_left`,
+          type,
+          name: commMsgs.length > 0 ? undefined : (cleanConnName || undefined),
+          sourceMultiplicity: sMult,
+          targetMultiplicity: tMult,
+          lineStyle: 'segment',
+          messages: commMsgs.length > 0 ? commMsgs : undefined,
+        });
+      }
+
+      return conns;
     }
 
-    return conns;
+  private parseCommunicationMessages(rawText?: string): any[] {
+    if (!rawText) return [];
+    const parts = rawText
+      .split(/\r?\n|&#xA;|;/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const msgs: any[] = [];
+    const msgRegex = /^(\d+(?:\.\d+)*)\s*:\s*([a-zA-Z_$][a-zA-Z0-9_$]*)(?:\s*\((.*?)\))?(?:\s*:\s*([a-zA-Z_$][a-zA-Z0-9_$<>]*))?$/;
+
+    for (let i = 0; i < parts.length; i++) {
+      const match = parts[i].match(msgRegex);
+      if (match) {
+        msgs.push({
+          id: `msg_${Date.now()}_${i}`,
+          sequenceNumber: match[1],
+          functionName: match[2],
+          parameters: match[3] || '',
+          returnType: match[4] || '',
+          direction: 'forward',
+          orderIndex: i,
+        });
+      }
+    }
+    return msgs;
   }
 
   private extractMultiplicity(endElem: any): string {

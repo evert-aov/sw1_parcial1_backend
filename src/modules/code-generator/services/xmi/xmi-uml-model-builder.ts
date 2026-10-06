@@ -256,17 +256,22 @@ export class XmiUmlModelBuilder {
   }
 
   resolveStereotype(node: UmlNodeData): string {
+    const isComm =
+      this.ctx.diagram.diagramType === 'communication' ||
+      this.ctx.diagram.diagramType === 'collaboration';
+    const isAnalysis = this.ctx.diagram.diagramType === 'class_analysis';
+
     const rawStereo = (node.stereotype || '').toLowerCase().trim();
     const rawType = (node.nodeType || '').toLowerCase().trim();
 
     if (rawType === 'boundary' || rawStereo === 'boundary' || rawStereo === 'ui') {
-      return 'UI';
+      return isComm ? 'boundary' : isAnalysis ? 'UI' : (rawStereo === 'ui' ? 'UI' : 'boundary');
     }
     if (rawType === 'control' || rawStereo === 'control' || rawStereo.includes('controller')) {
-      return 'Controller.';
+      return isComm ? 'control' : isAnalysis ? 'Controller.' : (rawStereo.includes('controller') ? 'Controller.' : 'control');
     }
     if (rawType === 'entity' || rawStereo === 'entity' || rawStereo.includes('entity')) {
-      return 'Entity.';
+      return isComm ? 'entity' : isAnalysis ? 'Entity.' : (rawStereo.includes('entity.') ? 'Entity.' : 'entity');
     }
     if (node.stereotype) {
       return node.stereotype.trim();

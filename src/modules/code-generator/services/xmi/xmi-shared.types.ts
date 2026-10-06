@@ -40,6 +40,7 @@ export interface UmlConnectionData {
   targetMultiplicity?: string;
   lineStyle?: string;
   assocAnchorNodeId?: string;
+  messages?: any[];
 }
 
 export interface DiagramAstData {

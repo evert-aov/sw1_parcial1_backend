@@ -1,3 +1,4 @@
+import { UmlStereotype } from '../../diagrams/entities/uml-stereotype.enum';
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { XMLParser } from 'fast-xml-parser';
 import { DiagramAstData } from './xmi/xmi-shared.types';
@@ -91,16 +92,29 @@ export class XmiParserService {
     // 7. Inferir tipo de diagrama
     let hasActor = false;
     let hasUseCase = false;
-    let hasBce = false;
+    let hasCommStereo = false;
+    let hasAnalysisStereo = false;
+    const hasMessages = connections.some(
+      (c) => c.messages && c.messages.length > 0,
+    );
+
     for (const node of nodeMap.values()) {
       if (node.nodeType === 'actor') hasActor = true;
       if (node.nodeType === 'use_case') hasUseCase = true;
+      const s = (node.stereotype || '').toLowerCase().trim();
+      const nt = (node.nodeType || '').toLowerCase().trim();
       if (
-        node.nodeType === 'boundary' ||
-        node.nodeType === 'control' ||
-        node.nodeType === 'entity'
+        s === 'boundary' ||
+        s === 'control' ||
+        s === 'entity' ||
+        nt === 'boundary' ||
+        nt === 'control' ||
+        nt === 'entity'
       ) {
-        hasBce = true;
+        hasCommStereo = true;
+      }
+      if (s === 'ui' || s === 'controller.' || s === 'entity.') {
+        hasAnalysisStereo = true;
       }
     }
 
@@ -108,8 +122,62 @@ export class XmiParserService {
     const eaDiagType = (diagramMeta?.type || '').toLowerCase();
     if (eaDiagType.includes('use case') || hasUseCase) {
       diagramType = 'use_case';
-    } else if (hasActor || hasBce) {
+    } else if (
+      eaDiagType.includes('collab') ||
+      eaDiagType.includes('commun') ||
+      hasMessages ||
+      (hasCommStereo && !hasAnalysisStereo)
+    ) {
+      diagramType = 'communication';
+    } else if (hasAnalysisStereo || hasActor) {
       diagramType = 'class_analysis';
+    }
+
+    // Normalizar estereotipos y tipos de nodo según el tipo de diagrama:
+    // Para comunicación: boundary, control, entity
+    // Para análisis de clases: UI, Controller., Entity.
+    if (diagramType === 'communication') {
+      for (const node of nodeMap.values()) {
+        const s = (node.stereotype || '').toLowerCase().trim();
+        const nt = (node.nodeType || '').toLowerCase().trim();
+        if (nt === 'boundary' || s === 'boundary' || s === 'ui') {
+          node.nodeType = 'boundary';
+          node.stereotype = UmlStereotype.BOUNDARY;
+          if (node.width && node.width > 120 && node.height && node.height > 100) {
+            node.width = 70;
+            node.height = 70;
+          }
+        } else if (nt === 'control' || s === 'control' || s.includes('controller')) {
+          node.nodeType = 'control';
+          node.stereotype = UmlStereotype.CONTROL;
+          if (node.width && node.width > 120 && node.height && node.height > 100) {
+            node.width = 70;
+            node.height = 70;
+          }
+        } else if (nt === 'entity' || s === 'entity' || s.includes('entity')) {
+          node.nodeType = 'entity';
+          node.stereotype = UmlStereotype.ENTITY;
+          if (node.width && node.width > 120 && node.height && node.height > 100) {
+            node.width = 70;
+            node.height = 70;
+          }
+        }
+      }
+    } else if (diagramType === 'class_analysis') {
+      for (const node of nodeMap.values()) {
+        const s = (node.stereotype || '').toLowerCase().trim();
+        const nt = (node.nodeType || '').toLowerCase().trim();
+        if (nt === 'boundary' || s === 'boundary' || s === 'ui') {
+          node.nodeType = 'class';
+          node.stereotype = UmlStereotype.UI;
+        } else if (nt === 'control' || s === 'control' || s.includes('controller')) {
+          node.nodeType = 'class';
+          node.stereotype = UmlStereotype.CONTROLLER_DOT;
+        } else if (nt === 'entity' || s === 'entity' || s.includes('entity')) {
+          node.nodeType = 'class';
+          node.stereotype = UmlStereotype.ENTITY_DOT;
+        }
+      }
     }
 
     return {

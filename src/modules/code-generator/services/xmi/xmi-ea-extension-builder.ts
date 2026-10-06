@@ -311,10 +311,20 @@ export class XmiEaExtensionBuilder {
         extendedProps = `\t\t\t\t<extendedProperties virtualInheritance="0" associationclass="${assocNodeEaId}"${pData}/>\n`;
         labelsXml = `\t\t\t\t<labels/>\n`;
       } else {
+        const commMsgs =
+          conn.messages && conn.messages.length > 0
+            ? conn.messages
+                .map(
+                  (m) =>
+                    `${m.sequenceNumber || '1'}: ${m.functionName || 'msg'}(${m.parameters || ''})${m.returnType ? `: ${m.returnType}` : ''}`,
+                )
+                .join(' &#xA; ')
+            : '';
+        const finalMb = commMsgs || connName;
         const labelsAttrs = [
           sMult ? `lb="${XmiUtils.escapeXml(sMult)}"` : '',
           tMult ? `rb="${XmiUtils.escapeXml(tMult)}"` : '',
-          connName ? `mb="${XmiUtils.escapeXml(connName)}"` : '',
+          finalMb ? `mb="${XmiUtils.escapeXml(finalMb)}"` : '',
         ]
           .filter(Boolean)
           .join(' ');
