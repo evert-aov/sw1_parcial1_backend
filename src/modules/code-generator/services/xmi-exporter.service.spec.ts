@@ -164,4 +164,97 @@ describe('XmiExporterService', () => {
     expect(xml).toContain('<extendedProperties virtualInheritance="0" associationclass="');
     expect(xml).toContain('<labels/>');
   });
+
+  it('should export a Class Analysis diagram with Actor, BCE stereotypes, and custom profiles correctly', () => {
+    const mockDiagram: DiagramAstData = {
+      name: 'AnalisisCU02',
+      diagramType: 'class_analysis',
+      nodes: [
+        {
+          id: 'actor_anfitrion',
+          name: 'Ingeniero Anfitrión',
+          nodeType: 'actor',
+          position: { x: 50, y: 100 },
+          width: 65,
+          height: 95,
+          attributes: [],
+          methods: [],
+        },
+        {
+          id: 'node_view',
+          name: 'ProjectView',
+          nodeType: 'boundary',
+          position: { x: 200, y: 80 },
+          width: 180,
+          height: 120,
+          attributes: [],
+          methods: [],
+        },
+        {
+          id: 'node_controller',
+          name: 'ProjectController',
+          nodeType: 'control',
+          position: { x: 450, y: 80 },
+          width: 180,
+          height: 120,
+          attributes: [],
+          methods: [],
+        },
+        {
+          id: 'node_project',
+          name: 'Project',
+          nodeType: 'entity',
+          position: { x: 700, y: 80 },
+          width: 180,
+          height: 120,
+          attributes: [{ name: 'id', type: 'UUID', isPk: true }],
+          methods: [],
+        },
+      ],
+      connections: [
+        {
+          id: 'conn_actor_view',
+          sourceNodeId: 'actor_anfitrion',
+          targetNodeId: 'node_view',
+          type: 'association',
+        },
+        {
+          id: 'conn_view_ctrl',
+          sourceNodeId: 'node_view',
+          targetNodeId: 'node_controller',
+          type: 'association',
+        },
+        {
+          id: 'conn_ctrl_proj',
+          sourceNodeId: 'node_controller',
+          targetNodeId: 'node_project',
+          type: 'association',
+        },
+      ],
+    };
+
+    const xml = service.exportToXmi(mockDiagram);
+
+    // Actor in uml:Model and EA Extension
+    expect(xml).toContain('<packagedElement xmi:type="uml:Actor"');
+    expect(xml).toContain('name="Ingeniero Anfitrión"');
+    expect(xml).toContain('sType="Actor"');
+
+    // BCE Classes with proper EA stereotypes
+    expect(xml).toContain('stereotype="UI"');
+    expect(xml).toContain('stereotype="Controller."');
+    expect(xml).toContain('stereotype="Entity."');
+
+    // Custom profile application and declaration
+    expect(xml).toContain('xmlns:thecustomprofile="http://www.sparxsystems.com/profiles/thecustomprofile/1.0"');
+    expect(xml).toContain('<thecustomprofile:UI base_Class="');
+    expect(xml).toContain('<thecustomprofile:Controller. base_Class="');
+    expect(xml).toContain('<thecustomprofile:Entity. base_Class="');
+    expect(xml).toContain('<uml:Profile');
+
+    // Connectors linking Actor to Boundary
+    expect(xml).toContain('type="Actor"');
+    expect(xml).toContain('type="Class"');
+    expect(xml).toContain('<properties ea_type="Association"');
+  });
 });

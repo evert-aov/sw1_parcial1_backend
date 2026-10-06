@@ -7,6 +7,7 @@ import {
   UmlAttributeData,
   UmlMethodData,
 } from './xmi-exporter.service';
+import { UmlStereotype } from '../../diagrams/entities/uml-stereotype.enum';
 
 @Injectable()
 export class XmiParserService {
@@ -51,7 +52,7 @@ export class XmiParserService {
     }
 
     // 2. Extraer mapas de geometría desde <xmi:Extension><diagrams><diagram><elements>
-    const geometryMap = new Map<string, { left: number; top: number; width: number; height: number }>();
+    const geometryMap = new Map<string, { left: number; top: number; width: number; height: number; color?: string }>();
     const connectorLabelsMap = new Map<string, { name?: string; sMult?: string; tMult?: string }>();
 
     try {
@@ -60,7 +61,10 @@ export class XmiParserService {
       // Si falla la extracción de diagramas, continúa con layout automático
     }
 
-    // 3. Extraer Clases y Elementos
+    // 3. Extraer metadatos de elementos de Enterprise Architect (sType, estereotipos BCE, perfiles)
+    const eaElementMetaMap = this.extractEaElementMeta(xmiRoot);
+
+    // 4. Extraer Clases, Actores y Elementos
     const nodeMap = new Map<string, UmlNodeData>();
     const rawPackagedElements = this.collectPackagedElements(umlModel);
 
@@ -72,7 +76,104 @@ export class XmiParserService {
 
       if (!id) continue;
 
+      // A) Actores UML (Casos de Uso, Análisis de Clases)
+      if (type === 'uml:Actor' || type === 'Actor') {
+        let pos = { x: 80 + (gridIndex % 3) * 280, y: 80 + Math.floor(gridIndex / 3) * 220 };
+        let width = 65;
+        let height = 95;
+
+        if (geometryMap.has(id)) {
+          const g = geometryMap.get(id)!;
+          pos = { x: g.left, y: g.top };
+          if (g.width > 20) width = g.width;
+          if (g.height > 20) height = g.height;
+        }
+
+        const customActorColor = geometryMap.get(id)?.color || eaElementMetaMap.get(id)?.color;
+        const nodeData: UmlNodeData = {
+          id,
+          name: (name || `Actor_${gridIndex + 1}`).trim(),
+          position: pos,
+          width,
+          height,
+          nodeType: 'actor',
+          stereotype: null,
+          color: customActorColor || '#FEF2DD',
+          attributes: [],
+          methods: [],
+          isAnchor: false,
+        };
+
+        nodeMap.set(id, nodeData);
+        gridIndex++;
+        continue;
+      }
+
+      // B) Clases UML y Clases Estereotipadas (BCE / Robustez)
       if (type === 'uml:Class' || type === 'uml:AssociationClass' || type === 'Class') {
+        const meta = eaElementMetaMap.get(id);
+
+        if (meta?.sType === 'Actor') {
+          let pos = { x: 80 + (gridIndex % 3) * 280, y: 80 + Math.floor(gridIndex / 3) * 220 };
+          let width = 65;
+          let height = 95;
+
+          if (geometryMap.has(id)) {
+            const g = geometryMap.get(id)!;
+            pos = { x: g.left, y: g.top };
+            if (g.width > 20) width = g.width;
+            if (g.height > 20) height = g.height;
+          }
+
+          const customActorMetaColor = geometryMap.get(id)?.color || meta?.color;
+          const nodeData: UmlNodeData = {
+            id,
+            name: (name || meta?.name || `Actor_${gridIndex + 1}`).trim(),
+            position: pos,
+            width,
+            height,
+            nodeType: 'actor',
+            stereotype: null,
+            color: customActorMetaColor || '#FEF2DD',
+            attributes: [],
+            methods: [],
+            isAnchor: false,
+          };
+
+          nodeMap.set(id, nodeData);
+          gridIndex++;
+          continue;
+        }
+
+        let nodeType = 'class';
+        let stereotype: string | null = null;
+        const s = (meta?.stereotype || '').toLowerCase().trim();
+
+        if (s === 'entity.') {
+          nodeType = 'class';
+          stereotype = UmlStereotype.ENTITY_DOT;
+        } else if (s === 'controller.') {
+          nodeType = 'class';
+          stereotype = UmlStereotype.CONTROLLER_DOT;
+        } else if (s === 'ui') {
+          nodeType = 'class';
+          stereotype = UmlStereotype.UI;
+        } else if (s === 'boundary') {
+          nodeType = 'boundary';
+          stereotype = UmlStereotype.BOUNDARY;
+        } else if (s === 'control' || s === 'controller') {
+          nodeType = 'control';
+          stereotype = UmlStereotype.CONTROL;
+        } else if (s === 'entity') {
+          nodeType = 'entity';
+          stereotype = UmlStereotype.ENTITY;
+        } else if (meta?.stereotype) {
+          const match = Object.values(UmlStereotype).find(
+            (v) => (v as string).toLowerCase() === s,
+          );
+          stereotype = match || meta.stereotype;
+        }
+
         const attributes = this.extractAttributes(elem);
         const methods = this.extractMethods(elem);
 
@@ -84,16 +185,21 @@ export class XmiParserService {
         if (geometryMap.has(id)) {
           const g = geometryMap.get(id)!;
           pos = { x: g.left, y: g.top };
-          if (g.width > 50) width = g.width;
-          if (g.height > 40) height = g.height;
+          if (g.width > 40) width = g.width;
+          if (g.height > 30) height = g.height;
         }
 
+        const customClassColor = geometryMap.get(id)?.color || meta?.color;
+        const defaultClassColor = (nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? '#DDF4F5' : '#FDFAF3';
         const nodeData: UmlNodeData = {
           id,
-          name: name || `Class_${gridIndex + 1}`,
+          name: (name || meta?.name || `Class_${gridIndex + 1}`).trim(),
           position: pos,
           width,
           height,
+          nodeType,
+          stereotype,
+          color: customClassColor || defaultClassColor,
           attributes,
           methods,
           isAnchor: false,
@@ -104,7 +210,70 @@ export class XmiParserService {
       }
     }
 
-    // 4. Extraer Conexiones (Asociaciones, Generalizaciones, etc.)
+    // C) Elementos declarados en extensión de EA no presentes en packagedElements
+    for (const [eId, meta] of eaElementMetaMap.entries()) {
+      if (!nodeMap.has(eId) && (meta.sType === 'Actor' || meta.sType === 'Class')) {
+        const isActor = meta.sType === 'Actor';
+        let pos = { x: 80 + (gridIndex % 3) * 280, y: 80 + Math.floor(gridIndex / 3) * 220 };
+        let width = isActor ? 65 : 220;
+        let height = isActor ? 95 : 120;
+
+        if (geometryMap.has(eId)) {
+          const g = geometryMap.get(eId)!;
+          pos = { x: g.left, y: g.top };
+          if (g.width > 20) width = g.width;
+          if (g.height > 20) height = g.height;
+        }
+
+        let nodeType = isActor ? 'actor' : 'class';
+        let stereotype: string | null = null;
+        const s = (meta.stereotype || '').toLowerCase().trim();
+
+        if (s === 'entity.') {
+          nodeType = 'class';
+          stereotype = UmlStereotype.ENTITY_DOT;
+        } else if (s === 'controller.') {
+          nodeType = 'class';
+          stereotype = UmlStereotype.CONTROLLER_DOT;
+        } else if (s === 'ui') {
+          nodeType = 'class';
+          stereotype = UmlStereotype.UI;
+        } else if (s === 'boundary') {
+          nodeType = 'boundary';
+          stereotype = UmlStereotype.BOUNDARY;
+        } else if (s === 'control' || s === 'controller') {
+          nodeType = 'control';
+          stereotype = UmlStereotype.CONTROL;
+        } else if (s === 'entity') {
+          nodeType = 'entity';
+          stereotype = UmlStereotype.ENTITY;
+        } else if (meta.stereotype) {
+          const match = Object.values(UmlStereotype).find(
+            (v) => (v as string).toLowerCase() === s,
+          );
+          stereotype = match || meta.stereotype;
+        }
+
+        const customExtColor = geometryMap.get(eId)?.color || meta?.color;
+        const defaultExtColor = isActor ? '#FEF2DD' : ((nodeType === 'boundary' || nodeType === 'control' || nodeType === 'entity') ? '#DDF4F5' : '#FDFAF3');
+        nodeMap.set(eId, {
+          id: eId,
+          name: (meta.name || (isActor ? `Actor_${gridIndex + 1}` : `Class_${gridIndex + 1}`)).trim(),
+          position: pos,
+          width,
+          height,
+          nodeType,
+          stereotype,
+          color: customExtColor || defaultExtColor,
+          attributes: [],
+          methods: [],
+          isAnchor: false,
+        });
+        gridIndex++;
+      }
+    }
+
+    // 5. Extraer Conexiones (Asociaciones, Generalizaciones, etc.)
     const connections: UmlConnectionData[] = [];
     const connectionSet = new Set<string>();
 
@@ -146,8 +315,18 @@ export class XmiParserService {
     // D) Reconstruir tablas intermedias / Association Classes (ancla y enlace discontinuo)
     this.resolveAssociationClasses(xmiRoot, rawPackagedElements, nodeMap, connections, connectionSet);
 
+    // Determinar tipo de diagrama inferido
+    let hasActor = false;
+    let hasBce = false;
+    for (const node of nodeMap.values()) {
+      if (node.nodeType === 'actor') hasActor = true;
+      if (node.nodeType === 'boundary' || node.nodeType === 'control' || node.nodeType === 'entity') hasBce = true;
+    }
+    const diagramType = (hasActor || hasBce) ? 'class_analysis' : 'class';
+
     return {
       name: diagramName,
+      diagramType,
       nodes: Array.from(nodeMap.values()),
       connections,
       defaultLineStyle: 'segment',
@@ -450,9 +629,64 @@ export class XmiParserService {
     return conns;
   }
 
+  private extractEaElementMeta(xmiRoot: any): Map<string, { sType?: string; stereotype?: string; name?: string; color?: string }> {
+    const metaMap = new Map<string, { sType?: string; stereotype?: string; name?: string; color?: string }>();
+    const ext = xmiRoot['xmi:Extension'] || xmiRoot['Extension'];
+    if (!ext) return metaMap;
+
+    const elements = ext['elements']?.['element'];
+    if (elements) {
+      const list = Array.isArray(elements) ? elements : [elements];
+      for (const el of list) {
+        const idref = el['@_xmi:idref'] || el['@_id'];
+        if (!idref) continue;
+        const props = el['properties'];
+        const sType = props ? props['@_sType'] : undefined;
+        const stereotype = props ? props['@_stereotype'] : undefined;
+        const name = el['@_name'];
+
+        let color: string | undefined;
+        const styleElem = el['style'];
+        const appearance = styleElem ? styleElem['@_appearance'] : undefined;
+        if (appearance) {
+          const match = appearance.match(/BackColor=(-?\d+)/);
+          if (match && match[1] !== '-1' && match[1] !== '0') {
+            const val = parseInt(match[1], 10);
+            if (!isNaN(val) && val > 0) {
+              color = this.eaColorToHex(val);
+            }
+          }
+        }
+
+        metaMap.set(idref, { sType, stereotype, name, color });
+      }
+    }
+
+    // Perfiles personalizados de EA (ej: <thecustomprofile:Entity. base_Class="..."/>)
+    for (const key of Object.keys(xmiRoot)) {
+      if (key.includes(':')) {
+        const tagParts = key.split(':');
+        const tagStereotype = tagParts[1];
+        const entries = Array.isArray(xmiRoot[key]) ? xmiRoot[key] : [xmiRoot[key]];
+        for (const entry of entries) {
+          if (entry && typeof entry === 'object') {
+            const baseClass = entry['@_base_Class'];
+            if (baseClass) {
+              const existing = metaMap.get(baseClass) || {};
+              existing.stereotype = existing.stereotype || tagStereotype;
+              metaMap.set(baseClass, existing);
+            }
+          }
+        }
+      }
+    }
+
+    return metaMap;
+  }
+
   private extractDiagramGeometry(
     xmiRoot: any,
-    geometryMap: Map<string, { left: number; top: number; width: number; height: number }>,
+    geometryMap: Map<string, { left: number; top: number; width: number; height: number; color?: string }>,
     connectorLabelsMap: Map<string, { name?: string; sMult?: string; tMult?: string }>,
   ): void {
     const ext = xmiRoot['xmi:Extension'] || xmiRoot['Extension'];
@@ -477,6 +711,18 @@ export class XmiParserService {
     for (const elem of rawList) {
       const subject = elem['@_subject'];
       const geometry = elem['@_geometry'];
+      const style = elem['@_style'];
+
+      let color: string | undefined;
+      if (style) {
+        const bcolMatch = style.match(/BCol=(-?\d+)/);
+        if (bcolMatch && bcolMatch[1] !== '-1' && bcolMatch[1] !== '0') {
+          const val = parseInt(bcolMatch[1], 10);
+          if (!isNaN(val) && val > 0) {
+            color = this.eaColorToHex(val);
+          }
+        }
+      }
 
       if (subject && geometry) {
         // Parsear: Left=54;Top=21;Right=168;Bottom=112;
@@ -494,8 +740,9 @@ export class XmiParserService {
           geometryMap.set(subject, {
             left: Math.max(20, left),
             top: Math.max(20, top),
-            width: Math.max(160, right - left),
-            height: Math.max(60, bottom - top),
+            width: Math.max(20, right - left),
+            height: Math.max(20, bottom - top),
+            color,
           });
         }
       }
@@ -505,6 +752,8 @@ export class XmiParserService {
   private extractMultiplicity(endElem: any): string {
     const lowerElem = endElem['lowerValue'];
     const upperElem = endElem['upperValue'];
+
+    if (!lowerElem && !upperElem) return '';
 
     const lower = lowerElem ? (lowerElem['@_value'] !== undefined ? String(lowerElem['@_value']) : '1') : '';
     const upper = upperElem ? (upperElem['@_value'] !== undefined ? String(upperElem['@_value']) : '1') : '';
@@ -623,8 +872,8 @@ export class XmiParserService {
             sourceId: `${pair.sourceId}_right`,
             targetId: `${pair.targetId}_left`,
             type: 'association',
-            sourceMultiplicity: '*',
-            targetMultiplicity: '*',
+            sourceMultiplicity: '',
+            targetMultiplicity: '',
             lineStyle: 'straight',
           };
           connectionSet.add(newConnId);
@@ -677,5 +926,12 @@ export class XmiParserService {
         });
       }
     }
+  }
+
+  private eaColorToHex(val: number): string {
+    const r = val & 0xFF;
+    const g = (val >> 8) & 0xFF;
+    const b = (val >> 16) & 0xFF;
+    return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
   }
 }

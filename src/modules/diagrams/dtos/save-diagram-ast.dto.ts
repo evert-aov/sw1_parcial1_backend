@@ -9,9 +9,11 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DiagramType } from '../entities/diagram.entity';
+import { UmlStereotype } from '../entities/uml-stereotype.enum';
+import { UmlNodeType } from '../entities/uml-node-type.enum';
 
 export class UmlAttributeDto {
   @ApiProperty({ example: 'id' })
@@ -56,6 +58,31 @@ export class UmlAttributeDto {
   @ValidateIf((_, val) => val !== null && val !== undefined)
   @IsString()
   default?: string | null = null;
+
+  @ApiPropertyOptional({ example: '+' })
+  @IsOptional()
+  @IsString()
+  visibility?: string;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  isPk?: boolean;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  isFk?: boolean;
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  isNullable?: boolean;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  isUnique?: boolean;
 }
 
 export class UmlMethodDto {
@@ -78,6 +105,11 @@ export class UmlMethodDto {
   @IsOptional()
   @IsNumber()
   orderIndex?: number = 0;
+
+  @ApiPropertyOptional({ example: '+' })
+  @IsOptional()
+  @IsString()
+  visibility?: string;
 }
 
 export class UmlNodeDto {
@@ -125,15 +157,72 @@ export class UmlNodeDto {
   @IsString()
   assocMainConnId?: string | null;
 
-  @ApiPropertyOptional({ example: 'class', default: 'class' })
+  @ApiPropertyOptional({ enum: UmlNodeType, example: UmlNodeType.CLASS, default: UmlNodeType.CLASS })
   @IsOptional()
-  @IsString()
-  nodeType?: string = 'class';
+  @Transform(({ value }) => {
+    if (value === null || value === undefined || value === '') return UmlNodeType.CLASS;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      const lower = trimmed.toLowerCase();
+      if (lower === 'class') return UmlNodeType.CLASS;
+      if (lower === 'actor') return UmlNodeType.ACTOR;
+      if (lower === 'use_case' || lower === 'usecase') return UmlNodeType.USE_CASE;
+      if (lower === 'package') return UmlNodeType.PACKAGE;
+      if (lower === 'boundary') return UmlNodeType.BOUNDARY;
+      if (lower === 'control') return UmlNodeType.CONTROL;
+      if (lower === 'entity') return UmlNodeType.ENTITY;
+      if (lower === 'lifeline') return UmlNodeType.LIFELINE;
+      if (lower === 'component') return UmlNodeType.COMPONENT;
+      if (lower === 'node') return UmlNodeType.NODE;
+      if (lower === 'device') return UmlNodeType.DEVICE;
+      if (
+        lower === 'executionenvironment' ||
+        lower === 'exec_env' ||
+        lower === 'execution_environment' ||
+        lower === 'execution-environment'
+      )
+        return UmlNodeType.EXECUTION_ENVIRONMENT;
+      if (lower === 'boundary_box' || lower === 'layer' || lower === 'boundarybox')
+        return UmlNodeType.BOUNDARY_BOX;
+      const match = Object.values(UmlNodeType).find(
+        (v) => (v as string).toLowerCase() === lower,
+      );
+      if (match) return match;
+      return trimmed;
+    }
+    return value;
+  })
+  @IsEnum(UmlNodeType, {
+    message: `nodeType must be a valid UmlNodeType enum value (${Object.values(UmlNodeType).join(', ')})`,
+  })
+  nodeType?: UmlNodeType = UmlNodeType.CLASS;
 
-  @ApiPropertyOptional({ example: 'subsystem', nullable: true, default: null })
+  @ApiPropertyOptional({ enum: UmlStereotype, example: UmlStereotype.UI, nullable: true, default: null })
   @IsOptional()
-  @IsString()
-  stereotype?: string | null = null;
+  @Transform(({ value }) => {
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) return null;
+      if (trimmed.toUpperCase() === 'UI') return UmlStereotype.UI;
+      const lower = trimmed.toLowerCase();
+      if (lower === 'entity.') return UmlStereotype.ENTITY_DOT;
+      if (lower === 'controller.') return UmlStereotype.CONTROLLER_DOT;
+      if (lower === 'controller') return UmlStereotype.CONTROL;
+      if (lower === 'boundary.') return UmlStereotype.BOUNDARY;
+      const match = Object.values(UmlStereotype).find(
+        (v) => (v as string).toLowerCase() === lower,
+      );
+      if (match) return match;
+      return trimmed;
+    }
+    return value;
+  })
+  @ValidateIf((_, val) => val !== null && val !== undefined)
+  @IsEnum(UmlStereotype, {
+    message: `stereotype must be a valid UmlStereotype enum value (${Object.values(UmlStereotype).join(', ')})`,
+  })
+  stereotype?: UmlStereotype | string | null = null;
 
   @ApiPropertyOptional({ type: [UmlAttributeDto] })
   @IsOptional()

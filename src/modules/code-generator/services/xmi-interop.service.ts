@@ -11,6 +11,8 @@ import { YjsSyncService } from '../../projects/services/yjs-sync.service';
 import {
   ImportXmiDto,
 } from '../dtos/xmi-interop.dto';
+import { UmlNodeType } from '../../diagrams/entities/uml-node-type.enum';
+import { UmlStereotype } from '../../diagrams/entities/uml-stereotype.enum';
 
 @Injectable()
 export class XmiInteropService {
@@ -70,13 +72,17 @@ export class XmiInteropService {
 
     const astData: DiagramAstData = {
       name: diagram.name,
+      diagramType: diagram.type,
       defaultLineStyle: diagram.defaultLineStyle || 'segment',
       nodes: (diagram.nodes || []).map(n => ({
         id: n.id,
         name: n.name,
+        nodeType: n.nodeType,
+        stereotype: n.stereotype,
+        color: n.color,
         position: { x: Number(n.positionX), y: Number(n.positionY) },
-        width: n.width || 220,
-        height: n.height || 120,
+        width: n.width || (n.nodeType === 'actor' ? 65 : 220),
+        height: n.height || (n.nodeType === 'actor' ? 95 : 120),
         attributes: (n.attributes || []).map((a, idx) => ({
           name: a.name,
           type: a.type,
@@ -138,13 +144,17 @@ export class XmiInteropService {
 
       await this.diagramService.saveAst(dto.diagramId, {
         defaultLineStyle: ast.defaultLineStyle || 'segment',
+        type: (ast.diagramType as any) || undefined,
         nodes: ast.nodes.map(n => ({
           id: n.id,
           name: n.name,
+          nodeType: (n.nodeType as UmlNodeType) || UmlNodeType.CLASS,
+          stereotype: (n.stereotype as UmlStereotype) || null,
+          color: n.color || (n.nodeType === 'actor' ? '#FEF2DD' : null),
           positionX: Number(n.position?.x ?? 50),
           positionY: Number(n.position?.y ?? 50),
-          width: n.width || 220,
-          height: n.height || 120,
+          width: n.width || (n.nodeType === 'actor' ? 65 : 220),
+          height: n.height || (n.nodeType === 'actor' ? 95 : 120),
           attributes: (n.attributes || []).map((a, i) => ({
             name: a.name,
             type: a.type,
@@ -167,8 +177,8 @@ export class XmiInteropService {
           targetId: c.targetId || `${c.targetNodeId}_left`,
           type: c.type,
           name: c.name || null,
-          sourceMultiplicity: c.sourceMultiplicity || '1',
-          targetMultiplicity: c.targetMultiplicity || '0..*',
+          sourceMultiplicity: c.sourceMultiplicity || '',
+          targetMultiplicity: c.targetMultiplicity || '',
           lineStyle: c.lineStyle || 'segment',
           assocAnchorNodeId: c.assocAnchorNodeId || null,
         })),
@@ -184,6 +194,7 @@ export class XmiInteropService {
       const createdEntity = this.diagramRepo.create({
         projectId: dto.projectId,
         name: dto.diagramName || ast.name || 'Diagrama Importado XMI',
+        type: (ast.diagramType as any) || undefined,
         defaultLineStyle: ast.defaultLineStyle || 'segment',
         version: '1.0.0',
       });
@@ -191,13 +202,17 @@ export class XmiInteropService {
 
       await this.diagramService.saveAst(created.id, {
         defaultLineStyle: ast.defaultLineStyle || 'segment',
+        type: (ast.diagramType as any) || undefined,
         nodes: ast.nodes.map(n => ({
           id: n.id,
           name: n.name,
+          nodeType: (n.nodeType as UmlNodeType) || UmlNodeType.CLASS,
+          stereotype: (n.stereotype as UmlStereotype) || null,
+          color: n.color || (n.nodeType === 'actor' ? '#FEF2DD' : null),
           positionX: Number(n.position?.x ?? 50),
           positionY: Number(n.position?.y ?? 50),
-          width: n.width || 220,
-          height: n.height || 120,
+          width: n.width || (n.nodeType === 'actor' ? 65 : 220),
+          height: n.height || (n.nodeType === 'actor' ? 95 : 120),
           attributes: (n.attributes || []).map((a, i) => ({
             name: a.name,
             type: a.type,
@@ -220,8 +235,8 @@ export class XmiInteropService {
           targetId: c.targetId || `${c.targetNodeId}_left`,
           type: c.type,
           name: c.name || null,
-          sourceMultiplicity: c.sourceMultiplicity || '1',
-          targetMultiplicity: c.targetMultiplicity || '0..*',
+          sourceMultiplicity: c.sourceMultiplicity || '',
+          targetMultiplicity: c.targetMultiplicity || '',
           lineStyle: c.lineStyle || 'segment',
           assocAnchorNodeId: c.assocAnchorNodeId || null,
         })),

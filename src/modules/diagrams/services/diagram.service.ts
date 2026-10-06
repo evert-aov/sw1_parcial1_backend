@@ -115,6 +115,11 @@ export class DiagramService {
     }
 
     await this.dataSource.transaction(async (manager) => {
+      // Bloquear concurrent saves sobre este diagrama para evitar condiciones de carrera (PK duplicada)
+      try {
+        await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`diagram_${id}`]);
+      } catch (_) {}
+
       // 1. Limpiar conexiones y nodos existentes del diagrama
       await manager.delete(UmlConnection, { diagramId: id });
 
@@ -196,8 +201,18 @@ export class DiagramService {
               name: attr.name,
               type: attr.type,
               orderIndex: attr.orderIndex !== undefined ? attr.orderIndex : index,
-              nullable: attr.nullable !== undefined ? attr.nullable : true,
-              unique: attr.unique !== undefined ? attr.unique : false,
+              nullable:
+                attr.nullable !== undefined
+                  ? attr.nullable
+                  : attr.isNullable !== undefined
+                  ? attr.isNullable
+                  : true,
+              unique:
+                attr.unique !== undefined
+                  ? attr.unique
+                  : attr.isUnique !== undefined
+                  ? attr.isUnique
+                  : false,
               length: attr.length !== undefined ? attr.length : 255,
               defaultValue:
                 attr.defaultValue !== undefined
@@ -236,7 +251,25 @@ export class DiagramService {
           }
         }
 
+        // Verificar colisiones con conexiones de OTROS diagramas en la base de datos
+        const incomingConnIds = dedupedConnDtos.map((c) => c.id);
+        const connIdRemap = new Map<string, string>();
+        if (incomingConnIds.length > 0) {
+          try {
+            const existingConnMatches = await manager.find(UmlConnection, {
+              where: incomingConnIds.map((cId) => ({ id: cId })),
+            });
+            const foreignConnCollisions = (existingConnMatches || []).filter((fc) => fc.diagramId !== id);
+            for (const collision of foreignConnCollisions) {
+              const newUniqueId = `${collision.id}_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+              connIdRemap.set(collision.id, newUniqueId);
+              this.logger.warn(`[DiagramService.saveAst] Conn ID colisionaba con otro diagrama. Reasignado: ${collision.id} -> ${newUniqueId}`);
+            }
+          } catch (_) {}
+        }
+
         const connections = dedupedConnDtos.map((connDto) => {
+          const effectiveConnId = connIdRemap.get(connDto.id) || connDto.id;
           let sNodeId = connDto.sourceNodeId;
           let tNodeId = connDto.targetNodeId;
           let sId = connDto.sourceId;
@@ -254,7 +287,7 @@ export class DiagramService {
           }
 
           return manager.create(UmlConnection, {
-            id: connDto.id,
+            id: effectiveConnId,
             diagramId: id,
             sourceNodeId: sNodeId,
             targetNodeId: tNodeId,

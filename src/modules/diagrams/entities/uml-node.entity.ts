@@ -10,6 +10,10 @@ import type { Diagram } from './diagram.entity';
 import type { UmlAttribute } from './uml-attribute.entity';
 import type { UmlMethod } from './uml-method.entity';
 import type { UmlConnection } from './uml-connection.entity';
+import { UmlStereotype } from './uml-stereotype.enum';
+import { UmlNodeType } from './uml-node-type.enum';
+
+export { UmlStereotype, UmlNodeType };
 
 @Entity('uml_nodes')
 export class UmlNode {
@@ -34,7 +38,7 @@ export class UmlNode {
   @Column({ type: 'int', nullable: true })
   height: number | null;
 
-  @Column({ type: 'varchar', length: 50, nullable: true, default: '#FFFDDD' })
+  @Column({ type: 'varchar', length: 50, nullable: true, default: '#FDFAF3' })
   color: string | null;
 
   @Column({ name: 'is_anchor', type: 'boolean', default: false })
@@ -43,11 +47,11 @@ export class UmlNode {
   @Column({ name: 'assoc_main_conn_id', type: 'varchar', length: 100, nullable: true })
   assocMainConnId: string | null;
 
-  @Column({ name: 'node_type', type: 'varchar', length: 30, default: 'class' })
-  nodeType: string;
+  @Column({ name: 'node_type', type: 'varchar', length: 30, default: UmlNodeType.CLASS })
+  nodeType: UmlNodeType | string;
 
   @Column({ type: 'varchar', length: 50, nullable: true, default: null })
-  stereotype: string | null;
+  stereotype: UmlStereotype | string | null;
 
   @Column({ type: 'jsonb', default: () => "'[]'", nullable: true })
   activations: any[];

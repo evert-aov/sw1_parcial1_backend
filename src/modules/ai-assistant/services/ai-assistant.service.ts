@@ -757,7 +757,7 @@ REGLAS DE ORO:
    A) COMPONENTES (nodeType: "component"):
       - Representan componentes de software ejecutables, archivos de código, controladores, servicios, módulos, librerías, scripts o tablas lógicas (ej. "main.ts", "ApiRest", "@foblex/flow", "TypeORM", "schema.sql", "users", "xmi-export.xml").
       - Propiedad "nodeType": "component".
-      - Propiedad "stereotype": refleja su rol en la arquitectura: "file", "service", "library", "table", "script", "Report", "subsystem", "process", "specification", o null.
+      - Propiedad "stereotype": refleja su rol en la arquitectura: "file", "service", "library", "table", "script", "report", "subsystem", "process", "specification", o null.
       - Dimensiones estándar: "width": 190, "height": 70.
       - Atributos y Métodos: pueden incluir puertos, interfaces o dejarse vacíos [].
 
@@ -989,6 +989,7 @@ REGLAS DE ORO:
       - Métodos u operaciones con parámetros y retorno: [{"name": "calcularTotal", "parameters": "descuento: Double", "returnType": "Double"}]
       - Dimensiones: "width": 220, "height": 160.
       - Color: "#FFFDDD".
+      - Estereotipos opcionales permitidos: "UI" (Boundary / Vista), "control" (Controlador), "entity" (Entidad) o null.
    B) ACTORES (nodeType: "actor"):
       - Representan roles humanos (ej: "Administrador", "Cliente", "Cajero") o sistemas externos que interactúan con las clases del sistema.
       - Dimensiones: "width": 65, "height": 95.

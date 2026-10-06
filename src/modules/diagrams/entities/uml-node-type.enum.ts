@@ -1,0 +1,31 @@
+export enum UmlNodeType {
+  CLASS = 'class',
+  ACTOR = 'actor',
+  USE_CASE = 'use_case',
+  PACKAGE = 'package',
+  BOUNDARY = 'boundary',
+  CONTROL = 'control',
+  ENTITY = 'entity',
+  LIFELINE = 'lifeline',
+  COMPONENT = 'component',
+  NODE = 'node',
+  DEVICE = 'device',
+  EXECUTION_ENVIRONMENT = 'executionEnvironment',
+  BOUNDARY_BOX = 'boundary_box',
+}
+
+export const UML_NODE_DEFAULT_COLORS: Record<UmlNodeType, string> = {
+  [UmlNodeType.CLASS]: '#FDFAF3',
+  [UmlNodeType.ACTOR]: '#FEF2DD',
+  [UmlNodeType.USE_CASE]: '#FEF2DD',
+  [UmlNodeType.PACKAGE]: '#FAF1EC',
+  [UmlNodeType.COMPONENT]: '#FAF1EC',
+  [UmlNodeType.BOUNDARY_BOX]: '#FAF1EC',
+  [UmlNodeType.LIFELINE]: '#DDF4F5',
+  [UmlNodeType.BOUNDARY]: '#DDF4F5',
+  [UmlNodeType.CONTROL]: '#DDF4F5',
+  [UmlNodeType.ENTITY]: '#DDF4F5',
+  [UmlNodeType.DEVICE]: '#F3FAF7',
+  [UmlNodeType.NODE]: '#F3FAF7',
+  [UmlNodeType.EXECUTION_ENVIRONMENT]: '#CDE5F5',
+};

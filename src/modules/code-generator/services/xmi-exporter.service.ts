@@ -22,6 +22,9 @@ export interface UmlNodeData {
   position: { x: number; y: number };
   width?: number;
   height?: number;
+  nodeType?: string;
+  stereotype?: string | null;
+  color?: string | null;
   attributes?: UmlAttributeData[];
   methods?: UmlMethodData[];
   isAnchor?: boolean;
@@ -44,6 +47,7 @@ export interface UmlConnectionData {
 
 export interface DiagramAstData {
   name: string;
+  diagramType?: string;
   nodes: UmlNodeData[];
   connections: UmlConnectionData[];
   defaultLineStyle?: string;
@@ -171,14 +175,93 @@ export class XmiExporterService {
     eaElementsXml += `\t\t\t\t<flags iscontrolled="0" isprotected="0" batchsave="0" batchload="0" usedtd="0" logxml="0" packageFlags="VICON=3;"/>\n`;
     eaElementsXml += `\t\t\t</element>\n`;
 
-    // Procesar cada clase
+    // Procesar cada elemento (clase o actor)
     let seqno = 1;
+    const profileApplications: { eaId: string; stereotype: string }[] = [];
+
     for (const node of visibleNodes) {
       const eaId = nodeEaIdMap.get(node.id)!;
       const duid = nodeDuidMap.get(node.id)!;
+      const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
 
+      if (isActor) {
+        // A) PackagedElement Actor en <uml:Model>
+        umlPackagedElements += `\t\t\t<packagedElement xmi:type="uml:Actor" xmi:id="${eaId}" name="${this.escapeXml(node.name)}" visibility="public"/>\n`;
+
+        // Elemento Actor en EA Extension
+        const localId = nodeLocalIdMap.get(node.id) || seqno;
+        const actorConns = validConnections.filter(c => {
+          const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+          const t = c.targetNodeId || c.targetId?.replace(/_(top|bottom|left|right)$/, '');
+          return s === node.id || t === node.id;
+        });
+
+        let actorLinksXml = '';
+        if (actorConns.length > 0) {
+          actorLinksXml = `\t\t\t\t<links>\n`;
+          for (const cc of actorConns) {
+            const cId = connEaIdMap.get(cc.id)!;
+            const s = cc.sourceNodeId || cc.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+            const t = cc.targetNodeId || cc.targetId?.replace(/_(top|bottom|left|right)$/, '');
+            const sEaId = nodeEaIdMap.get(s)!;
+            const tEaId = nodeEaIdMap.get(t)!;
+            const relName = cc.type === 'generalization' ? 'Generalization' : 'Association';
+            actorLinksXml += `\t\t\t\t\t<${relName} xmi:id="${cId}" start="${sEaId}" end="${tEaId}"/>\n`;
+          }
+          actorLinksXml += `\t\t\t\t</links>\n`;
+        }
+
+        eaElementsXml += `\t\t\t<element xmi:idref="${eaId}" xmi:type="uml:Actor" name="${this.escapeXml(node.name)}" scope="public">\n`;
+        eaElementsXml += `\t\t\t\t<model package="EAPK_${pkgGuid}" tpos="0" ea_localid="${localId}" ea_eleType="element"/>\n`;
+        eaElementsXml += `\t\t\t\t<properties isSpecification="false" sType="Actor" nType="0" scope="public" isRoot="false" isLeaf="false" isAbstract="false"/>\n`;
+        eaElementsXml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${now}" modified="${now}" complexity="1" status="Proposed"/>\n`;
+        const eaActorColor = this.hexToEaColor(node.color || '#FEF2DD');
+        const actorBcolStr = eaActorColor !== -1 ? `BCol=${eaActorColor};` : 'BCol=-1;';
+        eaElementsXml += `\t\t\t\t<code gentype="&lt;none&gt;"/>\n`;
+        eaElementsXml += `\t\t\t\t<style appearance="BackColor=${eaActorColor};BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
+        eaElementsXml += `\t\t\t\t<tags/>\n`;
+        eaElementsXml += `\t\t\t\t<xrefs/>\n`;
+        eaElementsXml += `\t\t\t\t<extendedProperties tagged="0" package_name="${this.escapeXml(packageName)}"/>\n`;
+        if (actorLinksXml) {
+          eaElementsXml += actorLinksXml;
+        }
+        eaElementsXml += `\t\t\t</element>\n`;
+
+        // Coordenadas geométricas del actor
+        const left = Math.max(20, Math.round(node.position?.x || 50));
+        const top = Math.max(20, Math.round(node.position?.y || 50));
+        const width = Math.max(30, Math.round(node.width || 65));
+        const height = Math.max(50, Math.round(node.height || 95));
+        const right = left + width;
+        const bottom = top + height;
+
+        eaDiagramElementsXml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};NSL=0;${actorBcolStr}BFol=-1;LCol=-1;LWth=-1;fontsz=0;bold=0;black=0;italic=0;ul=0;charset=0;pitch=0;"/>\n`;
+        seqno++;
+        continue;
+      }
+
+      // B) Nodos de clase o clase estereotipada
       const isAssocClass = assocNodeToMainConn.has(node.id);
       const pkgType = isAssocClass ? 'uml:AssociationClass' : 'uml:Class';
+
+      // Resolución de estereotipo (BCE: boundary -> UI, control -> Controller., entity -> Entity.)
+      let eaStereotype = '';
+      const rawStereo = (node.stereotype || '').toLowerCase().trim();
+      const rawType = (node.nodeType || '').toLowerCase().trim();
+
+      if (rawType === 'boundary' || rawStereo === 'boundary' || rawStereo === 'ui') {
+        eaStereotype = 'UI';
+      } else if (rawType === 'control' || rawStereo === 'control' || rawStereo.includes('controller')) {
+        eaStereotype = 'Controller.';
+      } else if (rawType === 'entity' || rawStereo === 'entity' || rawStereo.includes('entity')) {
+        eaStereotype = 'Entity.';
+      } else if (node.stereotype) {
+        eaStereotype = node.stereotype.trim();
+      }
+
+      if (eaStereotype) {
+        profileApplications.push({ eaId, stereotype: eaStereotype });
+      }
 
       // PackagedElement en <uml:Model>
       umlPackagedElements += `\t\t\t<packagedElement xmi:type="${pkgType}" xmi:id="${eaId}" name="${this.escapeXml(node.name)}" visibility="public">\n`;
@@ -290,13 +373,17 @@ export class XmiExporterService {
       const mainConnEaId = mainConnId ? connEaIdMap.get(mainConnId) : null;
       const conIdAttr = (isAssocClass && mainConnEaId) ? ` conID="${mainConnEaId}"` : '';
       const localId = nodeLocalIdMap.get(node.id) || seqno;
+      const stereoAttr = eaStereotype ? ` stereotype="${this.escapeXml(eaStereotype)}"` : '';
 
       eaElementsXml += `\t\t\t<element xmi:idref="${eaId}" xmi:type="uml:Class" name="${this.escapeXml(node.name)}" scope="public">\n`;
       eaElementsXml += `\t\t\t\t<model package="EAPK_${pkgGuid}" tpos="0" ea_localid="${localId}" ea_eleType="element"/>\n`;
-      eaElementsXml += `\t\t\t\t<properties isSpecification="false" sType="Class" nType="${nType}" scope="public" isRoot="false" isLeaf="false" isAbstract="false" isActive="false"/>\n`;
+      eaElementsXml += `\t\t\t\t<properties isSpecification="false" sType="Class" nType="${nType}" scope="public"${stereoAttr} isRoot="false" isLeaf="false" isAbstract="false" isActive="false"/>\n`;
       eaElementsXml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${now}" modified="${now}" complexity="1" status="Proposed"/>\n`;
+      const defaultClassColor = (rawType === 'boundary' || rawStereo === 'ui' || rawType === 'control' || rawStereo === 'controller.' || rawType === 'entity' || rawStereo === 'entity.') ? '#DDF4F5' : '#FDFAF3';
+      const eaClassColor = this.hexToEaColor(node.color || defaultClassColor);
+      const classBcolStr = eaClassColor !== -1 ? `BCol=${eaClassColor};` : 'BCol=-1;';
       eaElementsXml += `\t\t\t\t<code product_name="Java" gentype="Java"/>\n`;
-      eaElementsXml += `\t\t\t\t<style appearance="BackColor=-1;BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
+      eaElementsXml += `\t\t\t\t<style appearance="BackColor=${eaClassColor};BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
       eaElementsXml += `\t\t\t\t<tags/>\n`;
       eaElementsXml += `\t\t\t\t<xrefs/>\n`;
       eaElementsXml += `\t\t\t\t<extendedProperties tagged="0" package_name="${this.escapeXml(packageName)}"${conIdAttr}/>\n`;
@@ -342,7 +429,7 @@ export class XmiExporterService {
       const right = left + width;
       const bottom = top + height;
 
-      eaDiagramElementsXml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};"/>\n`;
+      eaDiagramElementsXml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${classBcolStr}"/>\n`;
       seqno++;
     }
 
@@ -373,11 +460,11 @@ export class XmiExporterService {
       const assocLocalId = assocNodeId ? nodeLocalIdMap.get(assocNodeId) : null;
 
       let eaRelType = this.mapToEaRelationshipType(conn.type);
-      const aggregationType = conn.type === 'composition' ? 'composite' : conn.type === 'aggregation' ? 'shared' : 'none';
+      const isAnyActor = sourceNode?.nodeType === 'actor' || targetNode?.nodeType === 'actor' ||
+                         sourceNode?.id?.startsWith('actor_') || targetNode?.id?.startsWith('actor_');
+      const aggregationType = isAnyActor ? 'none' : (conn.type === 'composition' ? 'composite' : conn.type === 'aggregation' ? 'shared' : 'none');
 
       // 1. PackagedElement de Asociación en <uml:Model> (para associations, aggregations, compositions)
-      // OJO: Si la conexión pertenece a una AssociationClass, NO emitir <packagedElement xmi:type="uml:Association">
-      // ya que <packagedElement xmi:type="uml:AssociationClass"> ya la define en <uml:Model>.
       if (conn.type !== 'generalization' && !isAssocConnector) {
         const dstPropId = `EAID_dst_${this.generateGuid().substring(0, 8)}`;
         const srcPropId = `EAID_src_${this.generateGuid().substring(0, 8)}`;
@@ -422,15 +509,18 @@ export class XmiExporterService {
         labelsXml = `\t\t\t\t<labels ${labelsAttrs}/>\n`;
       }
 
+      const sModelType = (sourceNode?.nodeType === 'actor' || sourceNode?.id?.startsWith('actor_')) ? 'Actor' : 'Class';
+      const tModelType = (targetNode?.nodeType === 'actor' || targetNode?.id?.startsWith('actor_')) ? 'Actor' : 'Class';
+
       // 2. Conector en <xmi:Extension><connectors>
       eaConnectorsXml += `\t\t\t<connector xmi:idref="${connEaId}">\n`;
       eaConnectorsXml += `\t\t\t\t<source xmi:idref="${sourceEaId}">\n`;
-      eaConnectorsXml += `\t\t\t\t\t<model ea_localid="${sourceLocalId}" type="Class" name="${this.escapeXml(sName)}"/>\n`;
+      eaConnectorsXml += `\t\t\t\t\t<model ea_localid="${sourceLocalId}" type="${sModelType}" name="${this.escapeXml(sName)}"/>\n`;
       eaConnectorsXml += `\t\t\t\t\t<role visibility="Public" targetScope="instance"/>\n`;
       eaConnectorsXml += `\t\t\t\t\t<type ${sMult ? `multiplicity="${this.escapeXml(sMult)}"` : ''} aggregation="${aggregationType}" containment="Unspecified"/>\n`;
       eaConnectorsXml += `\t\t\t\t</source>\n`;
       eaConnectorsXml += `\t\t\t\t<target xmi:idref="${targetEaId}">\n`;
-      eaConnectorsXml += `\t\t\t\t\t<model ea_localid="${targetLocalId}" type="Class" name="${this.escapeXml(tName)}"/>\n`;
+      eaConnectorsXml += `\t\t\t\t\t<model ea_localid="${targetLocalId}" type="${tModelType}" name="${this.escapeXml(tName)}"/>\n`;
       eaConnectorsXml += `\t\t\t\t\t<role visibility="Public" targetScope="instance"/>\n`;
       eaConnectorsXml += `\t\t\t\t\t<type ${tMult ? `multiplicity="${this.escapeXml(tMult)}"` : ''} aggregation="none" containment="Unspecified"/>\n`;
       eaConnectorsXml += `\t\t\t\t</target>\n`;
@@ -447,13 +537,23 @@ export class XmiExporterService {
     }
 
     // 4. ENSAMBLAR ARCHIVO XML XMI 2.1 COMPLETO
+    const hasCustomProfiles = profileApplications.length > 0;
+    const customNs = hasCustomProfiles ? ' xmlns:thecustomprofile="http://www.sparxsystems.com/profiles/thecustomprofile/1.0"' : '';
+
     let xml = `<?xml version="1.0" encoding="windows-1252"?>\n`;
-    xml += `<xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmi:version="2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1">\n`;
+    xml += `<xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmi:version="2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"${customNs}>\n`;
     xml += `\t<xmi:Documentation exporter="Enterprise Architect" exporterVersion="6.5" exporterID="1716"/>\n`;
     xml += `\t<uml:Model xmi:type="uml:Model" name="EA_Model" visibility="public">\n`;
     xml += `\t\t<packagedElement xmi:type="uml:Package" xmi:id="EAPK_${pkgGuid}" name="${this.escapeXml(packageName)}" visibility="public">\n`;
     xml += umlPackagedElements;
     xml += `\t\t</packagedElement>\n`;
+
+    if (hasCustomProfiles) {
+      for (const app of profileApplications) {
+        xml += `\t\t<thecustomprofile:${app.stereotype} base_Class="${app.eaId}"/>\n`;
+      }
+    }
+
     xml += `\t</uml:Model>\n`;
 
     xml += `\t<xmi:Extension extender="Enterprise Architect" extenderID="6.5">\n`;
@@ -481,7 +581,32 @@ export class XmiExporterService {
     xml += `\t\t\t</packagedElement>\n`;
     xml += `\t\t</primitivetypes>\n`;
 
-    xml += `\t\t<profiles/>\n`;
+    if (hasCustomProfiles) {
+      xml += `\t\t<profiles>\n`;
+      xml += `\t\t\t<uml:Profile xmlns:uml="http://schema.omg.org/spec/UML/2.1/" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmi:version="2.1" xmi:id="thecustomprofile" nsPrefix="thecustomprofile" name="thecustomprofile" metamodelReference="mmref01">\n`;
+      xml += `\t\t\t\t<ownedComment xmi:type="uml:Comment" xmi:id="comment01" annotatedElement="thecustomprofile">\n`;
+      xml += `\t\t\t\t\t<body> Version:1.0</body>\n`;
+      xml += `\t\t\t\t</ownedComment>\n`;
+      xml += `\t\t\t\t<packageImport xmi:id="mmref01">\n`;
+      xml += `\t\t\t\t\t<importedPackage href="http://schema.omg.org/spec/UML/2.1/uml.xml#_0"/>\n`;
+      xml += `\t\t\t\t</packageImport>\n`;
+
+      const uniqueStereos = Array.from(new Set(profileApplications.map(p => p.stereotype)));
+      for (const st of uniqueStereos) {
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Stereotype" xmi:id="${st}" name="${st}">\n`;
+        xml += `\t\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="base_Class_${st}" name="base_Class" association="Class_${st}">\n`;
+        xml += `\t\t\t\t\t\t<type href="http://schema.omg.org/spec/UML/2.1/uml.xml#Class"/>\n`;
+        xml += `\t\t\t\t\t</ownedAttribute>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Extension" xmi:id="Class_${st}" name="A_Class_${st}" memberEnd="extension_${st} base_Class_${st}">\n`;
+        xml += `\t\t\t\t\t<ownedEnd xmi:type="uml:ExtensionEnd" xmi:id="extension_${st}" name="extension_${st}" type="${st}" isComposite="true" lower="0" upper="1" memberEnd="extension_${st} base_Class_${st}"/>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+      }
+      xml += `\t\t\t</uml:Profile>\n`;
+      xml += `\t\t</profiles>\n`;
+    } else {
+      xml += `\t\t<profiles/>\n`;
+    }
     xml += `\t\t<diagrams>\n`;
     xml += `\t\t\t<diagram xmi:id="EAID_${diagramGuid}">\n`;
     xml += `\t\t\t\t<model package="EAPK_${pkgGuid}" localID="1" owner="EAPK_${pkgGuid}" tpos="0"/>\n`;
@@ -617,5 +742,23 @@ export class XmiExporterService {
   private capitalize(str: string): string {
     if (!str) return '';
     return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  private hexToEaColor(hex: string | null | undefined): number {
+    if (!hex || typeof hex !== 'string') return -1;
+    const clean = hex.trim().replace(/^#/, '');
+    if (clean.length !== 6 && clean.length !== 3) return -1;
+    let r = 0, g = 0, b = 0;
+    if (clean.length === 6) {
+      r = parseInt(clean.substring(0, 2), 16);
+      g = parseInt(clean.substring(2, 4), 16);
+      b = parseInt(clean.substring(4, 6), 16);
+    } else {
+      r = parseInt(clean[0] + clean[0], 16);
+      g = parseInt(clean[1] + clean[1], 16);
+      b = parseInt(clean[2] + clean[2], 16);
+    }
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return -1;
+    return r + (g << 8) + (b << 16);
   }
 }

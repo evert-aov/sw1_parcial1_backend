@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Diagram, DiagramType } from '../entities/diagram.entity';
 import { UmlNodeDto, UmlConnectionDto } from './save-diagram-ast.dto';
+import { UmlNodeType } from '../entities/uml-node-type.enum';
+import { UmlStereotype } from '../entities/uml-stereotype.enum';
 
 export class DiagramResponseDto {
   @ApiProperty({ example: '3fa85f64-5717-4562-b3fc-2c963f66afa6' })
@@ -54,8 +56,8 @@ export class DiagramResponseDto {
       color: node.color || null,
       isAnchor: node.isAnchor,
       assocMainConnId: node.assocMainConnId,
-      nodeType: node.nodeType || 'class',
-      stereotype: node.stereotype || null,
+      nodeType: (node.nodeType as UmlNodeType) || UmlNodeType.CLASS,
+      stereotype: (node.stereotype as UmlStereotype) || null,
       activations: node.activations || [],
       attributes: (node.attributes || [])
         .sort((a, b) => a.orderIndex - b.orderIndex)

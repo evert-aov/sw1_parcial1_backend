@@ -54,11 +54,11 @@ export class UmlConnection {
   @Column({ type: 'varchar', length: 100, nullable: true })
   name: string | null;
 
-  @Column({ name: 'source_multiplicity', type: 'varchar', length: 20, default: '1' })
-  sourceMultiplicity: string;
+  @Column({ name: 'source_multiplicity', type: 'varchar', length: 20, default: '', nullable: true })
+  sourceMultiplicity: string | null;
 
-  @Column({ name: 'target_multiplicity', type: 'varchar', length: 20, default: '0..*' })
-  targetMultiplicity: string;
+  @Column({ name: 'target_multiplicity', type: 'varchar', length: 20, default: '', nullable: true })
+  targetMultiplicity: string | null;
 
   @Column({ name: 'assoc_anchor_node_id', type: 'varchar', length: 100, nullable: true })
   assocAnchorNodeId: string | null;

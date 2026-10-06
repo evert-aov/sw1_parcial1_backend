@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { XmiParserService } from './xmi-parser.service';
+import { XmiExporterService } from './xmi-exporter.service';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -129,5 +130,65 @@ describe('XmiParserService', () => {
     const dashedLink = parsed.connections.find(c => c.type === 'association_class');
     expect(dashedLink).toBeDefined();
     expect(dashedLink?.name).toBe('«link»');
+  });
+
+  it('should parse real Enterprise Architect analisis_clase.xml file correctly with Actor, BCE stereotypes and associations', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const filePath = '/mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/docs/ea/ejemplos_xmi/analisis_clase.xml';
+
+    if (fs.existsSync(filePath)) {
+      const xml = fs.readFileSync(filePath, 'utf-8');
+      const parsed = service.parseXmi(xml);
+
+      expect(parsed).toBeDefined();
+      expect(parsed.diagramType).toBe('class_analysis');
+
+      // Debe incluir 6 nodos (1 actor y 5 clases)
+      expect(parsed.nodes.length).toBe(6);
+
+      // 1 Actor
+      const actor = parsed.nodes.find(n => n.nodeType === 'actor');
+      expect(actor).toBeDefined();
+      expect(actor?.name).toContain('Ingeniero Anfitri');
+
+      // Clases del modelo de análisis con sus estereotipos correspondientes (UI, Controller., Entity.)
+      const uiNode = parsed.nodes.find(n => n.name === 'ProjectView');
+      expect(uiNode).toBeDefined();
+      expect(uiNode?.stereotype).toBe('UI');
+
+      const controllerNode = parsed.nodes.find(n => n.name === 'ProjectController');
+      expect(controllerNode).toBeDefined();
+      expect(controllerNode?.stereotype).toBe('Controller.');
+
+      const entityNodes = parsed.nodes.filter(n => n.stereotype === 'Entity.');
+      expect(entityNodes.length).toBe(3);
+      const entityNames = entityNodes.map(n => n.name);
+      expect(entityNames).toContain('Project');
+      expect(entityNames).toContain('Diagram');
+      expect(entityNames).toContain('ProjectMember');
+
+      // 5 Conexiones
+      expect(parsed.connections.length).toBe(5);
+
+      // Conexión entre el Actor y ProjectView (sin multiplicidad ficticia)
+      const actorConn = parsed.connections.find(
+        c => (c.sourceNodeId === actor?.id && c.targetNodeId === uiNode?.id) ||
+             (c.targetNodeId === actor?.id && c.sourceNodeId === uiNode?.id)
+      );
+      expect(actorConn).toBeDefined();
+      expect(actorConn?.sourceMultiplicity).toBeFalsy();
+      expect(actorConn?.targetMultiplicity).toBeFalsy();
+
+      // Roundtrip export and re-import
+      const exporter = new XmiExporterService();
+      const exportedXml = exporter.exportToXmi(parsed);
+      const reParsed = service.parseXmi(exportedXml);
+
+      expect(reParsed.diagramType).toBe('class_analysis');
+      expect(reParsed.nodes.length).toBe(6);
+      expect(reParsed.connections.length).toBe(5);
+      expect(reParsed.nodes.find(n => n.nodeType === 'actor')?.name).toBe(actor?.name);
+    }
   });
 });
