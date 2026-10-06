@@ -331,6 +331,15 @@ export class XmiConnectionExtractor {
     const rawList = Array.isArray(connectorList)
       ? connectorList
       : [connectorList];
+    const collaborationMsgList: Array<{
+      targetConnId: string;
+      sourceId: string;
+      targetId: string;
+      rawLabel: string;
+      isReturn: boolean;
+      seqNum?: string;
+    }> = [];
+
     for (const c of rawList) {
       const id = c['@_xmi:idref'] || c['@_id'] || `conn_${Date.now()}`;
       const source = c['source'];
@@ -358,6 +367,24 @@ export class XmiConnectionExtractor {
       const eaStereo = (eaProps['@_stereotype'] || '').toLowerCase();
       const labels = c['labels'] || {};
       const mbText = (labels['@_mb'] || '').toLowerCase();
+      const extProps = c['extendedProperties'] || {};
+      const messageLink = extProps['@_message_link'];
+
+      if (eaType === 'Collaboration' && messageLink) {
+        const rawLabel = labels['@_lt'] || c['@_name'] || '';
+        const stateflags = extProps['@_stateflags'] || '';
+        const isReturn = stateflags.includes('IsReturn=true');
+        const seqNum = extProps['@_privatedata4'];
+        collaborationMsgList.push({
+          targetConnId: messageLink,
+          sourceId,
+          targetId,
+          rawLabel,
+          isReturn,
+          seqNum,
+        });
+        continue;
+      }
 
       let type = 'association';
       let connName = labels['@_mb'] || undefined;
@@ -400,28 +427,51 @@ export class XmiConnectionExtractor {
         type = 'aggregation';
       }
 
-        const sMult = labels['@_lb'] || srcType['@_multiplicity'] || '';
-        const tMult = labels['@_rb'] || tgtType['@_multiplicity'] || '';
-        const cleanConnName = XmiUtils.fixUtf8Mojibake(connName || '');
-        const commMsgs = this.parseCommunicationMessages(cleanConnName);
+      const sMult = labels['@_lb'] || srcType['@_multiplicity'] || '';
+      const tMult = labels['@_rb'] || tgtType['@_multiplicity'] || '';
+      const cleanConnName = XmiUtils.fixUtf8Mojibake(connName || '');
+      const commMsgs = this.parseCommunicationMessages(cleanConnName);
 
-        conns.push({
-          id,
-          sourceNodeId: sourceId,
-          targetNodeId: targetId,
-          sourceId: `${sourceId}_right`,
-          targetId: `${targetId}_left`,
-          type,
-          name: commMsgs.length > 0 ? undefined : (cleanConnName || undefined),
-          sourceMultiplicity: sMult,
-          targetMultiplicity: tMult,
-          lineStyle: 'segment',
-          messages: commMsgs.length > 0 ? commMsgs : undefined,
-        });
-      }
-
-      return conns;
+      conns.push({
+        id,
+        sourceNodeId: sourceId,
+        targetNodeId: targetId,
+        sourceId: `${sourceId}_right`,
+        targetId: `${targetId}_left`,
+        type,
+        name: commMsgs.length > 0 ? undefined : (cleanConnName || undefined),
+        sourceMultiplicity: sMult,
+        targetMultiplicity: tMult,
+        lineStyle: 'segment',
+        messages: commMsgs.length > 0 ? commMsgs : undefined,
+      });
     }
+
+    for (const collab of collaborationMsgList) {
+      const baseConn = conns.find(
+        (cn) =>
+          cn.id === collab.targetConnId ||
+          ((cn.sourceNodeId === collab.sourceId || cn.sourceNodeId === collab.targetId) &&
+            (cn.targetNodeId === collab.sourceId || cn.targetNodeId === collab.targetId)),
+      );
+      if (baseConn) {
+        const parsedMsgs = this.parseCommunicationMessages(collab.rawLabel);
+        if (parsedMsgs.length > 0) {
+          for (const pm of parsedMsgs) {
+            if (collab.seqNum) pm.sequenceNumber = collab.seqNum;
+            if (collab.isReturn || collab.sourceId === baseConn.targetNodeId) {
+              pm.direction = 'reverse';
+              pm.isReturn = true;
+            }
+            if (!baseConn.messages) baseConn.messages = [];
+            baseConn.messages.push(pm);
+          }
+        }
+      }
+    }
+
+    return conns;
+  }
 
   private parseCommunicationMessages(rawText?: string): any[] {
     if (!rawText) return [];
@@ -433,7 +483,16 @@ export class XmiConnectionExtractor {
     const msgRegex = /^(\d+(?:\.\d+)*)\s*:\s*([a-zA-Z_$][a-zA-Z0-9_$]*)(?:\s*\((.*?)\))?(?:\s*:\s*([a-zA-Z_$][a-zA-Z0-9_$<>]*))?$/;
 
     for (let i = 0; i < parts.length; i++) {
-      const match = parts[i].match(msgRegex);
+      let text = parts[i];
+      let isReverse = false;
+      if (text.startsWith('<-') || text.startsWith('&lt;-')) {
+        isReverse = true;
+        text = text.replace(/^(?:<-|&lt;-)\s*/, '').trim();
+      } else if (text.startsWith('->') || text.startsWith('-&gt;')) {
+        text = text.replace(/^(?:->|-&gt;)\s*/, '').trim();
+      }
+
+      const match = text.match(msgRegex);
       if (match) {
         msgs.push({
           id: `msg_${Date.now()}_${i}`,
@@ -441,9 +500,31 @@ export class XmiConnectionExtractor {
           functionName: match[2],
           parameters: match[3] || '',
           returnType: match[4] || '',
-          direction: 'forward',
+          direction: isReverse ? 'reverse' : 'direct',
+          isReturn: isReverse,
           orderIndex: i,
         });
+      } else {
+        const colonIdx = text.indexOf(':');
+        if (colonIdx > 0) {
+          const seq = text.substring(0, colonIdx).trim();
+          const rest = text.substring(colonIdx + 1).trim();
+          const pStart = rest.indexOf('(');
+          const pEnd = rest.lastIndexOf(')');
+          const fn = pStart !== -1 ? rest.substring(0, pStart).trim() : rest;
+          const params = pStart !== -1 && pEnd !== -1 ? rest.substring(pStart + 1, pEnd).trim() : '';
+          const retPart = pEnd !== -1 && rest.indexOf(':', pEnd) !== -1 ? rest.substring(rest.indexOf(':', pEnd) + 1).trim() : '';
+          msgs.push({
+            id: `msg_${Date.now()}_${i}`,
+            sequenceNumber: seq || `${i + 1}`,
+            functionName: fn || 'msg',
+            parameters: params,
+            returnType: retPart,
+            direction: isReverse ? 'reverse' : 'direct',
+            isReturn: isReverse,
+            orderIndex: i,
+          });
+        }
       }
     }
     return msgs;

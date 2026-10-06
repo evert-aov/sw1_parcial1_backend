@@ -39,6 +39,9 @@ export class XmiDiagramBuilder {
   private buildDiagramElementsXml(): string {
     let xml = '';
     let seqno = 1;
+    const isCommunicationDiagram =
+      this.ctx.diagram.diagramType === 'communication' ||
+      this.ctx.diagram.diagramType === 'collaboration';
 
     // Elementos de nodo en el diagrama
     for (const node of this.ctx.visibleNodes) {
@@ -50,7 +53,28 @@ export class XmiDiagramBuilder {
       const left = Math.max(20, Math.round(node.position?.x || 50));
       const top = Math.max(20, Math.round(node.position?.y || 50));
 
-      if (isActor) {
+      if (isCommunicationDiagram) {
+        if (isActor) {
+          const width = 40;
+          const height = 80;
+          const right = left + width;
+          const bottom = top + height;
+          const eaActorColor = XmiUtils.hexToEaColor(node.color || XmiUtils.resolveDefaultNodeColor('actor'));
+          const actorBcolStr = eaActorColor !== -1 ? `BCol=${eaActorColor};` : 'BCol=-1;';
+
+          xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};NSL=0;${actorBcolStr}BFol=-1;LCol=-1;LWth=-1;fontsz=0;bold=0;black=0;italic=0;ul=0;charset=0;pitch=0;"/>\n`;
+        } else {
+          const width = 50;
+          const height = 62;
+          const right = left + width;
+          const bottom = top + height;
+          const defaultClassColor = XmiUtils.resolveDefaultNodeColor(node.nodeType, node.stereotype || undefined);
+          const eaClassColor = XmiUtils.hexToEaColor(node.color || defaultClassColor);
+          const classBcolStr = eaClassColor !== -1 ? `BCol=${eaClassColor};` : 'BCol=-1;';
+
+          xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${classBcolStr}"/>\n`;
+        }
+      } else if (isActor) {
         const width = Math.max(30, Math.round(node.width || 65));
         const height = Math.max(50, Math.round(node.height || 95));
         const right = left + width;
@@ -110,6 +134,15 @@ export class XmiDiagramBuilder {
       const { linemode } = XmiUtils.mapLineStyleToEaMode(styleToUse);
 
       xml += `\t\t\t\t\t<element geometry="SX=0;SY=0;EX=0;EY=0;EDGE=2;$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;Path=;" subject="${connEaId}" style="Mode=${linemode};EOID=${targetDuid};SOID=${sourceDuid};Color=-1;LWidth=0;Hidden=0;"/>\n`;
+    }
+
+    // Elementos de mensajes de comunicación en el diagrama
+    if (isCommunicationDiagram) {
+      for (const item of this.ctx.communicationMessages) {
+        const sendDuid = this.ctx.nodeDuidMap.get(item.sendNodeId) || 'SOID0000';
+        const recvDuid = this.ctx.nodeDuidMap.get(item.recvNodeId) || 'EOID0000';
+        xml += `\t\t\t\t\t<element geometry="SX=0;SY=0;EX=0;EY=0;EDGE=2;$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;Path=;" subject="${item.msgEaId}" style="Mode=1;EOID=${recvDuid};SOID=${sendDuid};Color=-1;LWidth=0;Hidden=0;"/>\n`;
+      }
     }
 
     return xml;

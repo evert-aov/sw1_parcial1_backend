@@ -197,6 +197,7 @@ export class XmiInteropService {
         targetMultiplicity: c.targetMultiplicity || '',
         lineStyle: c.lineStyle,
         assocAnchorNodeId: c.assocAnchorNodeId || undefined,
+        messages: c.messages || undefined,
       })),
     };
   }
@@ -244,6 +245,7 @@ export class XmiInteropService {
         targetMultiplicity: c.targetMultiplicity || '',
         lineStyle: c.lineStyle || 'segment',
         assocAnchorNodeId: c.assocAnchorNodeId || null,
+        messages: c.messages || [],
       })),
     };
   }

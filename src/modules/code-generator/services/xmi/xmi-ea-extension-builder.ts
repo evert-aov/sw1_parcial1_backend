@@ -106,9 +106,18 @@ export class XmiEaExtensionBuilder {
       return s === node.id || t === node.id;
     });
 
+    const actorMsgs = this.ctx.communicationMessages.filter(
+      (m) => m.sendNodeId === node.id || m.recvNodeId === node.id,
+    );
+
     let actorLinksXml = '';
-    if (actorConns.length > 0) {
+    if (actorConns.length > 0 || actorMsgs.length > 0) {
       actorLinksXml = `\t\t\t\t<links>\n`;
+      for (const msgItem of actorMsgs) {
+        const sEaId = this.ctx.nodeEaIdMap.get(msgItem.sendNodeId)!;
+        const tEaId = this.ctx.nodeEaIdMap.get(msgItem.recvNodeId)!;
+        actorLinksXml += `\t\t\t\t\t<Collaboration xmi:id="${msgItem.msgEaId}" start="${sEaId}" end="${tEaId}"/>\n`;
+      }
       for (const cc of actorConns) {
         const cId = this.ctx.connEaIdMap.get(cc.id)!;
         const s = cc.sourceNodeId || cc.sourceId?.replace(/_(top|bottom|left|right)$/, '');
@@ -212,8 +221,17 @@ export class XmiEaExtensionBuilder {
         return s === node.id || t === node.id;
       });
 
-      if (classConns.length > 0) {
+      const classMsgs = this.ctx.communicationMessages.filter(
+        (m) => m.sendNodeId === node.id || m.recvNodeId === node.id,
+      );
+
+      if (classConns.length > 0 || classMsgs.length > 0) {
         xml += `\t\t\t\t<links>\n`;
+        for (const msgItem of classMsgs) {
+          const sEaId = this.ctx.nodeEaIdMap.get(msgItem.sendNodeId)!;
+          const tEaId = this.ctx.nodeEaIdMap.get(msgItem.recvNodeId)!;
+          xml += `\t\t\t\t\t<Collaboration xmi:id="${msgItem.msgEaId}" start="${sEaId}" end="${tEaId}"/>\n`;
+        }
         for (const cc of classConns) {
           const cId = this.ctx.connEaIdMap.get(cc.id)!;
           const s = cc.sourceNodeId || cc.sourceId?.replace(/_(top|bottom|left|right)$/, '');
@@ -311,24 +329,34 @@ export class XmiEaExtensionBuilder {
         extendedProps = `\t\t\t\t<extendedProperties virtualInheritance="0" associationclass="${assocNodeEaId}"${pData}/>\n`;
         labelsXml = `\t\t\t\t<labels/>\n`;
       } else {
-        const commMsgs =
-          conn.messages && conn.messages.length > 0
-            ? conn.messages
-                .map(
-                  (m) =>
-                    `${m.sequenceNumber || '1'}: ${m.functionName || 'msg'}(${m.parameters || ''})${m.returnType ? `: ${m.returnType}` : ''}`,
-                )
-                .join(' &#xA; ')
-            : '';
-        const finalMb = commMsgs || connName;
-        const labelsAttrs = [
-          sMult ? `lb="${XmiUtils.escapeXml(sMult)}"` : '',
-          tMult ? `rb="${XmiUtils.escapeXml(tMult)}"` : '',
-          finalMb ? `mb="${XmiUtils.escapeXml(finalMb)}"` : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
-        labelsXml = labelsAttrs ? `\t\t\t\t<labels ${labelsAttrs}/>\n` : `\t\t\t\t<labels/>\n`;
+        const isComm =
+          this.ctx.diagram.diagramType === 'communication' ||
+          this.ctx.diagram.diagramType === 'collaboration';
+
+        if (isComm) {
+          eaRelType = 'Association';
+          directionAttr = ' direction="Unspecified"';
+          labelsXml = `\t\t\t\t<labels/>\n`;
+        } else {
+          const commMsgs =
+            conn.messages && conn.messages.length > 0
+              ? conn.messages
+                  .map(
+                    (m) =>
+                      `${m.sequenceNumber || '1'}: ${m.functionName || 'msg'}(${m.parameters || ''})${m.returnType ? `: ${m.returnType}` : ''}`,
+                  )
+                  .join(' &#xA; ')
+              : '';
+          const finalMb = commMsgs || connName;
+          const labelsAttrs = [
+            sMult ? `lb="${XmiUtils.escapeXml(sMult)}"` : '',
+            tMult ? `rb="${XmiUtils.escapeXml(tMult)}"` : '',
+            finalMb ? `mb="${XmiUtils.escapeXml(finalMb)}"` : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          labelsXml = labelsAttrs ? `\t\t\t\t<labels ${labelsAttrs}/>\n` : `\t\t\t\t<labels/>\n`;
+        }
       }
 
       const getModelType = (n?: UmlNodeData) => {
@@ -358,6 +386,67 @@ export class XmiEaExtensionBuilder {
       xml += `\t\t\t\t<appearance linemode="${linemode}" linecolor="-1" linewidth="0" seqno="0" headStyle="0" lineStyle="0"/>\n`;
       xml += labelsXml;
       xml += `\t\t\t</connector>\n`;
+    }
+
+    const isComm =
+      this.ctx.diagram.diagramType === 'communication' ||
+      this.ctx.diagram.diagramType === 'collaboration';
+
+    if (isComm) {
+      for (const item of this.ctx.communicationMessages) {
+        const msg = item.msg;
+        const msgEaId = item.msgEaId;
+        const connEaId = this.ctx.connEaIdMap.get(item.conn.id)!;
+        const sendNode = this.ctx.visibleNodes.find((n) => n.id === item.sendNodeId);
+        const recvNode = this.ctx.visibleNodes.find((n) => n.id === item.recvNodeId);
+        const sendEaId = this.ctx.nodeEaIdMap.get(item.sendNodeId)!;
+        const recvEaId = this.ctx.nodeEaIdMap.get(item.recvNodeId)!;
+        const sendLocalId = this.ctx.nodeLocalIdMap.get(item.sendNodeId) || 1001;
+        const recvLocalId = this.ctx.nodeLocalIdMap.get(item.recvNodeId) || 1002;
+        const sName = sendNode?.name || 'Sender';
+        const tName = recvNode?.name || 'Receiver';
+
+        const getModelType = (n?: UmlNodeData) => {
+          if (!n) return 'Class';
+          if (n.nodeType === 'actor' || n.id?.startsWith('actor_')) return 'Actor';
+          if (n.nodeType === 'use_case' || n.id?.startsWith('use_case_') || n.id?.startsWith('uc_')) return 'UseCase';
+          return 'Class';
+        };
+
+        const sModelType = getModelType(sendNode);
+        const tModelType = getModelType(recvNode);
+
+        const seqNum = msg.sequenceNumber || '1';
+        const fnName = msg.functionName || 'msg';
+        const params = msg.parameters || '';
+        const isReturn = !!msg.isReturn;
+        const labelText = `${seqNum}: ${fnName}(${params})`;
+
+        xml += `\t\t\t<connector xmi:idref="${msgEaId}" name="${XmiUtils.escapeXml(fnName)}">\n`;
+        xml += `\t\t\t\t<source xmi:idref="${sendEaId}">\n`;
+        xml += `\t\t\t\t\t<model ea_localid="${sendLocalId}" type="${sModelType}" name="${XmiUtils.escapeXml(sName)}"/>\n`;
+        xml += `\t\t\t\t\t<role visibility="Public" targetScope="instance"/>\n`;
+        xml += `\t\t\t\t\t<type containment="Unspecified"/>\n`;
+        xml += `\t\t\t\t\t<modifiers isOrdered="false" changeable="none" isNavigable="false"/>\n`;
+        xml += `\t\t\t\t\t<style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Non-Navigable;"/>\n`;
+        xml += `\t\t\t\t</source>\n`;
+        xml += `\t\t\t\t<target xmi:idref="${recvEaId}">\n`;
+        xml += `\t\t\t\t\t<model ea_localid="${recvLocalId}" type="${tModelType}" name="${XmiUtils.escapeXml(tName)}"/>\n`;
+        xml += `\t\t\t\t\t<role visibility="Public" targetScope="instance"/>\n`;
+        xml += `\t\t\t\t\t<type aggregation="none" containment="Unspecified"/>\n`;
+        xml += `\t\t\t\t\t<modifiers isOrdered="false" changeable="none" isNavigable="true"/>\n`;
+        xml += `\t\t\t\t\t<style value="Union=0;Derived=0;AllowDuplicates=0;Owned=0;Navigable=Navigable;"/>\n`;
+        xml += `\t\t\t\t</target>\n`;
+        xml += `\t\t\t\t<model ea_localid="${item.localId}"/>\n`;
+        xml += `\t\t\t\t<properties name="${XmiUtils.escapeXml(fnName)}" ea_type="Collaboration" direction="Source -&gt; Destination"/>\n`;
+        xml += `\t\t\t\t<appearance linemode="1" linecolor="-1" linewidth="0" seqno="0" headStyle="0" lineStyle="0"/>\n`;
+        xml += `\t\t\t\t<labels lt="${XmiUtils.escapeXml(labelText)}"/>\n`;
+        xml += `\t\t\t\t<extendedProperties stateflags="IsReturn=${isReturn};" virtualInheritance="0" message_link="${connEaId}" diagram="EAID_${this.ctx.diagramGuid}" privatedata1="Synchronous" privatedata2="params=;paramsDlg=${XmiUtils.escapeXml(params)};" privatedata3="Call" privatedata4="${XmiUtils.escapeXml(seqNum)}"/>\n`;
+        xml += `\t\t\t\t<style/>\n`;
+        xml += `\t\t\t\t<xrefs/>\n`;
+        xml += `\t\t\t\t<tags/>\n`;
+        xml += `\t\t\t</connector>\n`;
+      }
     }
 
     return xml;

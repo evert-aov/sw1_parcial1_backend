@@ -18,6 +18,14 @@ export class XmiExportContext {
   readonly visibleNodes: UmlNodeData[];
   readonly validConnections: UmlConnectionData[];
   readonly profileApplications: ProfileApplication[] = [];
+  readonly communicationMessages: Array<{
+    msg: any;
+    conn: UmlConnectionData;
+    msgEaId: string;
+    sendNodeId: string;
+    recvNodeId: string;
+    localId: number;
+  }> = [];
 
   constructor(readonly diagram: DiagramAstData) {
     this.pkgGuid = XmiUtils.generateGuid();
@@ -30,6 +38,7 @@ export class XmiExportContext {
     this.initNodeMappings();
     this.validConnections = this.resolveValidConnections();
     this.initConnectionMappings();
+    this.initCommunicationMessages();
   }
 
   private resolveAssociationClasses(): void {
@@ -117,6 +126,36 @@ export class XmiExportContext {
     for (const conn of this.validConnections) {
       const connEaId = `EAID_${XmiUtils.generateGuid()}`;
       this.connEaIdMap.set(conn.id, connEaId);
+    }
+  }
+
+  private initCommunicationMessages(): void {
+    const isComm =
+      this.diagram.diagramType === 'communication' ||
+      this.diagram.diagramType === 'collaboration';
+
+    if (!isComm) return;
+
+    let msgLocalId = 2000;
+    for (const conn of this.validConnections) {
+      if (conn.messages && conn.messages.length > 0) {
+        const s = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+        const t = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right)$/, '');
+        for (const m of conn.messages) {
+          const isReverse = m.direction === 'reverse' || m.isReturn;
+          const sendNodeId = isReverse ? t : s;
+          const recvNodeId = isReverse ? s : t;
+          const msgEaId = `EAID_${XmiUtils.generateGuid()}`;
+          this.communicationMessages.push({
+            msg: m,
+            conn,
+            msgEaId,
+            sendNodeId,
+            recvNodeId,
+            localId: msgLocalId++,
+          });
+        }
+      }
     }
   }
 }

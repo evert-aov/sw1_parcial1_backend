@@ -27,6 +27,46 @@ export class XmiUmlModelBuilder {
     }
 
     xml += this.buildAssociationPackagedElements();
+
+    if (
+      this.ctx.diagram.diagramType === 'communication' ||
+      this.ctx.diagram.diagramType === 'collaboration'
+    ) {
+      xml += this.buildCommunicationCollaborationXml();
+    }
+
+    return xml;
+  }
+
+  private buildCommunicationCollaborationXml(): string {
+    let xml = `\t\t\t<packagedElement xmi:type="uml:Collaboration" xmi:id="EAID_CB_${this.ctx.diagramGuid}" name="EA_Collaboration1" visibility="public">\n`;
+    xml += `\t\t\t\t<ownedBehavior xmi:type="uml:Interaction" xmi:id="EAID_IN_${this.ctx.diagramGuid}" name="EA_Interaction1" visibility="public">\n`;
+
+    for (const node of this.ctx.visibleNodes) {
+      const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+      const guid = eaId.replace('EAID_', '');
+      xml += `\t\t\t\t\t<lifeline xmi:type="uml:Lifeline" xmi:id="EAID_LL_${guid}" name="${XmiUtils.escapeXml(node.name)}" represents="EAID_AT_${guid}"/>\n`;
+    }
+
+    for (const item of this.ctx.communicationMessages) {
+      const sendNodeEaId = this.ctx.nodeEaIdMap.get(item.sendNodeId)!;
+      const recvNodeEaId = this.ctx.nodeEaIdMap.get(item.recvNodeId)!;
+      const sGuid = sendNodeEaId.replace('EAID_', '');
+      const rGuid = recvNodeEaId.replace('EAID_', '');
+      const mGuid = item.msgEaId.replace('EAID_', '');
+      const connEaId = this.ctx.connEaIdMap.get(item.conn.id)!;
+
+      xml += `\t\t\t\t\t<fragment xmi:type="uml:OccurrenceSpecification" xmi:id="EAID_FR_S_${mGuid}" covered="EAID_LL_${sGuid}"/>\n`;
+      xml += `\t\t\t\t\t<fragment xmi:type="uml:OccurrenceSpecification" xmi:id="EAID_FR_R_${mGuid}" covered="EAID_LL_${rGuid}"/>\n`;
+      xml += `\t\t\t\t\t<message xmi:type="uml:Message" xmi:id="${item.msgEaId}" name="${XmiUtils.escapeXml(item.msg.functionName || 'msg')}" messageKind="complete" messageSort="synchCall" sendEvent="EAID_FR_S_${mGuid}" receiveEvent="EAID_FR_R_${mGuid}" connector="${connEaId}">\n`;
+      if (item.msg.parameters) {
+        xml += `\t\t\t\t\t\t<argument xmi:type="uml:LiteralString" xmi:id="EAID_AR_${mGuid}" name="${XmiUtils.escapeXml(item.msg.parameters)}"/>\n`;
+      }
+      xml += `\t\t\t\t\t</message>\n`;
+    }
+
+    xml += `\t\t\t\t</ownedBehavior>\n`;
+    xml += `\t\t\t</packagedElement>\n`;
     return xml;
   }
 
