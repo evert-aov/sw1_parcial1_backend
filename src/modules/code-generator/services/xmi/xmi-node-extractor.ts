@@ -114,7 +114,7 @@ export class XmiNodeExtractor {
           y: 50,
         };
         let width = 110;
-        let height = 48;
+        let height = 60;
 
         if (geometryMap.has(id)) {
           const g = geometryMap.get(id)!;
@@ -122,15 +122,7 @@ export class XmiNodeExtractor {
           if (g.width > 20) width = Math.max(90, g.width);
         }
 
-        let defaultSeqColor = '#D2EEF3';
-        const lowerName = cleanName.toLowerCase();
-        if (cleanName.startsWith('UI:') || cleanName.startsWith('IU_') || lowerName.includes('boundary')) {
-          defaultSeqColor = '#D2EEF3';
-        } else if (cleanName.endsWith('Controller') || cleanName.startsWith('Ctrl_') || lowerName.includes('control')) {
-          defaultSeqColor = '#E0D4F7';
-        } else if (cleanName.startsWith('DB:') || lowerName.includes('entity')) {
-          defaultSeqColor = '#FEF0C7';
-        }
+        const defaultSeqColor = XmiUtils.resolveDefaultNodeColor('lifeline');
 
         const customSeqColor = geometryMap.get(id)?.color || meta?.color;
 
@@ -308,13 +300,13 @@ export class XmiNodeExtractor {
           y: isSequence ? 50 : 80 + Math.floor(gridIndex / 3) * 220,
         };
         let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : isObject ? 50 : isSequence ? 110 : 220;
-        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : isObject ? 62 : isSequence ? 48 : 120;
+        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : isObject ? 62 : isSequence ? 60 : 120;
 
         if (geometryMap.has(eId)) {
           const g = geometryMap.get(eId)!;
           pos = { x: g.left, y: isSequence ? 50 : g.top };
           if (g.width > 20) width = isUseCase ? Math.min(200, g.width) : isSequence ? Math.max(90, g.width) : g.width;
-          if (g.height > 20) height = isUseCase ? Math.min(65, g.height) : isSequence ? 48 : g.height;
+          if (g.height > 20) height = isUseCase ? Math.min(65, g.height) : isSequence ? 60 : g.height;
         }
 
         let nodeType = isActor
@@ -351,15 +343,7 @@ export class XmiNodeExtractor {
         ).trim();
 
         if (isSequence) {
-          defaultExtColor = '#D2EEF3';
-          const lowerName = cleanExtName.toLowerCase();
-          if (cleanExtName.startsWith('UI:') || cleanExtName.startsWith('IU_') || lowerName.includes('boundary')) {
-            defaultExtColor = '#D2EEF3';
-          } else if (cleanExtName.endsWith('Controller') || cleanExtName.startsWith('Ctrl_') || lowerName.includes('control')) {
-            defaultExtColor = '#E0D4F7';
-          } else if (cleanExtName.startsWith('DB:') || lowerName.includes('entity')) {
-            defaultExtColor = '#FEF0C7';
-          }
+          defaultExtColor = XmiUtils.resolveDefaultNodeColor('lifeline');
         }
 
         const customExtColor = geometryMap.get(eId)?.color || meta?.color;

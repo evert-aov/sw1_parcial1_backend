@@ -61,18 +61,19 @@ export class XmiUmlModelBuilder {
     for (const node of this.ctx.visibleNodes) {
       const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
       const guid = eaId.replace('EAID_', '');
-      xml += `\t\t\t\t\t<lifeline xmi:type="uml:Lifeline" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public" represents="EAID_AT_${guid}"/>\n`;
+      const lifelineId = this.ctx.sequenceLifelineIdMap.get(node.id)!;
+      xml += `\t\t\t\t\t<lifeline xmi:type="uml:Lifeline" xmi:id="${lifelineId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public" represents="EAID_AT_${guid}"/>\n`;
     }
 
     for (const item of this.ctx.sequenceMessages) {
-      const sendEaId = this.ctx.nodeEaIdMap.get(item.sendNodeId) || '';
-      const recvEaId = this.ctx.nodeEaIdMap.get(item.recvNodeId) || '';
+      const sendEaId = this.ctx.sequenceLifelineIdMap.get(item.sendNodeId)!;
+      const recvEaId = this.ctx.sequenceLifelineIdMap.get(item.recvNodeId)!;
       xml += `\t\t\t\t\t<fragment xmi:type="uml:OccurrenceSpecification" xmi:id="${item.sendEventId}" covered="${sendEaId}"/>\n`;
       xml += `\t\t\t\t\t<fragment xmi:type="uml:OccurrenceSpecification" xmi:id="${item.recvEventId}" covered="${recvEaId}"/>\n`;
     }
 
     for (const item of this.ctx.sequenceMessages) {
-      const sort = item.isReply ? 'reply' : 'synchCall';
+      const sort = item.messageSort;
       xml += `\t\t\t\t\t<message xmi:type="uml:Message" xmi:id="${item.connEaId}" name="${XmiUtils.escapeXml(item.name)}" messageKind="complete" messageSort="${sort}" sendEvent="${item.sendEventId}" receiveEvent="${item.recvEventId}"/>\n`;
     }
 

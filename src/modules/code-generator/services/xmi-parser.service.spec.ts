@@ -3,6 +3,9 @@ import { XmiParserService } from './xmi-parser.service';
 import { XmiExporterService } from './xmi-exporter.service';
 import * as fs from 'fs';
 import * as path from 'path';
+import { XMLBuilder, XMLParser } from 'fast-xml-parser';
+import { DiagramAstData } from './xmi/xmi-shared.types';
+import { XmiUtils } from './xmi/xmi-utils';
 
 describe('XmiParserService', () => {
   let service: XmiParserService;
@@ -305,72 +308,206 @@ describe('XmiParserService', () => {
     }
   });
 
-  it('should parse real Enterprise Architect secuencia.xml file correctly with actor, lifelines, and sequence messages', () => {
-    const fs = require('fs');
-    const filePath = '/mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/docs/ea/ejemplos_xmi/secuencia.xml';
+  describe('sequence import', () => {
+    const xmlParser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+    const xmlBuilder = new XMLBuilder({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+    const sequenceSnapshot = (diagram: DiagramAstData) => diagram.connections.map((connection, index) => {
+      const message = connection.messages?.[0];
+      expect(connection.sourceId).toBe(`${connection.sourceNodeId}_slot_${index}`);
+      expect(connection.targetId).toBe(`${connection.targetNodeId}_slot_${index}`);
+      expect(message.orderIndex).toBe(index);
+      expect(message.direction).toBe('forward');
+      expect(message.type).toBe(connection.type);
+      expect(message.isReturn).toBe(connection.type === 'reply');
+      return {
+        source: diagram.nodes.find((node) => node.id === connection.sourceNodeId)?.name,
+        target: diagram.nodes.find((node) => node.id === connection.targetNodeId)?.name,
+        type: connection.type,
+        sequenceNumber: message.sequenceNumber,
+        functionName: message.functionName,
+        parameters: message.parameters,
+        returnType: message.returnType,
+      };
+    });
+    const syntheticXml = (connectors: any[], messages: any[] = [], diagrams: any[] = []) => xmlBuilder.build({
+      'xmi:XMI': {
+        '@_xmlns:xmi': 'http://schema.omg.org/spec/XMI/2.1',
+        '@_xmlns:uml': 'http://schema.omg.org/spec/UML/2.1',
+        'uml:Model': {
+          packagedElement: {
+            '@_xmi:type': 'uml:Collaboration', '@_xmi:id': 'collaboration',
+            ownedBehavior: {
+              '@_xmi:type': 'uml:Interaction', '@_xmi:id': 'interaction',
+              lifeline: ['a', 'b'].map((id) => ({ '@_xmi:type': 'uml:Lifeline', '@_xmi:id': id, '@_name': id })),
+              fragment: ['a', 'b'].map((id) => ({ '@_xmi:type': 'uml:OccurrenceSpecification', '@_xmi:id': `event_${id}`, '@_covered': id })),
+              message: messages,
+            },
+          },
+        },
+        'xmi:Extension': { connectors: { connector: connectors }, diagrams: { diagram: diagrams } },
+      },
+    });
+    const connector = (id: string, extra: any = {}) => ({
+      '@_xmi:idref': id,
+      source: { '@_xmi:idref': 'a' }, target: { '@_xmi:idref': 'b' },
+      properties: { '@_ea_type': 'Sequence', '@_name': id }, ...extra,
+    });
+    const message = (id: string, sort: string, extra: any = {}) => ({
+      '@_xmi:type': 'uml:Message', '@_xmi:id': id, '@_name': id,
+      '@_messageSort': sort, '@_sendEvent': 'event_a', '@_receiveEvent': 'event_b', ...extra,
+    });
 
-    if (fs.existsSync(filePath)) {
+    it('imports the real EA Buffer fixture and preserves all 14 messages through export with reversed arrays', () => {
+      // services -> code-generator -> modules -> src -> backend -> workspace root.
+      const filePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/secuencia.xml');
       const xml = fs.readFileSync(filePath);
+      expect(Buffer.isBuffer(xml)).toBe(true);
       const parsed = service.parseXmi(xml);
-
-      expect(parsed).toBeDefined();
       expect(parsed.diagramType).toBe('sequence');
-      expect(parsed.nodes.length).toBe(6);
+      expect(parsed.nodes).toHaveLength(6);
+      expect(parsed.nodes.filter((node) => node.nodeType === 'lifeline')).toHaveLength(5);
+      expect(parsed.nodes.filter((node) => node.nodeType === 'lifeline').map((node) => node.color)).toEqual(Array(5).fill('#DDF4F5'));
+      expect(parsed.nodes.filter((node) => node.nodeType === 'lifeline').map((node) => node.height)).toEqual(Array(5).fill(60));
+      const actor = parsed.nodes.find((node) => node.nodeType === 'actor');
+      expect(actor?.name).toBe('Ingeniero Anfitrión');
+      expect(parsed.connections).toHaveLength(14);
 
-      const actor = parsed.nodes.find((n) => n.nodeType === 'actor');
-      expect(actor).toBeDefined();
-      expect(actor?.name).toContain('Ingeniero');
+      const view = 'UI: ProjectView';
+      const controller = 'ProjectController';
+      const rows = [
+        [actor!.name, view, 'createProject', 'data', 'sync'],
+        [view, controller, 'create', 'data', 'sync'],
+        [controller, 'DB: Project', 'create', 'data', 'sync'],
+        [controller, 'DB: ProjectMember', 'save', 'data', 'sync'],
+        [controller, 'DB: Diagram', 'create', 'data', 'sync'],
+        [view, actor!.name, 'showProjectCreated', undefined, 'reply'],
+        [actor!.name, view, 'updateProject', 'id, updateData', 'sync'],
+        [view, controller, 'update', 'id, updateData', 'sync'],
+        [controller, 'DB: Project', 'update', 'id, data', 'sync'],
+        [view, actor!.name, 'showProjectUpdated', undefined, 'reply'],
+        [actor!.name, view, 'removeProject', 'id', 'sync'],
+        [view, controller, 'remove', 'id', 'sync'],
+        [controller, 'DB: Project', 'delete', 'id', 'sync'],
+        [view, actor!.name, 'removeProjectCard', undefined, 'reply'],
+      ];
+      const groupedNumbers = ['1', '1.1', '1.2', '1.3', '1.4', '1.5', '2', '2.1', '2.2', '2.3', '3', '3.1', '3.2', '3.3'];
+      const expected = rows.map(([source, target, functionName, parameters, type], index) => ({
+        source, target, functionName, parameters, type,
+        sequenceNumber: groupedNumbers[index], returnType: undefined,
+      }));
+      expect(sequenceSnapshot(parsed)).toEqual(expected);
 
-      const lifelines = parsed.nodes.filter((n) => n.nodeType === 'lifeline');
-      expect(lifelines.length).toBe(5);
+      const document = xmlParser.parse(XmiUtils.autoDecodeXml(xml));
+      document['xmi:XMI']['xmi:Extension'].connectors.connector.reverse();
+      expect(sequenceSnapshot(service.parseXmi(xmlBuilder.build(document)))).toEqual(expected);
+      for (const connector of document['xmi:XMI']['xmi:Extension'].connectors.connector) {
+        connector.labels = { '@_mt': `${connector.appearance['@_seqno']}: ${connector.properties['@_name']}` };
+      }
+      expect(sequenceSnapshot(service.parseXmi(xmlBuilder.build(document)))).toEqual(expected);
 
-      const view = lifelines.find((n) => n.name.includes('ProjectView'));
-      const ctrl = lifelines.find((n) => n.name.includes('ProjectController'));
-      const proj = lifelines.find((n) => n.name.includes('DB: Project'));
-      expect(view).toBeDefined();
-      expect(ctrl).toBeDefined();
-      expect(proj).toBeDefined();
+      const exported = new XmiExporterService().exportToXmi({ ...parsed, connections: [...parsed.connections].reverse() });
+      const exportedDocument = xmlParser.parse(exported);
+      exportedDocument['xmi:XMI']['xmi:Extension'].connectors.connector.reverse();
+      const roundTrip = service.parseXmi(xmlBuilder.build(exportedDocument));
+      expect(roundTrip.diagramType).toBe('sequence');
+      expect(roundTrip.nodes).toHaveLength(6);
+      expect(roundTrip.nodes.filter((node) => node.nodeType === 'actor')).toHaveLength(1);
+      expect(sequenceSnapshot(roundTrip)).toEqual(expected);
 
-      // Verificar conexiones y mensajes
-      expect(parsed.connections.length).toBe(14);
+      delete document['xmi:XMI']['xmi:Extension'];
+      const umlOnly = service.parseXmi(xmlBuilder.build(document));
+      expect(umlOnly.nodes).toHaveLength(6);
+      expect(umlOnly.nodes.filter((node) => node.nodeType === 'actor')).toHaveLength(1);
+      expect(sequenceSnapshot(umlOnly)).toEqual(expected);
+    });
 
-      // Verificar slots (0 a 13)
-      const slots = parsed.connections.map((c) => {
-        const m = c.sourceId?.match(/_slot_(\d+)$/);
-        return m ? parseInt(m[1], 10) : -1;
+    it('preserves explicit lifeline colors and uses the uniform default for uncolored sequence participants', () => {
+      const xml = new XmiExporterService().exportToXmi({
+        name: 'LifelineColors', diagramType: 'sequence', connections: [],
+        nodes: [
+          { id: 'ui', name: 'UI: View', nodeType: 'lifeline', position: { x: 100, y: 50 }, color: '#123456' },
+          { id: 'control', name: 'ProjectController', nodeType: 'lifeline', position: { x: 300, y: 50 } },
+          { id: 'db', name: 'DB: Project', nodeType: 'lifeline', position: { x: 500, y: 50 } },
+        ],
       });
-      expect(slots).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+      const parsed = service.parseXmi(xml);
+      expect(parsed.nodes.map((node) => node.color)).toEqual(['#123456', '#DDF4F5', '#DDF4F5']);
+    });
 
-      // Verificar llamadas síncronas y respuestas
-      const syncConns = parsed.connections.filter((c) => c.type === 'sync');
-      const replyConns = parsed.connections.filter((c) => c.type === 'reply');
-      expect(syncConns.length).toBe(11);
-      expect(replyConns.length).toBe(3);
+    it('prioritizes primary geometry, private geometry, appearance and stable order, accepting zero', () => {
+      const connectors = [
+        connector('later', { appearance: { '@_seqno': '9' } }),
+        connector('geometry', { appearance: { '@_seqno': '8' }, extendedProperties: { '@_privatedata5': 'SeqNo=7;' } }),
+        connector('private', { appearance: { '@_seqno': '6' }, extendedProperties: { '@_privatedata5': 'SeqNo=0;' } }),
+        connector('appearance', { appearance: { '@_seqno': '0' }, extendedProperties: { '@_privatedata5': 'SeqNo=invalid;' } }),
+        connector('stable1'), connector('stable2'),
+      ];
+      const diagrams = [
+        { elements: { element: [{ '@_subject': 'geometry', '@_geometry': 'SX=0;SeqNo=0;' }] } },
+        { elements: { element: [{ '@_subject': 'later', '@_geometry': 'SeqNo=0;' }] } },
+      ];
+      const parsed = service.parseXmi(syntheticXml(connectors, [], diagrams));
+      expect(parsed.connections.map((connection) => connection.id)).toEqual([
+        'geometry', 'private', 'appearance', 'stable1', 'stable2', 'later',
+      ]);
+      expect(parsed.connections.map((connection) => connection.messages?.[0].sequenceNumber)).toEqual(['1', '1.1', '1.2', '1.3', '1.4', '1.5']);
+      sequenceSnapshot(parsed);
+    });
 
-      // Verificar que los retornos tengan isReturn = true
-      replyConns.forEach((rc) => {
-        expect(rc.messages?.[0]?.isReturn).toBe(true);
-      });
+    it('preserves hierarchical labels independently of order and uses EA parameters before UML arguments or names', () => {
+      const connectors = [
+        connector('private', { labels: { '@_mt': ' 2.10.3: private(x)' }, extendedProperties: { '@_privatedata2': 'paramsDlg=ea, value;retval=Result;' }, appearance: { '@_seqno': '0' } }),
+        connector('arguments', { labels: { '@_mt': '0: arguments' }, appearance: { '@_seqno': '1' } }),
+        connector('name', { properties: { '@_ea_type': 'Sequence', '@_name': 'name(id, data)' }, labels: { '@_mt': '2..3: invalid' }, appearance: { '@_seqno': '2' } }),
+      ];
+      const messages = [
+        message('private', 'synchCall', { argument: { '@_name': 'uml' } }),
+        message('arguments', 'synchCall', { argument: [{ '@_name': 'id' }, { '@_value': ' data ' }] }),
+      ];
+      const parsed = service.parseXmi(syntheticXml(connectors, messages));
+      expect(parsed.connections.map((connection) => connection.messages?.[0].sequenceNumber)).toEqual(['2.10.3', '0', '1.2']);
+      expect(parsed.connections.map((connection) => connection.messages?.[0].parameters)).toEqual(['ea, value', 'id, data', 'id, data']);
+      expect(parsed.connections[0].messages?.[0].returnType).toBe('Result');
+      const roundTrip = service.parseXmi(new XmiExporterService().exportToXmi({ ...parsed, connections: [...parsed.connections].reverse() }));
+      expect(sequenceSnapshot(roundTrip)).toEqual(sequenceSnapshot(parsed));
+    });
 
-      // Verificar parámetros parseados
-      const updateConn = parsed.connections.find((c) => c.messages?.[0]?.functionName === 'updateProject');
-      expect(updateConn).toBeDefined();
-      expect(updateConn?.messages?.[0]?.parameters).toBe('id, updateData');
+    it('imports UML and EA reply, async and create types without reversing directed replies', () => {
+      const connectors = [
+        connector('umlReply', { source: { '@_xmi:idref': 'b' }, target: { '@_xmi:idref': 'a' } }),
+        connector('umlAsync'), connector('umlSignal'), connector('umlCreate'),
+        connector('eaReply', { extendedProperties: { '@_privatedata3': 'Return' } }),
+        connector('eaAsync', { extendedProperties: { '@_privatedata1': 'Asynchronous' } }),
+        connector('eaCreate', { extendedProperties: { '@_privatedata3': 'Create' } }),
+        connector('eaNew', { properties: { '@_ea_type': 'Sequence', '@_name': 'eaNew', '@_subtype': 'New' } }),
+        connector('eaReplyPrivate1', { extendedProperties: { '@_privatedata1': 'Reply' } }),
+        connector('eaCreatePrivate1', { extendedProperties: { '@_privatedata1': 'Create' } }),
+        connector('eaAsyncPrivate3', { extendedProperties: { '@_privatedata3': 'Asynchronous' } }),
+      ];
+      const messages = [message('umlReply', 'reply'), message('umlAsync', 'asynchCall'), message('umlSignal', 'asynchSignal'), message('umlCreate', 'createMessage')];
+      const parsed = service.parseXmi(syntheticXml(connectors, messages));
+      expect(parsed.connections.map((connection) => connection.type)).toEqual(['reply', 'async', 'async', 'create', 'reply', 'async', 'create', 'create', 'reply', 'create', 'async']);
+      expect(parsed.connections[0].sourceNodeId).toBe('b');
+      expect(parsed.connections[0].targetNodeId).toBe('a');
+      expect(sequenceSnapshot(service.parseXmi(new XmiExporterService().exportToXmi(parsed)))).toEqual(sequenceSnapshot(parsed));
+    });
 
-      // Roundtrip export and re-parse
-      const exporter = new XmiExporterService();
-      const exportedXml = exporter.exportToXmi(parsed);
-      const reParsed = service.parseXmi(exportedXml);
-
-      expect(reParsed.diagramType).toBe('sequence');
-      expect(reParsed.nodes.length).toBe(6);
-      expect(reParsed.connections.length).toBe(14);
-
-      const reSyncConns = reParsed.connections.filter((c) => c.type === 'sync');
-      const reReplyConns = reParsed.connections.filter((c) => c.type === 'reply');
-      expect(reSyncConns.length).toBe(11);
-      expect(reReplyConns.length).toBe(3);
-    }
+    it('falls back to UML-only lifelines, occurrence endpoints, arguments and message sorts', () => {
+      const document = xmlParser.parse(syntheticXml([], [
+        message('async', 'asynchCall', { argument: { '@_name': 'data' } }),
+        message('create', 'createMessage', { '@_name': 'make(id)' }),
+        message('reply', 'reply', { '@_sendEvent': 'event_b', '@_receiveEvent': 'event_a' }),
+      ]));
+      delete document['xmi:XMI']['xmi:Extension'];
+      const parsed = service.parseXmi(xmlBuilder.build(document));
+      expect(parsed.diagramType).toBe('sequence');
+      expect(parsed.nodes).toHaveLength(2);
+      expect(parsed.connections.map((connection) => connection.type)).toEqual(['async', 'create', 'reply']);
+      expect(parsed.connections.map((connection) => connection.messages?.[0].parameters)).toEqual(['data', 'id', undefined]);
+      expect(parsed.connections[2].sourceNodeId).toBe('b');
+      expect(parsed.connections[2].targetNodeId).toBe('a');
+      sequenceSnapshot(parsed);
+    });
   });
 });
 

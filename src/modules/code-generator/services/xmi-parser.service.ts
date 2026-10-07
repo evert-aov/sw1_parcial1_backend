@@ -74,9 +74,22 @@ export class XmiParserService {
     // 4. Recolectar packagedElements de forma recursiva
     const rawPackagedElements = this.collectPackagedElements(umlModel);
 
+    // EA metadata supplies sequence participants, including the actor classifier.
+    // In UML-only files, a represented classifier is reused instead of duplicating it.
+    const elementsById = new Map(rawPackagedElements.map((element) => [
+      element['@_xmi:id'] || element['@_id'], element,
+    ]));
+    const nodeElements = rawPackagedElements.filter((element) => {
+      const type = element['@_xmi:type'] || element['@_type'];
+      if (type !== 'uml:Lifeline' && type !== 'Lifeline') return true;
+      const property = elementsById.get(element['@_represents']);
+      const classifier = property?.type?.['@_xmi:idref'] || property?.['@_type'];
+      return eaElementMetaMap.size === 0 && !elementsById.has(classifier);
+    });
+
     // 5. Extraer Nodos (Actores, Clases, Casos de Uso, BCE, elementos de extensión)
     const nodeMap = this.nodeExtractor.extractNodes(
-      rawPackagedElements,
+      nodeElements,
       geometryMap,
       eaElementMetaMap,
     );
@@ -124,6 +137,8 @@ export class XmiParserService {
       (c) =>
         c.type === 'sync' ||
         c.type === 'reply' ||
+        c.type === 'async' ||
+        c.type === 'create' ||
         c.sourceId?.includes('_slot_') ||
         c.targetId?.includes('_slot_'),
     );
@@ -154,7 +169,8 @@ export class XmiParserService {
       for (const node of nodeMap.values()) {
         if (node.nodeType !== 'actor') {
           node.nodeType = 'lifeline';
-          node.height = 48;
+          node.color = geometryMap.get(node.id)?.color || eaElementMetaMap.get(node.id)?.color || XmiUtils.resolveDefaultNodeColor('lifeline');
+          node.height = 60;
           node.width = Math.max(90, node.width || 110);
         }
       }
@@ -218,16 +234,13 @@ export class XmiParserService {
     const traverse = (node: any) => {
       if (!node) return;
 
-      const pkged = node['packagedElement'] || node['ownedMember'];
-      if (pkged) {
-        if (Array.isArray(pkged)) {
-          for (const item of pkged) {
-            list.push(item);
-            traverse(item);
-          }
-        } else if (typeof pkged === 'object') {
-          list.push(pkged);
-          traverse(pkged);
+      for (const key of ['packagedElement', 'ownedMember', 'ownedBehavior', 'lifeline', 'fragment', 'message', 'ownedAttribute']) {
+        const children = node[key];
+        if (!children) continue;
+        for (const item of Array.isArray(children) ? children : [children]) {
+          if (typeof item !== 'object') continue;
+          list.push(item);
+          traverse(item);
         }
       }
     };

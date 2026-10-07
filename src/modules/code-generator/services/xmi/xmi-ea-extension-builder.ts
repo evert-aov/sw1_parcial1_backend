@@ -103,7 +103,9 @@ export class XmiEaExtensionBuilder {
     const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
     const localId = this.ctx.nodeLocalIdMap.get(node.id) || 1;
 
+    const isSeq = this.ctx.diagram.diagramType === 'sequence';
     const actorConns = this.ctx.validConnections.filter((c) => {
+      if (isSeq) return false;
       const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
       const t = c.targetNodeId || c.targetId?.replace(/_(top|bottom|left|right)$/, '');
       return s === node.id || t === node.id;
@@ -113,9 +115,15 @@ export class XmiEaExtensionBuilder {
       (m) => m.sendNodeId === node.id || m.recvNodeId === node.id,
     );
 
+    const sequenceMsgs = this.ctx.sequenceMessages.filter((m) => m.sendNodeId === node.id || m.recvNodeId === node.id);
     let actorLinksXml = '';
-    if (actorConns.length > 0 || actorMsgs.length > 0) {
+    if (actorConns.length > 0 || actorMsgs.length > 0 || sequenceMsgs.length > 0) {
       actorLinksXml = `\t\t\t\t<links>\n`;
+      for (const item of sequenceMsgs) {
+        const start = this.ctx.nodeEaIdMap.get(item.sendNodeId)!;
+        const end = this.ctx.nodeEaIdMap.get(item.recvNodeId)!;
+        actorLinksXml += `\t\t\t\t\t<Sequence xmi:id="${item.connEaId}" start="${start}" end="${end}"/>\n`;
+      }
       for (const msgItem of actorMsgs) {
         const sEaId = this.ctx.nodeEaIdMap.get(msgItem.sendNodeId)!;
         const tEaId = this.ctx.nodeEaIdMap.get(msgItem.recvNodeId)!;
@@ -318,13 +326,12 @@ export class XmiEaExtensionBuilder {
         const sType = (sourceNode?.nodeType === 'actor' || sourceNode?.id?.startsWith('actor_')) ? 'Actor' : 'Sequence';
         const tType = (targetNode?.nodeType === 'actor' || targetNode?.id?.startsWith('actor_')) ? 'Actor' : 'Sequence';
 
-        const priv1 = item.isReply ? 'Return' : 'Synchronous';
-        const priv2 = `retval=${item.returnType || 'void'};${item.parameters ? 'paramsDlg=' + XmiUtils.escapeXml(item.parameters) + ';' : ''}`;
+        const priv1 = item.messageSort === 'asynchCall' ? 'Asynchronous' : 'Synchronous';
+        const priv2 = `retval=${item.returnType || 'void'};params=;${item.parameters ? 'paramsDlg=' + item.parameters + ';' : ''}`;
         const priv4 = item.isReply ? '1' : '0';
-        const priv5 = `SX=0;SY=${item.isReply ? -35 : 0};EX=0;EY=0;SeqNo=${item.seqNo};$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;`;
-        const stateFlags = item.isReply ? 'IsReturn=true;' : '';
+        const subtype = item.messageSort === 'createMessage' ? ' subtype="New"' : '';
 
-        xml += `\t\t\t<connector xmi:id="${item.connEaId}">\n`;
+        xml += `\t\t\t<connector xmi:idref="${item.connEaId}">\n`;
         xml += `\t\t\t\t<source xmi:idref="${sourceEaId}">\n`;
         xml += `\t\t\t\t\t<model ea_localid="${sourceLocalId}" type="${sType}" name="${XmiUtils.escapeXml(sName)}"/>\n`;
         xml += `\t\t\t\t\t<role visibility="Public" targetScope="instance"/>\n`;
@@ -347,9 +354,12 @@ export class XmiEaExtensionBuilder {
         xml += `\t\t\t\t\t<xrefs/>\n`;
         xml += `\t\t\t\t\t<tags/>\n`;
         xml += `\t\t\t\t</target>\n`;
-        xml += `\t\t\t\t<properties name="${XmiUtils.escapeXml(item.name)}" ea_type="Sequence" direction="Source -&gt; Destination"/>\n`;
-        xml += `\t\t\t\t<appearance seqno="${item.seqNo}"/>\n`;
-        xml += `\t\t\t\t<extendedProperties privatedata1="${priv1}" privatedata2="${priv2}" privatedata4="${priv4}" privatedata5="${priv5}" stateflags="${stateFlags}"/>\n`;
+        xml += `\t\t\t\t<properties name="${XmiUtils.escapeXml(item.name)}" ea_type="Sequence" direction="Source -&gt; Destination"${subtype}/>\n`;
+        xml += `\t\t\t\t<appearance linemode="3" linecolor="${item.lineColor}" linewidth="0" seqno="${item.seqNo}" headStyle="0" lineStyle="0"/>\n`;
+        if (item.sequenceNumber) {
+          xml += `\t\t\t\t<labels mt="${XmiUtils.escapeXml(`${item.sequenceNumber}: ${item.name}`)}"/>\n`;
+        }
+        xml += `\t\t\t\t<extendedProperties diagram="EAID_${this.ctx.diagramGuid}" privatedata1="${priv1}" privatedata2="${XmiUtils.escapeXml(priv2)}" privatedata3="Call" privatedata4="${priv4}" privatedata5="${item.geometry}" stateflags="${item.stateFlags}" sequence_points="${item.sequencePoints}"/>\n`;
         xml += `\t\t\t</connector>\n`;
       }
       return xml;

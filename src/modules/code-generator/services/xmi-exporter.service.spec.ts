@@ -1,4 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { XmiUtils } from './xmi/xmi-utils';
 import { XmiExporterService, DiagramAstData } from './xmi-exporter.service';
 
 describe('XmiExporterService', () => {
@@ -430,5 +434,330 @@ describe('XmiExporterService', () => {
     expect(xml).toContain('geometry="SX=-25;SY=18;EX=15;EY=18;EDGE=2;$LLB=;');
     expect(xml).toContain('geometry="SX=-25;SY=40;EX=15;EY=40;EDGE=2;$LLB=;');
     expect(xml).toContain('geometry="SX=30;SY=-48;EX=30;EY=-48;EDGE=4;$LLB=;');
+  });
+
+  describe('sequence message ordering', () => {
+    const makeDiagram = (): DiagramAstData => ({
+      name: 'SequenceOrdering',
+      diagramType: 'sequence',
+      nodes: [
+        { id: 'actor_1', name: 'Actor', nodeType: 'actor', position: { x: 50, y: 100 } },
+        { id: 'service_1', name: 'Service', position: { x: 300, y: 100 } },
+      ],
+      connections: [
+        {
+          id: 'reply', sourceNodeId: 'service_1', targetNodeId: 'actor_1',
+          sourceId: 'service_1_slot_1', targetId: 'actor_1_slot_1', type: 'reply',
+          messages: [{ functionName: 'result', isReturn: true, orderIndex: 2, sequenceNumber: '1.2' }],
+        },
+        {
+          id: 'call', sourceNodeId: 'actor_1', targetNodeId: 'service_1',
+          sourceId: 'actor_1_slot_9', targetId: 'service_1_slot_9', type: 'sync',
+          messages: [{ functionName: 'start', parameters: 'a < b & c', orderIndex: 0, sequenceNumber: '2' }],
+        },
+        {
+          id: 'self', sourceNodeId: 'service_1', targetNodeId: 'service_1',
+          targetId: 'service_1_slot_4', type: 'self',
+          messages: [{ functionName: 'work', orderIndex: 1, sequenceNumber: '2.1' }],
+        },
+      ],
+    });
+
+    const parseSequence = (diagram: DiagramAstData) => {
+      const xml = service.exportToXmi(diagram);
+      const root = new XMLParser({
+        ignoreAttributes: false,
+        isArray: (name) => ['packagedElement', 'message', 'fragment', 'connector', 'element', 'lifeline', 'ownedAttribute', 'Sequence'].includes(name),
+      }).parse(xml)['xmi:XMI'];
+      const collaboration = root['uml:Model'].packagedElement[0].packagedElement
+        .find((element: any) => element['@_xmi:type'] === 'uml:Collaboration');
+      const interaction = collaboration.ownedBehavior;
+      const extension = root['xmi:Extension'];
+      return {
+        xml,
+        root,
+        collaboration,
+        interaction,
+        extension,
+        nodes: extension.diagrams.diagram.elements.element.filter((element: any) => element['@_geometry'].startsWith('Left=')),
+        messages: interaction.message || [],
+        fragments: interaction.fragment,
+        connectors: extension.connectors.connector,
+        geometry: extension.diagrams.diagram.elements.element
+          .filter((element: any) => element['@_geometry'].startsWith('SX=')),
+      };
+    };
+
+    const expectConsistentOrder = (result: ReturnType<typeof parseSequence>, names: string[]) => {
+      expect(result.messages.map((message: any) => message['@_name'])).toEqual(names);
+      expect(result.connectors.map((connector: any) => connector.properties['@_name'])).toEqual(names);
+      let visualSeqNo = 0;
+      result.messages.forEach((message: any, index: number) => {
+        const connector = result.connectors[index];
+        const geometry = result.geometry[index];
+        const seqNo = index + 1;
+        expect(connector['@_xmi:idref']).toBe(message['@_xmi:id']);
+        expect(connector.appearance['@_seqno']).toBe(String(seqNo));
+        visualSeqNo += message['@_messageSort'] === 'reply' ? 2 : 1;
+        expect(connector.extendedProperties['@_privatedata5']).toContain(`SeqNo=${visualSeqNo};`);
+        expect(geometry['@_subject']).toBe(message['@_xmi:id']);
+        expect(geometry['@_geometry']).toBe(`${connector.extendedProperties['@_privatedata5']}Path=;`);
+        expect(geometry['@_geometry']).toContain(`SeqNo=${visualSeqNo};`);
+        expect(result.fragments[index * 2]['@_xmi:id']).toBe(message['@_sendEvent']);
+        expect(result.fragments[index * 2 + 1]['@_xmi:id']).toBe(message['@_receiveEvent']);
+      });
+    };
+
+    it('uses persisted global order, including zero, instead of slots or hierarchical labels', () => {
+      const diagram = makeDiagram();
+      const original = JSON.stringify(diagram);
+      const result = parseSequence(diagram);
+      expectConsistentOrder(result, ['start(a < b & c)', 'work', 'result()']);
+      expect(result.connectors.map((connector: any) => connector.labels['@_mt'])).toEqual([
+        '2: start(a < b & c)', '2.1: work', '1.2: result()',
+      ]);
+      expect(result.xml).toContain('labels mt="2: start(a &lt; b &amp; c)"');
+      const reply = result.connectors[2].extendedProperties;
+      expect(reply['@_privatedata1']).toBe('Synchronous');
+      expect(reply['@_privatedata4']).toBe('1');
+      expect(reply['@_stateflags']).toBe('IsReturn=true;Activation=0;');
+      expect(reply['@_privatedata5']).toContain('SX=0;SY=-35;EX=0;EY=0;');
+      expect(result.geometry[2]['@_geometry']).toContain('SX=0;SY=-35;EX=0;EY=0;');
+      expect(JSON.stringify(diagram)).toBe(original);
+    });
+
+    it('falls back to source or target slots for legacy messages and connection names', () => {
+      const diagram = makeDiagram();
+      diagram.connections.forEach((connection) => {
+        delete connection.messages![0].orderIndex;
+        delete connection.messages![0].sequenceNumber;
+      });
+      diagram.connections[2].name = 'legacyWork(value)';
+      delete diagram.connections[2].messages;
+      const result = parseSequence(diagram);
+      expectConsistentOrder(result, ['result()', 'legacyWork(value)', 'start(a < b & c)']);
+      expect(result.connectors.every((connector: any) => !connector.labels)).toBe(true);
+    });
+
+    it.each([null, -1, 1.5, '0', NaN, Infinity])('ignores invalid orderIndex %p and uses slots', (invalidOrder) => {
+      const diagram = makeDiagram();
+      diagram.connections.forEach((connection) => {
+        connection.messages![0].orderIndex = invalidOrder;
+      });
+      expectConsistentOrder(parseSequence(diagram), ['result()', 'work', 'start(a < b & c)']);
+    });
+
+    it('orders legacy messages with all orderIndex values zero by unordered slots', () => {
+      const diagram = makeDiagram();
+      diagram.connections.forEach((connection) => {
+        connection.messages![0].orderIndex = 0;
+      });
+      expectConsistentOrder(parseSequence(diagram), ['result()', 'work', 'start(a < b & c)']);
+    });
+
+    it('preserves input order when both orderIndex and slot are equal', () => {
+      const diagram = makeDiagram();
+      diagram.connections.forEach((connection) => {
+        connection.messages![0].orderIndex = 0;
+        connection.sourceId = `${connection.sourceNodeId}_slot_4`;
+        connection.targetId = `${connection.targetNodeId}_slot_4`;
+      });
+      expectConsistentOrder(parseSequence(diagram), ['result()', 'start(a < b & c)', 'work']);
+    });
+
+    it('uses slot fallback per message and breaks equal chronological keys by slot', () => {
+      const diagram = makeDiagram();
+      delete diagram.connections[0].messages![0].orderIndex;
+      const result = parseSequence(diagram);
+      expectConsistentOrder(result, ['start(a < b & c)', 'result()', 'work']);
+    });
+
+    const fields = (value: string): Record<string, string> => Object.fromEntries(
+      value.split(';').filter(Boolean).map((field) => {
+        const separator = field.indexOf('=');
+        return [field.slice(0, separator), field.slice(separator + 1)];
+      }),
+    );
+
+    const readEaFixture = () => new XMLParser({
+      ignoreAttributes: false,
+      isArray: (name) => ['packagedElement', 'message', 'fragment', 'connector', 'element', 'lifeline', 'ownedAttribute', 'Sequence'].includes(name),
+    }).parse(new TextDecoder('windows-1252').decode(readFileSync(
+      resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/secuencia.xml'),
+    )))['xmi:XMI'];
+
+    it('matches the real EA fixture ordering, return gaps, points, flags and element references', () => {
+      const fixture = readEaFixture();
+      const extension = fixture['xmi:Extension'];
+      const diagramElements = extension.diagrams.diagram.elements.element;
+      const eaNodes = extension.elements.element.filter((node: any) => node.properties['@_sType'] !== 'Package');
+      const eaConnectors = extension.connectors.connector;
+      const diagram: DiagramAstData = {
+        name: 'EA fixture sequence', diagramType: 'sequence',
+        nodes: eaNodes.map((node: any) => {
+          const geometry = fields(diagramElements.find((e: any) => e['@_subject'] === node['@_xmi:idref'])['@_geometry']);
+          return {
+            id: node['@_xmi:idref'], name: node['@_name'],
+            nodeType: node.properties['@_sType'] === 'Actor' ? 'actor' : 'lifeline',
+            position: { x: Number(geometry.Left), y: Number(geometry.Top) },
+            width: Number(geometry.Right) - Number(geometry.Left),
+          };
+        }),
+        // El fixture agrupa por emisor, no por cronología: el exportador debe reordenarlo.
+        connections: eaConnectors.map((connector: any) => {
+          const props = connector.extendedProperties;
+          return {
+            id: connector['@_xmi:idref'], sourceNodeId: connector.source['@_xmi:idref'],
+            targetNodeId: connector.target['@_xmi:idref'],
+            type: props['@_privatedata4'] === '1' ? 'reply' : 'sync',
+            messages: [{
+              functionName: connector.properties['@_name'],
+              parameters: fields(props['@_privatedata2'] || '').paramsDlg || '',
+              orderIndex: Number(connector.appearance['@_seqno']) - 1,
+            }],
+          };
+        }),
+      };
+      const original = JSON.stringify(diagram);
+      const result = parseSequence(diagram);
+      const chronological = [...eaConnectors].sort((a: any, b: any) => Number(a.appearance['@_seqno']) - Number(b.appearance['@_seqno']));
+      expect(chronological.map((c: any) => Number(c.appearance['@_seqno']))).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));
+      expect(chronological.map((c: any) => Number(fields(c.extendedProperties['@_privatedata5']).SeqNo)))
+        .toEqual([1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 14, 15, 17]);
+      expectConsistentOrder(result, chronological.map((c: any) => c.labels['@_mt'].trim()));
+      chronological.forEach((reference: any, index: number) => {
+        const connector = result.connectors[index];
+        const props = connector.extendedProperties;
+        const expected = reference.extendedProperties;
+        expect(props['@_diagram']).toBe(result.extension.diagrams.diagram['@_xmi:id']);
+        expect(fields(props['@_privatedata5']).SeqNo).toBe(fields(expected['@_privatedata5']).SeqNo);
+        expect(props['@_sequence_points']).toBe(expected['@_sequence_points']);
+        expect(props['@_privatedata1']).toBe(expected['@_privatedata1']);
+        expect(props['@_privatedata3']).toBe(expected['@_privatedata3']);
+        expect(props['@_privatedata4']).toBe(expected['@_privatedata4']);
+        expect(fields(props['@_stateflags'])).toMatchObject(fields(expected['@_stateflags']));
+        const style = fields(result.geometry[index]['@_style']);
+        expect(style.SOID).toBe(connector.source['@_xmi:idref'].slice(5, 13));
+        expect(style.EOID).toBe(connector.target['@_xmi:idref'].slice(5, 13));
+        // En el fixture también son fragmentos del GUID, no hashes DUID.
+        const referenceGeometry = diagramElements.find((e: any) => e['@_subject'] === reference['@_xmi:idref']);
+        expect(fields(referenceGeometry['@_style']).SOID).toBe(reference.source['@_xmi:idref'].slice(5, 13));
+        expect(fields(referenceGeometry['@_style']).EOID).toBe(reference.target['@_xmi:idref'].slice(5, 13));
+      });
+      expect(XMLValidator.validate(result.xml)).toBe(true);
+      expect(JSON.stringify(diagram)).toBe(original);
+    });
+
+    it('separates the Actor classifier from its lifeline and resolves all UML and EA references', () => {
+      const result = parseSequence(makeDiagram());
+      const packagedElements = result.root['uml:Model'].packagedElement[0].packagedElement;
+      const actor = packagedElements.find((e: any) => e['@_xmi:type'] === 'uml:Actor');
+      const lifeline = result.interaction.lifeline.find((e: any) => e['@_name'] === 'Actor');
+      expect(lifeline['@_xmi:id']).not.toBe(actor['@_xmi:id']);
+      expect(lifeline['@_xmi:id']).toMatch(/^EAID_LL_/);
+      const property = result.collaboration.ownedAttribute.find((e: any) => e['@_xmi:id'] === lifeline['@_represents']);
+      expect(property.type['@_xmi:idref']).toBe(actor['@_xmi:id']);
+      const fixture = readEaFixture();
+      const fixtureElements = fixture['uml:Model'].packagedElement[0].packagedElement;
+      const fixtureActor = fixtureElements.find((e: any) => e['@_xmi:type'] === 'uml:Actor');
+      const fixtureCollaboration = fixtureElements.find((e: any) => e['@_xmi:type'] === 'uml:Collaboration');
+      const fixtureProperty = fixtureCollaboration.ownedAttribute.find((e: any) => e.type);
+      expect(fixtureProperty.type['@_xmi:idref']).toBe(fixtureActor['@_xmi:id']);
+      const fixtureLifeline = fixtureCollaboration.ownedBehavior.lifeline.find((e: any) => e['@_represents'] === fixtureProperty['@_xmi:id']);
+      expect(fixtureLifeline['@_xmi:id']).not.toBe(fixtureActor['@_xmi:id']);
+
+      const ids: string[] = [];
+      const refs: string[] = [];
+      const visit = (value: any) => {
+        if (!value || typeof value !== 'object') return;
+        if (value['@_xmi:id']) ids.push(value['@_xmi:id']);
+        for (const key of ['@_xmi:idref', '@_represents', '@_covered', '@_sendEvent', '@_receiveEvent']) {
+          if (value[key]) refs.push(value[key]);
+        }
+        Object.values(value).forEach(visit);
+      };
+      visit(result.root['uml:Model']);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(refs.every((ref) => ids.includes(ref))).toBe(true);
+      const actorElement = result.extension.elements.element.find((e: any) => e['@_xmi:idref'] === actor['@_xmi:id']);
+      expect(actorElement.links.Association).toBeUndefined();
+      expect(actorElement.links.Sequence).toHaveLength(2);
+      const connectorIds = result.connectors.map((c: any) => c['@_xmi:idref']);
+      actorElement.links.Sequence.forEach((link: any) => expect(connectorIds).toContain(link['@_xmi:id']));
+      expect(result.fragments[0]['@_covered']).toBe(lifeline['@_xmi:id']);
+      expect(result.connectors[0].source['@_xmi:idref']).toBe(actor['@_xmi:id']);
+      expect(result.connectors.every((c: any) => !c['@_xmi:id'])).toBe(true);
+    });
+
+    it('exports async calls, creation lifecycle and self calls without confusing function names with message types', () => {
+      const diagram = makeDiagram();
+      diagram.connections[1].type = 'async';
+      diagram.connections[2].messages![0].type = 'create';
+      diagram.connections[2].sourceNodeId = 'actor_1';
+      const result = parseSequence(diagram);
+      expect(result.messages.map((m: any) => m['@_messageSort'])).toEqual(['asynchCall', 'createMessage', 'reply']);
+      expect(result.connectors[0].extendedProperties['@_privatedata1']).toBe('Asynchronous');
+      expect(result.connectors[1].extendedProperties['@_privatedata1']).toBe('Synchronous');
+      expect(result.connectors[1].properties['@_subtype']).toBe('New');
+      expect(result.connectors[1].extendedProperties['@_privatedata3']).toBe('Call');
+      expect(result.connectors[1].extendedProperties['@_stateflags']).toContain('Initiate=1;');
+      expect(fields(result.geometry[1]['@_geometry']).SY).toBe('1');
+      const createdNode = result.nodes.find((n: any) => n['@_subject'] === result.connectors[1].target['@_xmi:idref']);
+      expect(Number(fields(createdNode['@_geometry']).Top)).toBe(144);
+      expect(result.connectors[0].properties['@_subtype']).toBeUndefined();
+      expect(result.connectors[2].extendedProperties['@_privatedata4']).toBe('1');
+      expect(XMLValidator.validate(result.xml)).toBe(true);
+
+      const self = parseSequence(makeDiagram());
+      const points = fields(self.connectors[1].extendedProperties['@_sequence_points']);
+      expect(points.PtStartX).toBe(points.PtEndX);
+      expect(Number(points.PtEndY)).toBe(Number(points.PtStartY) - 20);
+      expect(self.messages[1]['@_messageSort']).toBe('synchCall');
+      const namedCreate = makeDiagram();
+      namedCreate.connections[1].messages![0].functionName = 'create';
+      expect(parseSequence(namedCreate).messages[0]['@_messageSort']).toBe('synchCall');
+    });
+
+    it('keeps hierarchical group colors consistent in EA appearance and diagram styles without sorting by labels', () => {
+      const diagram = makeDiagram();
+      const result = parseSequence(diagram);
+      expectConsistentOrder(result, ['start(a < b & c)', 'work', 'result()']);
+      const colors = result.connectors.map((c: any) => c.appearance['@_linecolor']);
+      expect(colors).toEqual(['2', '2.1', '1.2'].map((label) => String(XmiUtils.hexToEaColor(XmiUtils.getGroupColor(label)))));
+      expect(colors[0]).toBe(colors[1]);
+      expect(colors[0]).not.toBe(colors[2]);
+      result.geometry.forEach((geometry: any, index: number) => expect(fields(geometry['@_style']).Color).toBe(colors[index]));
+    });
+
+    it('ordena el seqno de participantes de izquierda a derecha aunque los nodos lleguen invertidos', () => {
+      const diagram = makeDiagram();
+      diagram.nodes.reverse();
+      const result = parseSequence(diagram);
+      expect(result.nodes.map((node: any) => Number(node['@_geometry'].match(/Left=(\d+)/)[1]))).toEqual([50, 300]);
+      expect(result.nodes.map((node: any) => node['@_seqno'])).toEqual(['1', '2']);
+      expect(diagram.nodes.map((node) => node.id)).toEqual(['service_1', 'actor_1']);
+    });
+
+    it('extends lifelines past the final message and preserves zero positions and node colors', () => {
+      const diagram = makeDiagram();
+      diagram.nodes[0].position.x = 0;
+      diagram.nodes[0].color = '#123456';
+      diagram.nodes[1].color = '#abcdef';
+      diagram.connections = Array.from({ length: 30 }, (_, index) => ({
+        id: `call_${index}`, sourceNodeId: 'actor_1', targetNodeId: 'service_1', type: 'sync',
+        messages: [{ functionName: `call${index}`, orderIndex: index }],
+      }));
+      const result = parseSequence(diagram);
+      expect(fields(result.nodes[0]['@_geometry']).Left).toBe('0');
+      const lastPoints = fields(result.connectors[29].extendedProperties['@_sequence_points']);
+      result.nodes.forEach((node: any, index: number) => {
+        expect(Number(fields(node['@_geometry']).Bottom)).toBeGreaterThan(-Number(lastPoints.PtEndY));
+        expect(fields(node['@_style']).BCol).toBe(String(XmiUtils.hexToEaColor(diagram.nodes[index].color)));
+      });
+      expect(fields(result.connectors[1].extendedProperties['@_stateflags']).Initiate).toBe('1');
+      expect(result.connectors[0].appearance['@_linecolor']).toBe('-1');
+      diagram.connections = [];
+      expect(XMLValidator.validate(service.exportToXmi(diagram))).toBe(true);
+    });
   });
 });

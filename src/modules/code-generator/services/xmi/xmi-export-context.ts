@@ -8,6 +8,7 @@ export class XmiExportContext {
   readonly now: string;
 
   readonly nodeEaIdMap = new Map<string, string>();
+  readonly sequenceLifelineIdMap = new Map<string, string>();
   readonly nodeDuidMap = new Map<string, string>();
   readonly nodeLocalIdMap = new Map<string, number>();
   readonly connEaIdMap = new Map<string, string>();
@@ -36,7 +37,15 @@ export class XmiExportContext {
     recvNodeId: string;
     slot: number;
     seqNo: number;
+    visualSeqNo: number;
+    messageY: number;
+    sequenceNumber?: string;
     isReply: boolean;
+    messageSort: 'reply' | 'synchCall' | 'asynchCall' | 'createMessage';
+    geometry: string;
+    sequencePoints: string;
+    stateFlags: string;
+    lineColor: number;
     name: string;
     functionName: string;
     parameters: string;
@@ -127,9 +136,25 @@ export class XmiExportContext {
       const eaId = `EAID_${XmiUtils.generateGuid()}`;
       const duid = XmiUtils.generateDuid(node.id);
       this.nodeEaIdMap.set(node.id, eaId);
+      if (this.diagram.diagramType === 'sequence') {
+        this.sequenceLifelineIdMap.set(node.id, this.isActor(node) ? eaId.replace('EAID_', 'EAID_LL_') : eaId);
+      }
       this.nodeDuidMap.set(node.id, duid);
       this.nodeLocalIdMap.set(node.id, localIdSeq++);
     }
+  }
+
+  isActor(node: UmlNodeData): boolean {
+    return node.nodeType === 'actor' || (!node.nodeType && node.id.startsWith('actor_'));
+  }
+
+  sequenceNodeBounds(node: UmlNodeData): { left: number; top: number; right: number; bottom: number } {
+    const left = Math.max(0, Math.round(node.position?.x ?? 50));
+    const width = this.isActor(node) ? 100 : Math.max(90, Math.round(node.width || 110));
+    const creation = this.sequenceMessages.find((m) => m.recvNodeId === node.id && m.messageSort === 'createMessage');
+    const top = creation ? creation.messageY - 25 : 50;
+    const lastY = this.sequenceMessages.at(-1)?.messageY || 100;
+    return { left, top, right: left + width, bottom: Math.max(765, lastY + 90) };
   }
 
   private resolveValidConnections(): UmlConnectionData[] {
@@ -242,7 +267,7 @@ export class XmiExportContext {
       return isSeqRelType || hasSlot || isSeq;
     });
 
-    // Extraer slot para cada conexión
+    // El slot se conserva como fallback para AST anteriores al orden persistido.
     const mapped = seqConns.map((c) => {
       const sSlotMatch = c.sourceId?.match(/_slot_(\d+)$/);
       const tSlotMatch = c.targetId?.match(/_slot_(\d+)$/);
@@ -254,10 +279,24 @@ export class XmiExportContext {
       }
 
       const msg = c.messages && c.messages.length > 0 ? c.messages[0] : undefined;
+      const orderIndex =
+        Number.isSafeInteger(msg?.orderIndex) && msg.orderIndex >= 0
+          ? msg.orderIndex
+          : slot;
+      const sequenceNumber =
+        typeof msg?.sequenceNumber === 'string' && msg.sequenceNumber.trim()
+          ? msg.sequenceNumber.trim()
+          : undefined;
       const isReply =
         c.type === 'reply' ||
         !!msg?.isReturn ||
         msg?.type === 'reply';
+
+      const messageType = ['sync', 'async', 'create', 'self'].includes(msg?.type) ? msg.type : c.type;
+      const messageSort: 'reply' | 'synchCall' | 'asynchCall' | 'createMessage' = isReply
+        ? 'reply'
+        : messageType === 'async' ? 'asynchCall'
+        : messageType === 'create' ? 'createMessage' : 'synchCall';
 
       const sNodeId = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '') || '';
       const tNodeId = c.targetNodeId || c.targetId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '') || '';
@@ -288,7 +327,10 @@ export class XmiExportContext {
         conn: c,
         msg,
         slot,
+        orderIndex,
+        sequenceNumber,
         isReply,
+        messageSort,
         sendNodeId: sNodeId,
         recvNodeId: tNodeId,
         functionName,
@@ -298,11 +340,36 @@ export class XmiExportContext {
       };
     });
 
-    // Ordenar cronológicamente por slot
-    mapped.sort((a, b) => a.slot - b.slot);
+    // orderIndex es global y 0-based; sequenceNumber es una etiqueta, no una clave de orden.
+    // AST legacy puede tener índices locales repetidos (todos 0); desempatar por slot.
+    mapped.sort((a, b) => a.orderIndex - b.orderIndex || a.slot - b.slot);
 
     let order = 1;
+    let visualSeqNo = 0;
+    let initiationInset = 0;
+    const initiatedActors = new Set<string>();
     for (const item of mapped) {
+      // EA reserva una fila adicional antes de cada retorno; no es appearance.seqno.
+      visualSeqNo += item.isReply ? 2 : 1;
+      const source = this.visibleNodes.find((n) => n.id === item.sendNodeId)!;
+      const target = this.visibleNodes.find((n) => n.id === item.recvNodeId)!;
+      const initiates = !item.isReply && this.isActor(source) && initiatedActors.has(source.id);
+      if (!item.isReply && this.isActor(source)) initiatedActors.add(source.id);
+      const sy = item.isReply ? -35 : initiates ? 1 : 0;
+      const isSelf = source.id === target.id;
+      const sourceBounds = this.sequenceNodeBounds(source);
+      const targetBounds = this.sequenceNodeBounds(target);
+      const sourceCenter = Math.floor((sourceBounds.left + sourceBounds.right) / 2);
+      const targetCenter = Math.floor((targetBounds.left + targetBounds.right) / 2);
+      const direction = targetCenter >= sourceCenter ? 1 : -1;
+      const startX = sourceCenter + direction * 5;
+      const endX = targetCenter + (isSelf ? 5 : -direction * 5);
+      // Initiate desplaza un píxel toda la secuencia posterior; SY del reply no es su Y absoluta.
+      if (initiates) initiationInset++;
+      const y = -(100 + visualSeqNo * 35 - initiationInset);
+      const geometry = `SX=0;SY=${sy};EX=0;EY=${isSelf ? -20 : 0};SeqNo=${visualSeqNo};$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;`;
+      const sequencePoints = `PtStartX=${startX};PtStartY=${y};PtEndX=${endX};PtEndY=${y - (isSelf ? 20 : 0)};`;
+      const stateFlags = `IsReturn=${item.isReply};Activation=0;${initiates ? 'Initiate=1;ForceActivation=0;ExtendActivationUp=0;' : !item.isReply && this.isActor(source) ? 'ExtendActivationUp=0;' : ''}`;
       const connEaId = this.connEaIdMap.get(item.conn.id) || `EAID_${XmiUtils.generateGuid()}`;
       this.connEaIdMap.set(item.conn.id, connEaId);
 
@@ -316,8 +383,17 @@ export class XmiExportContext {
         sendNodeId: item.sendNodeId,
         recvNodeId: item.recvNodeId,
         slot: item.slot,
+        // EA requiere un ordinal entero 1-based, independiente de la numeración jerárquica.
         seqNo: order++,
+        visualSeqNo,
+        messageY: -y,
+        sequenceNumber: item.sequenceNumber,
         isReply: item.isReply,
+        messageSort: item.messageSort,
+        geometry,
+        sequencePoints,
+        stateFlags,
+        lineColor: item.sequenceNumber ? XmiUtils.hexToEaColor(XmiUtils.getGroupColor(item.sequenceNumber)) : -1,
         name: item.formattedName,
         functionName: item.functionName,
         parameters: item.parameters,

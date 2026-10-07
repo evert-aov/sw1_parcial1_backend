@@ -15,7 +15,7 @@ import { UmlMethod } from '../entities/uml-method.entity';
 import { UmlConnection } from '../entities/uml-connection.entity';
 import { CreateDiagramDto } from '../dtos/create-diagram.dto';
 import { UpdateDiagramDto } from '../dtos/update-diagram.dto';
-import { SaveDiagramAstDto } from '../dtos/save-diagram-ast.dto';
+import { SaveDiagramAstDto, UmlConnectionDto, UmlNodeDto } from '../dtos/save-diagram-ast.dto';
 import { DiagramResponseDto } from '../dtos/diagram-response.dto';
 import { ProjectRole } from '../../projects/entities/project-role.enum';
 
@@ -184,7 +184,7 @@ export class DiagramService {
           positionX: nodeDto.positionX,
           positionY: nodeDto.positionY,
           width: nodeDto.width !== undefined ? nodeDto.width : (nodeDto.isAnchor ? 0 : 220),
-          height: nodeDto.height || null,
+          height: nodeDto.nodeType === 'lifeline' ? 60 : nodeDto.height || null,
           color: nodeDto.color || null,
           isAnchor: nodeDto.isAnchor || false,
           assocMainConnId: nodeDto.assocMainConnId || null,
@@ -268,7 +268,11 @@ export class DiagramService {
           } catch (_) {}
         }
 
-        const connections = dedupedConnDtos.map((connDto) => {
+        const connectionDtos = (astDto.type || diagram.type) === DiagramType.SEQUENCE
+          ? this.normalizeSequenceMessages(dedupedConnDtos, dedupedNodeDtos)
+          : dedupedConnDtos;
+
+        const connections = connectionDtos.map((connDto) => {
           const effectiveConnId = connIdRemap.get(connDto.id) || connDto.id;
           let sNodeId = connDto.sourceNodeId;
           let tNodeId = connDto.targetNodeId;
@@ -315,6 +319,50 @@ export class DiagramService {
 
     const updatedDiagram = await this.diagramRepository.findById(id);
     return DiagramResponseDto.fromEntity(updatedDiagram!);
+  }
+
+  private normalizeSequenceMessages(connections: UmlConnectionDto[], nodes: UmlNodeDto[]): UmlConnectionDto[] {
+    const nodeMap = new Map(nodes.map((node) => [node.id, node]));
+    const ordered = connections.map((conn, index) => {
+      const slotMatch = conn.sourceId?.match(/_slot_(\d+)$/) || conn.targetId?.match(/_slot_(\d+)$/);
+      const savedOrder = conn.messages?.[0]?.orderIndex;
+      const slot = slotMatch ? Number(slotMatch[1])
+        : Number.isSafeInteger(savedOrder) && savedOrder! >= 0 ? savedOrder! : index;
+      return { conn, index, slot };
+    });
+    // Los slots son la posición cronológica del lienzo; el índice del mensaje es global, no por conexión.
+    ordered.sort((a, b) => a.slot - b.slot || a.index - b.index);
+
+    let group = 0;
+    let child = 0;
+    const normalized = new Map<string, UmlConnectionDto>();
+    ordered.forEach(({ conn }, orderIndex) => {
+      if (nodeMap.get(conn.sourceNodeId)?.nodeType === 'actor' || group === 0) {
+        group++;
+        child = 0;
+      } else {
+        child++;
+      }
+      const explicitSequence = conn.messages?.[0]?.sequenceNumber?.trim();
+      // La etiqueta importada puede ser plana o jerárquica; no determina la cronología.
+      const sequenceNumber = explicitSequence && /^\d+(\.\d+)*$/.test(explicitSequence)
+        ? explicitSequence
+        : child === 0 ? `${group}` : `${group}.${child}`;
+      const firstMessage = conn.messages?.[0] || {
+        id: `msg_${conn.id}`,
+        sequenceNumber,
+        functionName: conn.name && !/^\d+(\.\d+)*$/.test(conn.name.trim()) ? conn.name : 'msj',
+        isReturn: conn.type === 'reply',
+        type: conn.type === 'reply' ? 'reply' : conn.type === 'async' ? 'async' : conn.type === 'create' ? 'create' : 'sync',
+        direction: 'forward',
+      };
+      normalized.set(conn.id, {
+        ...conn,
+        name: conn.name && /^\d+(\.\d+)*$/.test(conn.name.trim()) ? sequenceNumber : conn.name,
+        messages: [{ ...firstMessage, sequenceNumber, orderIndex }, ...(conn.messages?.slice(1) || [])],
+      });
+    });
+    return connections.map((conn) => normalized.get(conn.id)!);
   }
 
   async remove(id: string, userId: string): Promise<{ success: boolean; message: string }> {

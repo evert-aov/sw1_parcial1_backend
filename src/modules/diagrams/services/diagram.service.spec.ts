@@ -10,12 +10,19 @@ import { UmlConnectionRepository } from '../repositories/uml-connection.reposito
 import { ProjectRepository } from '../../projects/repositories/project.repository';
 import { ProjectMemberRepository } from '../../projects/repositories/project-member.repository';
 import { ProjectRole } from '../../projects/entities/project-role.enum';
-import { Diagram } from '../entities/diagram.entity';
+import { Diagram, DiagramType } from '../entities/diagram.entity';
+import { UmlConnection } from '../entities/uml-connection.entity';
+import { UmlNodeType } from '../entities/uml-node-type.enum';
+import { UmlNode } from '../entities/uml-node.entity';
 import { Project } from '../../projects/entities/project.entity';
 
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
-import { SaveDiagramAstDto } from '../dtos/save-diagram-ast.dto';
+import { SaveDiagramAstDto, UmlConnectionDto } from '../dtos/save-diagram-ast.dto';
+import { XmiParserService } from '../../code-generator/services/xmi-parser.service';
+import { XmiExporterService } from '../../code-generator/services/xmi-exporter.service';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 
 describe('DiagramService', () => {
   let service: DiagramService;
@@ -27,6 +34,7 @@ describe('DiagramService', () => {
   let projectRepo: jest.Mocked<Partial<ProjectRepository>>;
   let memberRepo: jest.Mocked<Partial<ProjectMemberRepository>>;
   let dataSource: any;
+  let mockManager: any;
 
   const mockUserId = '11111111-1111-1111-1111-111111111111';
   const mockProjectId = '22222222-2222-2222-2222-222222222222';
@@ -151,7 +159,7 @@ describe('DiagramService', () => {
       execute: jest.fn().mockResolvedValue(undefined),
     };
 
-    const mockManager = {
+    mockManager = {
       delete: jest.fn().mockResolvedValue(undefined),
       find: jest.fn().mockResolvedValue([]),
       create: jest.fn().mockImplementation((entity, data) => data),
@@ -245,6 +253,150 @@ describe('DiagramService', () => {
   });
 
   describe('saveAst', () => {
+    const sequenceConnection = (id: string, sourceNodeId: string, slot: number, type = 'sync'): UmlConnectionDto => ({
+      id,
+      sourceNodeId,
+      targetNodeId: 'service',
+      sourceId: `${sourceNodeId}_slot_${slot}`,
+      targetId: `service_slot_${slot}`,
+      type,
+      name: 'ejecutar',
+      messages: [{ id: `msg_${id}`, sequenceNumber: 'pendiente', functionName: 'ejecutar', orderIndex: 0, parameters: 'dato', positionY: 240, color: '#123456', isReturn: type === 'reply' }],
+    });
+
+    const sequenceAst = (connections: UmlConnectionDto[]): SaveDiagramAstDto => ({
+      nodes: [
+        { id: 'actor', name: 'Usuario', nodeType: UmlNodeType.ACTOR, positionX: 0, positionY: 0 },
+        { id: 'service', name: 'Servicio', nodeType: UmlNodeType.LIFELINE, positionX: 200, positionY: 0 },
+      ],
+      connections,
+    });
+
+    beforeEach(() => {
+      diagramRepo.findById!.mockResolvedValue(mockDiagram);
+    });
+
+    it.each([true, false])('debe calcular y guardar el orden global y los grupos en backend (tipo en payload: %s)', async (explicitType) => {
+      let savedConnections: UmlConnection[] = [];
+      const diagram = { ...mockDiagram, type: explicitType ? DiagramType.CLASS : DiagramType.SEQUENCE };
+      diagramRepo.findById!.mockImplementation(async () => ({ ...diagram, connections: savedConnections }));
+      mockManager.save.mockImplementation(async (data: any) => {
+        if (Array.isArray(data) && data[0]?.sourceNodeId) savedConnections = data;
+        return data;
+      });
+      const ast = sequenceAst([
+        sequenceConnection('second-group', 'actor', 8),
+        sequenceConnection('reply', 'service', 5, 'reply'),
+        sequenceConnection('child', 'service', 3, 'async'),
+        sequenceConnection('first-group', 'actor', 1),
+      ]);
+      if (explicitType) ast.type = DiagramType.SEQUENCE;
+      const original = JSON.parse(JSON.stringify(ast));
+      const result = await service.saveAst(mockDiagramId, ast);
+      const ordered = [...result.connections].sort((a, b) => a.messages![0].orderIndex! - b.messages![0].orderIndex!);
+      expect(ordered.map((conn) => conn.id)).toEqual(['first-group', 'child', 'reply', 'second-group']);
+      expect(ordered.map((conn) => conn.messages![0].sequenceNumber)).toEqual(['1', '1.1', '1.2', '2']);
+      expect(ordered.map((conn) => conn.messages![0].orderIndex)).toEqual([0, 1, 2, 3]);
+      expect(ordered[2].messages![0]).toMatchObject({ isReturn: true, parameters: 'dato', positionY: 240, color: '#123456' });
+      expect(ast).toEqual(original);
+      expect(mockManager.create).toHaveBeenCalledWith(UmlConnection, expect.objectContaining({ messages: expect.arrayContaining([expect.objectContaining({ sequenceNumber: '1.2', orderIndex: 2 })]) }));
+    });
+
+    it('debe recalcular al mover mensajes y eliminar conexiones', async () => {
+      diagramRepo.findById!.mockResolvedValue({ ...mockDiagram, type: DiagramType.SEQUENCE });
+      await service.saveAst(mockDiagramId, sequenceAst([
+        sequenceConnection('actor-call', 'actor', 1),
+        sequenceConnection('child', 'service', 2),
+        sequenceConnection('deleted', 'service', 3),
+      ]));
+      mockManager.create.mockClear();
+      await service.saveAst(mockDiagramId, sequenceAst([
+        sequenceConnection('actor-call', 'actor', 5),
+        sequenceConnection('child', 'service', 0),
+      ]));
+      const saved = mockManager.create.mock.calls.filter(([entity]: any[]) => entity === UmlConnection).map(([, data]: any[]) => data);
+      expect(saved.find((conn: any) => conn.id === 'child').messages[0]).toMatchObject({ sequenceNumber: '1', orderIndex: 0 });
+      expect(saved.find((conn: any) => conn.id === 'actor-call').messages[0]).toMatchObject({ sequenceNumber: '2', orderIndex: 1 });
+    });
+
+    it('debe usar el slot destino, resolver empates y crear mensajes faltantes después de deduplicar', async () => {
+      diagramRepo.findById!.mockResolvedValue({ ...mockDiagram, type: DiagramType.SEQUENCE });
+      const first = { ...sequenceConnection('first', 'service', 2), sourceId: 'service_right', messages: [] };
+      await service.saveAst(mockDiagramId, sequenceAst([first, first, sequenceConnection('second', 'service', 2)]));
+      const saved = mockManager.create.mock.calls.filter(([entity]: any[]) => entity === UmlConnection).map(([, data]: any[]) => data);
+      expect(saved).toHaveLength(2);
+      expect(saved[0].messages[0]).toMatchObject({ id: 'msg_first', functionName: 'ejecutar', sequenceNumber: '1', orderIndex: 0 });
+      expect(saved[1].messages[0]).toMatchObject({ sequenceNumber: '1.1', orderIndex: 1 });
+    });
+
+    it('debe conservar etiquetas explícitas planas y jerárquicas al persistir el orden', async () => {
+      diagramRepo.findById!.mockResolvedValue({ ...mockDiagram, type: DiagramType.SEQUENCE });
+      const connections = [sequenceConnection('first', 'actor', 0), sequenceConnection('child', 'service', 1)];
+      connections[0].messages![0].sequenceNumber = '7';
+      connections[1].messages![0].sequenceNumber = '7.3';
+      await service.saveAst(mockDiagramId, sequenceAst(connections));
+      const saved = mockManager.create.mock.calls.filter(([entity]: any[]) => entity === UmlConnection).map(([, data]: any[]) => data);
+      expect(saved.map((conn: any) => conn.messages[0].sequenceNumber)).toEqual(['7', '7.3']);
+      expect(saved.map((conn: any) => conn.messages[0].orderIndex)).toEqual([0, 1]);
+    });
+
+    it('debe conservar el XML real de EA al importar, guardar, exportar y reimportar', async () => {
+      const parser = new XmiParserService();
+      const imported = parser.parseXmi(readFileSync(resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/secuencia.xml')));
+      let savedConnections: UmlConnection[] = [];
+      let savedNodes: any[] = [];
+      diagramRepo.findById!.mockImplementation(async () => ({ ...mockDiagram, type: DiagramType.SEQUENCE, nodes: savedNodes, connections: savedConnections }));
+      mockManager.save.mockImplementation(async (data: any) => {
+        if (Array.isArray(data) && data[0]?.sourceNodeId) savedConnections = data;
+        else if (data?.positionX !== undefined) savedNodes.push(data);
+        return data;
+      });
+      const dto: SaveDiagramAstDto = {
+        type: DiagramType.SEQUENCE,
+        nodes: imported.nodes.map((node) => ({
+          id: node.id, name: node.name, nodeType: node.nodeType as UmlNodeType,
+          positionX: node.position.x, positionY: node.position.y, width: node.width, height: node.height,
+        })),
+        connections: [...imported.connections].reverse() as UmlConnectionDto[],
+      };
+      const saved = await service.saveAst(mockDiagramId, dto);
+      const exported = new XmiExporterService().exportToXmi({
+        name: saved.name, diagramType: saved.type,
+        nodes: saved.nodes.map((node) => ({ ...node, position: { x: node.positionX, y: node.positionY } })),
+        connections: [...saved.connections].reverse(),
+      });
+      const reimported = parser.parseXmi(exported);
+      const signature = (ast: typeof imported) => {
+        const names = new Map(ast.nodes.map((node) => [node.id, node.name]));
+        return [...ast.connections].sort((a, b) => a.messages![0].orderIndex! - b.messages![0].orderIndex!).map((conn) => ({
+          from: names.get(conn.sourceNodeId), to: names.get(conn.targetNodeId),
+          functionName: conn.messages![0].functionName, parameters: conn.messages![0].parameters || '',
+          sequenceNumber: conn.messages![0].sequenceNumber, type: conn.type, orderIndex: conn.messages![0].orderIndex,
+        }));
+      };
+      expect(reimported.nodes).toHaveLength(6);
+      expect(reimported.connections).toHaveLength(14);
+      expect(signature(reimported)).toEqual(signature(imported));
+      expect([...savedConnections].sort((a, b) => a.messages[0].orderIndex! - b.messages[0].orderIndex!).map((conn) => conn.messages[0].sequenceNumber))
+        .toEqual(['1', '1.1', '1.2', '1.3', '1.4', '1.5', '2', '2.1', '2.2', '2.3', '3', '3.1', '3.2', '3.3']);
+    });
+
+    it('persiste height 60 para lifelines sin fijar su ancho ni alterar la altura del actor', async () => {
+      const ast = sequenceAst([]);
+      ast.nodes[0].height = 95;
+      ast.nodes[1].height = 200;
+      ast.nodes[1].width = 315;
+      await service.saveAst(mockDiagramId, ast);
+      expect(mockManager.create).toHaveBeenCalledWith(UmlNode, expect.objectContaining({ id: 'service', height: 60, width: 315 }));
+      expect(mockManager.create).toHaveBeenCalledWith(UmlNode, expect.objectContaining({ id: 'actor', height: 95 }));
+    });
+
+    it('no debe renumerar mensajes de comunicación ni modificar su orden local', async () => {
+      const conn = sequenceConnection('communication', 'actor', 3);
+      await service.saveAst(mockDiagramId, { ...sequenceAst([conn]), type: DiagramType.COMMUNICATION });
+      expect(mockManager.create).toHaveBeenCalledWith(UmlConnection, expect.objectContaining({ messages: conn.messages }));
+    });
+
     it('debe persistir el AST del diagrama con nodos y conexiones', async () => {
       diagramRepo.findById!.mockResolvedValue(mockDiagram);
       projectRepo.findById!.mockResolvedValue(mockProject);

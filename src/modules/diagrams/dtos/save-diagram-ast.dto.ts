@@ -250,7 +250,7 @@ export class UmlMessageDto {
   @IsNotEmpty()
   id: string;
 
-  @ApiProperty({ example: '1.1' })
+  @ApiProperty({ example: '1.1', description: 'Etiqueta numérica plana o jerárquica. En secuencia, el backend conserva la etiqueta explícita y genera grupos por actor si no es válida; el orden cronológico se guarda por separado.' })
   @IsString()
   @IsNotEmpty()
   sequenceNumber: string;
@@ -285,7 +285,7 @@ export class UmlMessageDto {
   @IsString()
   direction?: string = 'forward';
 
-  @ApiPropertyOptional({ example: 0 })
+  @ApiPropertyOptional({ example: 0, description: 'En secuencia, orden cronológico global (base 0) calculado por el backend al guardar; en comunicación, orden local del mensaje.' })
   @IsOptional()
   @IsNumber()
   orderIndex?: number = 0;

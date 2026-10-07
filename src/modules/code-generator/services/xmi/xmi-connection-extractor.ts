@@ -88,6 +88,13 @@ export class XmiConnectionExtractor {
       }
     }
 
+    for (const sequence of this.extractSequenceConnections(rawPackagedElements, xmiRoot, nodeMap)) {
+      if (!connectionSet.has(sequence.id)) {
+        connectionSet.add(sequence.id);
+        connections.push(sequence);
+      }
+    }
+
     // C) Reconstruir tablas intermedias / Association Classes (ancla y enlace discontinuo)
     this.resolveAssociationClasses(
       xmiRoot,
@@ -345,6 +352,140 @@ export class XmiConnectionExtractor {
     return conns;
   }
 
+  private extractSequenceConnections(
+    elements: any[],
+    xmiRoot: any,
+    nodeMap: Map<string, UmlNodeData>,
+  ): UmlConnectionData[] {
+    const byId = new Map<string, any>();
+    for (const element of elements) {
+      const id = element['@_xmi:id'] || element['@_id'];
+      if (id) byId.set(id, element);
+    }
+    const umlMessages = elements.filter((element) =>
+      ['uml:Message', 'Message'].includes(element['@_xmi:type'] || element['@_type']) &&
+      !element['@_connector'],
+    );
+    const ext = xmiRoot['xmi:Extension'] || xmiRoot['Extension'];
+    const connectors = ext?.connectors?.connector;
+    const eaSequences = (Array.isArray(connectors) ? connectors : connectors ? [connectors] : [])
+      .filter((connector: any) => connector.properties?.['@_ea_type'] === 'Sequence');
+    const diagrams = ext?.diagrams?.diagram;
+    const primaryDiagram = Array.isArray(diagrams) ? diagrams[0] : diagrams;
+    const diagramElements = primaryDiagram?.elements?.element;
+    const geometryById = new Map<string, string>();
+    for (const element of Array.isArray(diagramElements) ? diagramElements : diagramElements ? [diagramElements] : []) {
+      geometryById.set(element['@_subject'], element['@_geometry'] || '');
+    }
+
+    const numericOrder = (value: unknown): number | undefined => {
+      if (value === undefined || value === null || String(value).trim() === '') return undefined;
+      const number = Number(value);
+      return Number.isSafeInteger(number) && number >= 0 ? number : undefined;
+    };
+    const geometryOrder = (geometry: string): number | undefined =>
+      numericOrder(geometry.match(/(?:^|;)SeqNo=(\d+)(?:;|$)/)?.[1]);
+    const resolveEvent = (eventId: string): string | undefined => {
+      const covered = byId.get(eventId)?.['@_covered'];
+      const lifeline = byId.get(covered);
+      const property = byId.get(lifeline?.['@_represents']);
+      const classifier = property?.type?.['@_xmi:idref'] || property?.['@_type'];
+      if (nodeMap.has(covered)) return covered;
+      if (classifier && nodeMap.has(classifier)) return classifier;
+      return undefined;
+    };
+
+    // EA owns directed endpoints and visual order; UML enriches messages by ID.
+    // Only use UML endpoints when there are no EA sequence connectors.
+    const candidates = (eaSequences.length ? eaSequences : umlMessages).map((connector: any, stableIndex: number) => {
+      const id = connector['@_xmi:idref'] || connector['@_xmi:id'] || connector['@_id'];
+      const uml = byId.get(id) || {};
+      const properties = connector.properties || {};
+      const extended = connector.extendedProperties || {};
+      const sourceId = eaSequences.length
+        ? connector.source?.['@_xmi:idref'] || connector.source?.model?.['@_ea_localid']
+        : resolveEvent(uml['@_sendEvent']);
+      const targetId = eaSequences.length
+        ? connector.target?.['@_xmi:idref'] || connector.target?.model?.['@_ea_localid']
+        : resolveEvent(uml['@_receiveEvent']);
+      const seqNo = geometryOrder(geometryById.get(id) || '') ??
+        geometryOrder(extended['@_privatedata5'] || '') ??
+        numericOrder(connector.appearance?.['@_seqno']) ?? stableIndex + 1;
+      const label = XmiUtils.fixUtf8Mojibake(connector.labels?.['@_mt'] || '').trim();
+      const sequenceNumber = label.match(/^(\d+(?:\.\d+)*)\s*:/)?.[1];
+      const name = XmiUtils.fixUtf8Mojibake(
+        properties['@_name'] || connector['@_name'] || uml['@_name'] || label.replace(/^\d+(?:\.\d+)*\s*:\s*/, ''),
+      ).trim();
+      const nameMatch = name.match(/^([^(]+)\((.*)\)$/);
+      const umlNameMatch = (uml['@_name'] || '').match(/^([^(]+)\((.*)\)$/);
+      const argumentsList = uml.argument || uml.arguments;
+      const argumentsArray = Array.isArray(argumentsList) ? argumentsList : argumentsList ? [argumentsList] : [];
+      const umlParameters = argumentsArray.map((argument: any) =>
+        String(argument['@_value'] ?? argument['@_name'] ?? argument['#text'] ?? '').trim(),
+      ).filter(Boolean).join(', ');
+      const privateData2 = extended['@_privatedata2'] || '';
+      const parameters = privateData2.match(/(?:^|;)paramsDlg=([^;]*)(?:;|$)/)?.[1]?.trim() ??
+        (umlParameters || nameMatch?.[2]?.trim() || umlNameMatch?.[2]?.trim() || '');
+      const returnValue = privateData2.match(/(?:^|;)retval=([^;]*)(?:;|$)/)?.[1]?.trim();
+      const sort = (uml['@_messageSort'] || '').toLowerCase();
+      const privateData1 = (extended['@_privatedata1'] || '').toLowerCase();
+      const privateData3 = (extended['@_privatedata3'] || '').toLowerCase();
+      const isReply = sort === 'reply' || extended['@_privatedata4'] === '1' ||
+        (extended['@_stateflags'] || '').includes('IsReturn=true') ||
+        privateData1.includes('return') || privateData1.includes('reply') ||
+        privateData3.includes('return') || privateData3.includes('reply');
+      const type = isReply ? 'reply' :
+        sort === 'createmessage' || privateData1.includes('create') || privateData1 === 'new' ||
+        privateData3.includes('create') || privateData3 === 'new' ||
+        (properties['@_subtype'] || '').toLowerCase() === 'new' ? 'create' :
+        sort === 'asynchcall' || sort === 'asynchsignal' ||
+        privateData1.includes('asynch') || privateData3.includes('asynch') ? 'async' : 'sync';
+      return {
+        id, sourceId, targetId, seqNo, stableIndex, sequenceNumber,
+        functionName: nameMatch?.[1]?.trim() || name,
+        parameters, returnType: returnValue && returnValue !== 'void' ? returnValue : undefined,
+        type, isReply,
+      };
+    }).filter((item) => item.id && nodeMap.has(item.sourceId) && nodeMap.has(item.targetId));
+
+    candidates.sort((a, b) => a.seqNo - b.seqNo || a.stableIndex - b.stableIndex);
+    const hasHierarchicalLabels = candidates.some((item) => item.sequenceNumber?.includes('.'));
+    let group = 0;
+    let child = 0;
+    return candidates.map((item, index) => {
+      if (group === 0 || (!item.isReply && nodeMap.get(item.sourceId)?.nodeType === 'actor')) {
+        group++;
+        child = 0;
+      } else {
+        child++;
+      }
+      // Los ordinales planos de EA no representan grupos de interacción.
+      const groupedNumber = child === 0 ? `${group}` : `${group}.${child}`;
+      const sequenceNumber = hasHierarchicalLabels ? item.sequenceNumber ?? groupedNumber : groupedNumber;
+      return {
+        id: item.id,
+        sourceNodeId: item.sourceId,
+        targetNodeId: item.targetId,
+        sourceId: `${item.sourceId}_slot_${index}`,
+        targetId: `${item.targetId}_slot_${index}`,
+        type: item.type,
+        lineStyle: 'straight',
+        messages: [{
+          id: `msg_${item.id}`,
+          sequenceNumber,
+          functionName: item.functionName,
+          parameters: item.parameters || undefined,
+          returnType: item.returnType,
+          isReturn: item.isReply,
+          type: item.type,
+          direction: 'forward',
+          orderIndex: index,
+          color: XmiUtils.getGroupColor(sequenceNumber),
+        }],
+      };
+    });
+  }
+
   private extractEaExtensionConnectors(
     xmiRoot: any,
     nodeMap: Map<string, UmlNodeData>,
@@ -370,17 +511,6 @@ export class XmiConnectionExtractor {
       rawLabel: string;
       isReturn: boolean;
       seqNum?: string;
-    }> = [];
-    const sequenceConnList: Array<{
-      id: string;
-      sourceId: string;
-      targetId: string;
-      seqNo: number;
-      name: string;
-      functionName: string;
-      parameters: string;
-      returnType?: string;
-      isReply: boolean;
     }> = [];
 
     for (const c of rawList) {
@@ -433,68 +563,7 @@ export class XmiConnectionExtractor {
         continue;
       }
 
-      if (eaType === 'Sequence') {
-        const rawName = c['properties']?.['@_name'] || c['@_name'] || '';
-        const cleanName = XmiUtils.fixUtf8Mojibake(rawName).trim();
-        const stateflags = extProps['@_stateflags'] || '';
-        const priv1 = (extProps['@_privatedata1'] || '').toLowerCase();
-        const priv4 = extProps['@_privatedata4'];
-        const isReply =
-          priv4 === '1' ||
-          stateflags.includes('IsReturn=true') ||
-          priv1.includes('return');
-
-        let seqNo = 0;
-        if (c['appearance'] && c['appearance']['@_seqno']) {
-          seqNo = parseInt(c['appearance']['@_seqno'], 10) || 0;
-        }
-        if (!seqNo && extProps['@_privatedata5']) {
-          const sMatch = extProps['@_privatedata5'].match(/SeqNo=(\d+)/);
-          if (sMatch) {
-            seqNo = parseInt(sMatch[1], 10) || 0;
-          }
-        }
-        if (!seqNo) {
-          seqNo = sequenceConnList.length + 1;
-        }
-
-        let functionName = cleanName;
-        let parameters = '';
-        const pMatch = cleanName.match(/^([^(]+)\((.*)\)$/);
-        if (pMatch) {
-          functionName = pMatch[1].trim();
-          parameters = pMatch[2].trim();
-        }
-
-        const priv2 = extProps['@_privatedata2'] || '';
-        if (!parameters && priv2) {
-          const paramsMatch = priv2.match(/paramsDlg=([^;]+);/);
-          if (paramsMatch) {
-            parameters = paramsMatch[1].trim();
-          }
-        }
-
-        let returnType: string | undefined = undefined;
-        if (priv2) {
-          const retMatch = priv2.match(/retval=([^;]+);/);
-          if (retMatch && retMatch[1].trim() !== 'void') {
-            returnType = retMatch[1].trim();
-          }
-        }
-
-        sequenceConnList.push({
-          id,
-          sourceId,
-          targetId,
-          seqNo,
-          name: cleanName,
-          functionName,
-          parameters,
-          returnType,
-          isReply,
-        });
-        continue;
-      }
+      if (eaType === 'Sequence') continue;
 
       let type = 'association';
       let connName = labels['@_mb'] || undefined;
@@ -557,37 +626,6 @@ export class XmiConnectionExtractor {
       });
     }
 
-    if (sequenceConnList.length > 0) {
-      sequenceConnList.sort((a, b) => a.seqNo - b.seqNo);
-      sequenceConnList.forEach((item, index) => {
-        const slot = index;
-        const seqNumStr = (index + 1).toString();
-        const type = item.isReply ? 'reply' : 'sync';
-        const connColor = XmiUtils.getGroupColor(seqNumStr);
-
-        conns.push({
-          id: item.id,
-          sourceNodeId: item.sourceId,
-          targetNodeId: item.targetId,
-          sourceId: `${item.sourceId}_slot_${slot}`,
-          targetId: `${item.targetId}_slot_${slot}`,
-          type,
-          lineStyle: 'straight',
-          messages: [
-            {
-              id: `msg_${item.id}`,
-              sequenceNumber: seqNumStr,
-              functionName: item.functionName,
-              parameters: item.parameters || undefined,
-              returnType: item.returnType,
-              isReturn: item.isReply,
-              type,
-              color: connColor,
-            },
-          ],
-        });
-      });
-    }
 
     for (const collab of collaborationMsgList) {
       let baseConn =
