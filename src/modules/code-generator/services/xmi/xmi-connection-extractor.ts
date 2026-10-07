@@ -500,10 +500,13 @@ export class XmiConnectionExtractor {
         const parsedMsgs = this.parseCommunicationMessages(collab.rawLabel);
         if (parsedMsgs.length > 0) {
           for (const pm of parsedMsgs) {
-            if (collab.seqNum) pm.sequenceNumber = collab.seqNum;
+            if (collab.seqNum) {
+              pm.sequenceNumber = collab.seqNum;
+            }
             const isRev = collab.isReturn || collab.sourceId === baseConn.targetNodeId;
             pm.direction = isRev ? 'reverse' : 'forward';
             pm.isReturn = isRev;
+            pm.color = XmiUtils.getGroupColor(pm.sequenceNumber);
             if (!baseConn.messages) baseConn.messages = [];
             const alreadyExists = baseConn.messages.some(
               (m: any) => m.sequenceNumber === pm.sequenceNumber && m.functionName === pm.functionName,
@@ -512,6 +515,9 @@ export class XmiConnectionExtractor {
               baseConn.messages.push(pm);
             }
           }
+          baseConn.messages.sort((a: any, b: any) =>
+            XmiUtils.compareSequenceNumbers(a.sequenceNumber, b.sequenceNumber),
+          );
         }
       }
     }
@@ -569,6 +575,7 @@ export class XmiConnectionExtractor {
           returnType: match[4] || '',
           direction: isReverse ? 'reverse' : 'direct',
           isReturn: isReverse,
+          color: XmiUtils.getGroupColor(match[1]),
           orderIndex: i,
         });
       } else {
@@ -579,7 +586,11 @@ export class XmiConnectionExtractor {
           const pStart = rest.indexOf('(');
           const pEnd = rest.lastIndexOf(')');
           const fn = pStart !== -1 ? rest.substring(0, pStart).trim() : rest;
-          const params = pStart !== -1 && pEnd !== -1 ? rest.substring(pStart + 1, pEnd).trim() : '';
+          let params = '';
+          if (pStart !== -1) {
+            params = pEnd !== -1 ? rest.substring(pStart + 1, pEnd).trim() : rest.substring(pStart + 1).trim();
+            params = params.replace(/\.\.\.$/, '').trim();
+          }
           const retPart = pEnd !== -1 && rest.indexOf(':', pEnd) !== -1 ? rest.substring(rest.indexOf(':', pEnd) + 1).trim() : '';
           msgs.push({
             id: `msg_${Date.now()}_${i}`,
@@ -589,6 +600,7 @@ export class XmiConnectionExtractor {
             returnType: retPart,
             direction: isReverse ? 'reverse' : 'direct',
             isReturn: isReverse,
+            color: XmiUtils.getGroupColor(seq),
             orderIndex: i,
           });
         }

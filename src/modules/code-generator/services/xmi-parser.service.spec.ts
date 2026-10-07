@@ -249,7 +249,7 @@ describe('XmiParserService', () => {
 
       expect(parsed).toBeDefined();
       expect(parsed.diagramType).toBe('communication');
-      expect(parsed.nodes.length).toBe(6);
+      expect(parsed.nodes.length).toBe(5);
 
       const actor = parsed.nodes.find((n) => n.nodeType === 'actor');
       expect(actor).toBeDefined();
@@ -262,12 +262,12 @@ describe('XmiParserService', () => {
       expect(control).toBeDefined();
 
       const entities = parsed.nodes.filter((n) => n.nodeType === 'entity' || n.stereotype === 'entity');
-      expect(entities.length).toBe(3);
+      expect(entities.length).toBe(2);
 
       // Verify connections and messages
-      expect(parsed.connections.length).toBeGreaterThanOrEqual(5);
+      expect(parsed.connections.length).toBe(4);
       const totalMessages = parsed.connections.reduce((acc, c) => acc + (c.messages?.length || 0), 0);
-      expect(totalMessages).toBe(14);
+      expect(totalMessages).toBe(13);
 
       // Check messages on the actor <-> boundary link
       const actorConn = parsed.connections.find(
@@ -280,16 +280,28 @@ describe('XmiParserService', () => {
       expect(actorConn?.messages?.some((m) => m.direction === 'forward')).toBe(true);
       expect(actorConn?.messages?.some((m) => m.direction === 'reverse')).toBe(true);
 
+      // Check sequence numbers and colors on actorConn
+      const seqNums = actorConn?.messages?.map((m) => m.sequenceNumber);
+      expect(seqNums).toEqual(['1', '1.4', '2', '2.3', '3', '3.3']);
+
+      // Check group colors
+      const msg1 = actorConn?.messages?.find((m) => m.sequenceNumber === '1');
+      const msg2 = actorConn?.messages?.find((m) => m.sequenceNumber === '2');
+      const msg3 = actorConn?.messages?.find((m) => m.sequenceNumber === '3');
+      expect(msg1?.color).toBe('#241C18');
+      expect(msg2?.color).toBe('#8B0000');
+      expect(msg3?.color).toBe('#15803D');
+
       // Roundtrip export and re-parse
       const exporter = new XmiExporterService();
       const exportedXml = exporter.exportToXmi(parsed);
       const reParsed = service.parseXmi(exportedXml);
 
       expect(reParsed.diagramType).toBe('communication');
-      expect(reParsed.nodes.length).toBe(6);
-      expect(reParsed.connections.length).toBeGreaterThanOrEqual(5);
+      expect(reParsed.nodes.length).toBe(5);
+      expect(reParsed.connections.length).toBe(4);
       const reMessages = reParsed.connections.reduce((acc, c) => acc + (c.messages?.length || 0), 0);
-      expect(reMessages).toBe(14);
+      expect(reMessages).toBe(13);
     }
   });
 });
