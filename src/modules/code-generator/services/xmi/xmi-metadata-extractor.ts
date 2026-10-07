@@ -15,8 +15,16 @@ export class XmiMetadataExtractor {
         if (!idref) continue;
         const props = el['properties'];
         const sType = props ? props['@_sType'] : undefined;
-        const stereotype = props ? props['@_stereotype'] : undefined;
+        let stereotype = props ? props['@_stereotype'] : undefined;
         const name = el['@_name'];
+
+        if (!stereotype) {
+          const xrefsVal = el['xrefs']?.['@_value'] || '';
+          const stMatch = xrefsVal.match(/@STEREO;Name=([^;@]+);/);
+          if (stMatch) {
+            stereotype = stMatch[1];
+          }
+        }
 
         let color: string | undefined;
         const styleElem = el['style'];
@@ -43,7 +51,11 @@ export class XmiMetadataExtractor {
         const entries = Array.isArray(xmiRoot[key]) ? xmiRoot[key] : [xmiRoot[key]];
         for (const entry of entries) {
           if (entry && typeof entry === 'object') {
-            const baseClass = entry['@_base_Class'];
+            const baseClass =
+              entry['@_base_Class'] ||
+              entry['@_base_InstanceSpecification'] ||
+              entry['@_base_Element'] ||
+              entry['@_base_Package'];
             if (baseClass) {
               const existing = metaMap.get(baseClass) || {};
               existing.stereotype = existing.stereotype || tagStereotype;

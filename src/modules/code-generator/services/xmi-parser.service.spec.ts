@@ -238,4 +238,58 @@ describe('XmiParserService', () => {
       expect(reParsed.connections.some((c) => c.type === 'include' || c.type === 'extend')).toBe(true);
     }
   });
+
+  it('should parse real Enterprise Architect comunicacion.xml file correctly with actor, BCE objects, and communication messages', () => {
+    const fs = require('fs');
+    const filePath = '/mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/docs/ea/ejemplos_xmi/comunicacion.xml';
+
+    if (fs.existsSync(filePath)) {
+      const xml = fs.readFileSync(filePath);
+      const parsed = service.parseXmi(xml);
+
+      expect(parsed).toBeDefined();
+      expect(parsed.diagramType).toBe('communication');
+      expect(parsed.nodes.length).toBe(6);
+
+      const actor = parsed.nodes.find((n) => n.nodeType === 'actor');
+      expect(actor).toBeDefined();
+      expect(actor?.name).toContain('Ingeniero');
+
+      const boundary = parsed.nodes.find((n) => n.nodeType === 'boundary' || n.stereotype === 'boundary');
+      expect(boundary).toBeDefined();
+
+      const control = parsed.nodes.find((n) => n.nodeType === 'control' || n.stereotype === 'control');
+      expect(control).toBeDefined();
+
+      const entities = parsed.nodes.filter((n) => n.nodeType === 'entity' || n.stereotype === 'entity');
+      expect(entities.length).toBe(3);
+
+      // Verify connections and messages
+      expect(parsed.connections.length).toBeGreaterThanOrEqual(5);
+      const totalMessages = parsed.connections.reduce((acc, c) => acc + (c.messages?.length || 0), 0);
+      expect(totalMessages).toBe(14);
+
+      // Check messages on the actor <-> boundary link
+      const actorConn = parsed.connections.find(
+        (c) =>
+          (c.sourceNodeId === actor?.id && c.targetNodeId === boundary?.id) ||
+          (c.targetNodeId === actor?.id && c.sourceNodeId === boundary?.id),
+      );
+      expect(actorConn).toBeDefined();
+      expect(actorConn?.messages?.length).toBe(6);
+      expect(actorConn?.messages?.some((m) => m.direction === 'forward')).toBe(true);
+      expect(actorConn?.messages?.some((m) => m.direction === 'reverse')).toBe(true);
+
+      // Roundtrip export and re-parse
+      const exporter = new XmiExporterService();
+      const exportedXml = exporter.exportToXmi(parsed);
+      const reParsed = service.parseXmi(exportedXml);
+
+      expect(reParsed.diagramType).toBe('communication');
+      expect(reParsed.nodes.length).toBe(6);
+      expect(reParsed.connections.length).toBeGreaterThanOrEqual(5);
+      const reMessages = reParsed.connections.reduce((acc, c) => acc + (c.messages?.length || 0), 0);
+      expect(reMessages).toBe(14);
+    }
+  });
 });

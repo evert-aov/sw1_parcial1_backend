@@ -12,6 +12,10 @@ export class XmiUmlModelBuilder {
   buildModelElementsXml(): string {
     let xml = '';
 
+    const isComm =
+      this.ctx.diagram.diagramType === 'communication' ||
+      this.ctx.diagram.diagramType === 'collaboration';
+
     for (const node of this.ctx.visibleNodes) {
       const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
@@ -21,6 +25,8 @@ export class XmiUmlModelBuilder {
         xml += this.buildActorPackagedElement(node, eaId);
       } else if (isUseCase) {
         xml += this.buildUseCasePackagedElement(node, eaId);
+      } else if (isComm) {
+        xml += `\t\t\t<packagedElement xmi:type="uml:InstanceSpecification" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
       } else {
         xml += this.buildClassPackagedElement(node, eaId);
       }
@@ -28,10 +34,7 @@ export class XmiUmlModelBuilder {
 
     xml += this.buildAssociationPackagedElements();
 
-    if (
-      this.ctx.diagram.diagramType === 'communication' ||
-      this.ctx.diagram.diagramType === 'collaboration'
-    ) {
+    if (isComm) {
       xml += this.buildCommunicationCollaborationXml();
     }
 
@@ -45,7 +48,7 @@ export class XmiUmlModelBuilder {
     for (const node of this.ctx.visibleNodes) {
       const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
       const guid = eaId.replace('EAID_', '');
-      xml += `\t\t\t\t\t<lifeline xmi:type="uml:Lifeline" xmi:id="EAID_LL_${guid}" name="${XmiUtils.escapeXml(node.name)}" represents="EAID_AT_${guid}"/>\n`;
+      xml += `\t\t\t\t\t<lifeline xmi:type="uml:Lifeline" xmi:id="EAID_LL_${guid}" name="${XmiUtils.escapeXml(node.name)}" visibility="public" represents="EAID_AT_${guid}"/>\n`;
     }
 
     for (const item of this.ctx.communicationMessages) {
@@ -66,6 +69,15 @@ export class XmiUmlModelBuilder {
     }
 
     xml += `\t\t\t\t</ownedBehavior>\n`;
+
+    for (const node of this.ctx.visibleNodes) {
+      const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+      const guid = eaId.replace('EAID_', '');
+      xml += `\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_AT_${guid}">\n`;
+      xml += `\t\t\t\t\t<type xmi:idref="${eaId}"/>\n`;
+      xml += `\t\t\t\t</ownedAttribute>\n`;
+    }
+
     xml += `\t\t\t</packagedElement>\n`;
     return xml;
   }
@@ -230,6 +242,10 @@ export class XmiUmlModelBuilder {
   }
 
   private buildAssociationPackagedElements(): string {
+    const isComm =
+      this.ctx.diagram.diagramType === 'communication' ||
+      this.ctx.diagram.diagramType === 'collaboration';
+
     let xml = '';
 
     for (const conn of this.ctx.validConnections) {
@@ -247,6 +263,15 @@ export class XmiUmlModelBuilder {
       const targetId = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right)$/, '');
       const sourceEaId = this.ctx.nodeEaIdMap.get(sourceId)!;
       const targetEaId = this.ctx.nodeEaIdMap.get(targetId)!;
+
+      if (isComm) {
+        const connGuid = connEaId.replace('EAID_', '');
+        xml += `\t\t\t<ownedConnector xmi:type="uml:Connector" xmi:id="${connEaId}" visibility="public">\n`;
+        xml += `\t\t\t\t<end xmi:type="uml:ConnectorEnd" xmi:id="EAID_SC_${connGuid}" role="${sourceEaId}"/>\n`;
+        xml += `\t\t\t\t<end xmi:type="uml:ConnectorEnd" xmi:id="EAID_DT_${connGuid}" role="${targetEaId}"/>\n`;
+        xml += `\t\t\t</ownedConnector>\n`;
+        continue;
+      }
 
       const sourceNode = this.ctx.visibleNodes.find((n) => n.id === sourceId);
       const targetNode = this.ctx.visibleNodes.find((n) => n.id === targetId);

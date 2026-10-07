@@ -171,15 +171,26 @@ export class XmiEaExtensionBuilder {
         ? '#DDF4F5'
         : '#FDFAF3';
     const eaClassColor = XmiUtils.hexToEaColor(node.color || defaultClassColor);
+    const isComm =
+      this.ctx.diagram.diagramType === 'communication' ||
+      this.ctx.diagram.diagramType === 'collaboration';
+    const elemType = isComm ? 'uml:Object' : 'uml:Class';
+    const sType = isComm ? 'Object' : 'Class';
+    let xrefsXml = '\t\t\t\t<xrefs/>\n';
+    if (isComm && eaStereotype) {
+      const guid = eaId.replace('EAID_', '');
+      const xid = XmiUtils.generateGuid();
+      xrefsXml = `\t\t\t\t<xrefs value="$XREFPROP=$XID={${xid}}$XID;$NAM=Stereotypes$NAM;$TYP=element property$TYP;$VIS=Public$VIS;$PAR=0$PAR;$DES=@STEREO;Name=${XmiUtils.escapeXml(eaStereotype)};FQName=EAUML::${XmiUtils.escapeXml(eaStereotype)};@ENDSTEREO;$DES;$CLT={${guid}}$CLT;$SUP=&lt;none&gt;$SUP;$ENDXREF;"/>\n`;
+    }
 
-    let xml = `\t\t\t<element xmi:idref="${eaId}" xmi:type="uml:Class" name="${XmiUtils.escapeXml(node.name)}" scope="public">\n`;
+    let xml = `\t\t\t<element xmi:idref="${eaId}" xmi:type="${elemType}" name="${XmiUtils.escapeXml(node.name)}" scope="public">\n`;
     xml += `\t\t\t\t<model package="EAPK_${this.ctx.pkgGuid}" tpos="0" ea_localid="${localId}" ea_eleType="element"/>\n`;
-    xml += `\t\t\t\t<properties isSpecification="false" sType="Class" nType="${nType}" scope="public"${stereoAttr} isRoot="false" isLeaf="false" isAbstract="false" isActive="false"/>\n`;
+    xml += `\t\t\t\t<properties isSpecification="false" sType="${sType}" nType="${nType}" scope="public"${stereoAttr} isRoot="false" isLeaf="false" isAbstract="false" isActive="false"/>\n`;
     xml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${this.ctx.now}" modified="${this.ctx.now}" complexity="1" status="Proposed"/>\n`;
-    xml += `\t\t\t\t<code product_name="Java" gentype="Java"/>\n`;
+    xml += isComm ? `\t\t\t\t<code gentype="&lt;none&gt;"/>\n` : `\t\t\t\t<code product_name="Java" gentype="Java"/>\n`;
     xml += `\t\t\t\t<style appearance="BackColor=${eaClassColor};BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
     xml += `\t\t\t\t<tags/>\n`;
-    xml += `\t\t\t\t<xrefs/>\n`;
+    xml += xrefsXml;
     xml += `\t\t\t\t<extendedProperties tagged="0" package_name="${XmiUtils.escapeXml(this.ctx.packageName)}"${conIdAttr}/>\n`;
 
     // Atributos en EA
@@ -359,11 +370,15 @@ export class XmiEaExtensionBuilder {
         }
       }
 
+      const isCommDiagram =
+        this.ctx.diagram.diagramType === 'communication' ||
+        this.ctx.diagram.diagramType === 'collaboration';
+
       const getModelType = (n?: UmlNodeData) => {
-        if (!n) return 'Class';
+        if (!n) return isCommDiagram ? 'Object' : 'Class';
         if (n.nodeType === 'actor' || n.id?.startsWith('actor_')) return 'Actor';
         if (n.nodeType === 'use_case' || n.id?.startsWith('use_case_') || n.id?.startsWith('uc_')) return 'UseCase';
-        return 'Class';
+        return isCommDiagram ? 'Object' : 'Class';
       };
       const sModelType = getModelType(sourceNode);
       const tModelType = getModelType(targetNode);
@@ -407,10 +422,10 @@ export class XmiEaExtensionBuilder {
         const tName = recvNode?.name || 'Receiver';
 
         const getModelType = (n?: UmlNodeData) => {
-          if (!n) return 'Class';
+          if (!n) return 'Object';
           if (n.nodeType === 'actor' || n.id?.startsWith('actor_')) return 'Actor';
           if (n.nodeType === 'use_case' || n.id?.startsWith('use_case_') || n.id?.startsWith('uc_')) return 'UseCase';
-          return 'Class';
+          return 'Object';
         };
 
         const sModelType = getModelType(sendNode);

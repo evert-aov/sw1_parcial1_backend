@@ -105,11 +105,15 @@ export class XmiNodeExtractor {
         continue;
       }
 
-      // C) Clases UML y Clases Estereotipadas (BCE / Robustez)
+      // C) Clases UML, Objetos e InstanceSpecifications (BCE / Robustez)
       if (
         type === 'uml:Class' ||
         type === 'uml:AssociationClass' ||
-        type === 'Class'
+        type === 'Class' ||
+        type === 'uml:InstanceSpecification' ||
+        type === 'InstanceSpecification' ||
+        type === 'uml:Object' ||
+        type === 'Object'
       ) {
         const meta = eaElementMetaMap.get(id);
 
@@ -241,18 +245,20 @@ export class XmiNodeExtractor {
         (meta.sType === 'Actor' ||
           meta.sType === 'Class' ||
           meta.sType === 'UseCase' ||
-          meta.sType === 'Boundary')
+          meta.sType === 'Boundary' ||
+          meta.sType === 'Object')
       ) {
         const isActor = meta.sType === 'Actor';
         const isUseCase = meta.sType === 'UseCase';
         const isBoundary = meta.sType === 'Boundary';
+        const isObject = meta.sType === 'Object';
 
         let pos = {
           x: 80 + (gridIndex % 3) * 280,
           y: 80 + Math.floor(gridIndex / 3) * 220,
         };
-        let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : 220;
-        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : 120;
+        let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : isObject ? 50 : 220;
+        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : isObject ? 62 : 120;
 
         if (geometryMap.has(eId)) {
           const g = geometryMap.get(eId)!;

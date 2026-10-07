@@ -46,14 +46,45 @@ export class XmiConnectionExtractor {
           }
         }
       }
+
+      if (type === 'uml:Connector' || type === 'Connector') {
+        const cConn = this.parseUmlConnector(elem, nodeMap);
+        if (cConn && !connectionSet.has(cConn.id)) {
+          connectionSet.add(cConn.id);
+          connections.push(cConn);
+        }
+      }
+
+      if (elem['ownedConnector']) {
+        const rawOConns = Array.isArray(elem['ownedConnector'])
+          ? elem['ownedConnector']
+          : [elem['ownedConnector']];
+        for (const oc of rawOConns) {
+          const cConn = this.parseUmlConnector(oc, nodeMap);
+          if (cConn && !connectionSet.has(cConn.id)) {
+            connectionSet.add(cConn.id);
+            connections.push(cConn);
+          }
+        }
+      }
     }
 
-    // B) Conectores de la extensión de EA (si no se encontraron en <uml:Model>)
-    const eaConnectors = this.extractEaExtensionConnectors(xmiRoot, nodeMap);
+    // B) Conectores de la extensión de EA (si no se encontraron en <uml:Model> o para enriquecer con mensajes)
+    const eaConnectors = this.extractEaExtensionConnectors(xmiRoot, nodeMap, connections);
     for (const ec of eaConnectors) {
       if (!connectionSet.has(ec.id)) {
         connectionSet.add(ec.id);
         connections.push(ec);
+      } else {
+        const existing = connections.find((c) => c.id === ec.id);
+        if (existing) {
+          if (ec.messages && ec.messages.length > 0) {
+            existing.messages = ec.messages;
+          }
+          if (!existing.name && ec.name) {
+            existing.name = ec.name;
+          }
+        }
       }
     }
 
@@ -317,6 +348,7 @@ export class XmiConnectionExtractor {
   private extractEaExtensionConnectors(
     xmiRoot: any,
     nodeMap: Map<string, UmlNodeData>,
+    existingConnections: UmlConnectionData[] = [],
   ): UmlConnectionData[] {
     const conns: UmlConnectionData[] = [];
     const ext = xmiRoot['xmi:Extension'] || xmiRoot['Extension'];
@@ -448,29 +480,64 @@ export class XmiConnectionExtractor {
     }
 
     for (const collab of collaborationMsgList) {
-      const baseConn = conns.find(
-        (cn) =>
-          cn.id === collab.targetConnId ||
-          ((cn.sourceNodeId === collab.sourceId || cn.sourceNodeId === collab.targetId) &&
-            (cn.targetNodeId === collab.sourceId || cn.targetNodeId === collab.targetId)),
-      );
+      let baseConn =
+        conns.find((cn) => cn.id === collab.targetConnId) ||
+        existingConnections.find((cn) => cn.id === collab.targetConnId);
+      if (!baseConn) {
+        baseConn =
+          conns.find(
+            (cn) =>
+              (cn.sourceNodeId === collab.sourceId || cn.sourceNodeId === collab.targetId) &&
+              (cn.targetNodeId === collab.sourceId || cn.targetNodeId === collab.targetId),
+          ) ||
+          existingConnections.find(
+            (cn) =>
+              (cn.sourceNodeId === collab.sourceId || cn.sourceNodeId === collab.targetId) &&
+              (cn.targetNodeId === collab.sourceId || cn.targetNodeId === collab.targetId),
+          );
+      }
       if (baseConn) {
         const parsedMsgs = this.parseCommunicationMessages(collab.rawLabel);
         if (parsedMsgs.length > 0) {
           for (const pm of parsedMsgs) {
             if (collab.seqNum) pm.sequenceNumber = collab.seqNum;
-            if (collab.isReturn || collab.sourceId === baseConn.targetNodeId) {
-              pm.direction = 'reverse';
-              pm.isReturn = true;
-            }
+            const isRev = collab.isReturn || collab.sourceId === baseConn.targetNodeId;
+            pm.direction = isRev ? 'reverse' : 'forward';
+            pm.isReturn = isRev;
             if (!baseConn.messages) baseConn.messages = [];
-            baseConn.messages.push(pm);
+            const alreadyExists = baseConn.messages.some(
+              (m: any) => m.sequenceNumber === pm.sequenceNumber && m.functionName === pm.functionName,
+            );
+            if (!alreadyExists) {
+              baseConn.messages.push(pm);
+            }
           }
         }
       }
     }
 
     return conns;
+  }
+
+  private parseUmlConnector(elem: any, nodeMap: Map<string, UmlNodeData>): UmlConnectionData | null {
+    const id = elem['@_xmi:id'] || elem['@_id'] || `conn_${Date.now()}`;
+    const ends = elem['end'];
+    if (!ends) return null;
+    const endList = Array.isArray(ends) ? ends : [ends];
+    if (endList.length < 2) return null;
+    const s = endList[0]['@_role'];
+    const t = endList[1]['@_role'];
+    if (!s || !t || !nodeMap.has(s) || !nodeMap.has(t)) return null;
+
+    return {
+      id,
+      sourceNodeId: s,
+      targetNodeId: t,
+      sourceId: `${s}_right`,
+      targetId: `${t}_left`,
+      type: 'association',
+      lineStyle: 'segment',
+    };
   }
 
   private parseCommunicationMessages(rawText?: string): any[] {
@@ -480,7 +547,7 @@ export class XmiConnectionExtractor {
       .map((p) => p.trim())
       .filter(Boolean);
     const msgs: any[] = [];
-    const msgRegex = /^(\d+(?:\.\d+)*)\s*:\s*([a-zA-Z_$][a-zA-Z0-9_$]*)(?:\s*\((.*?)\))?(?:\s*:\s*([a-zA-Z_$][a-zA-Z0-9_$<>]*))?$/;
+    const msgRegex = /^(\d+(?:\.\d+)*)\s*:\s*([a-zA-Z_$][a-zA-Z0-9_$]*)(?:\s*\((.*?)(?:\)|$))?(?:\s*:\s*([a-zA-Z_$][a-zA-Z0-9_$<>]*))?$/;
 
     for (let i = 0; i < parts.length; i++) {
       let text = parts[i];
@@ -498,7 +565,7 @@ export class XmiConnectionExtractor {
           id: `msg_${Date.now()}_${i}`,
           sequenceNumber: match[1],
           functionName: match[2],
-          parameters: match[3] || '',
+          parameters: (match[3] || '').replace(/\.\.\.$/, '').trim(),
           returnType: match[4] || '',
           direction: isReverse ? 'reverse' : 'direct',
           isReturn: isReverse,
