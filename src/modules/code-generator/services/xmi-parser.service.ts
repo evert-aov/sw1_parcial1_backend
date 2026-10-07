@@ -120,11 +120,28 @@ export class XmiParserService {
 
     let diagramType = 'class';
     const eaDiagType = (diagramMeta?.type || '').toLowerCase();
-    if (eaDiagType.includes('use case') || hasUseCase) {
+    const hasSequenceConn = connections.some(
+      (c) =>
+        c.type === 'sync' ||
+        c.type === 'reply' ||
+        c.sourceId?.includes('_slot_') ||
+        c.targetId?.includes('_slot_'),
+    );
+    const hasLifeline = Array.from(nodeMap.values()).some(
+      (n) => n.nodeType === 'lifeline',
+    );
+
+    if (eaDiagType.includes('sequence')) {
+      diagramType = 'sequence';
+    } else if (eaDiagType.includes('collab') || eaDiagType.includes('commun')) {
+      diagramType = 'communication';
+    } else if (eaDiagType.includes('use case')) {
+      diagramType = 'use_case';
+    } else if (hasSequenceConn || hasLifeline) {
+      diagramType = 'sequence';
+    } else if (hasUseCase) {
       diagramType = 'use_case';
     } else if (
-      eaDiagType.includes('collab') ||
-      eaDiagType.includes('commun') ||
       hasMessages ||
       (hasCommStereo && !hasAnalysisStereo)
     ) {
@@ -133,10 +150,15 @@ export class XmiParserService {
       diagramType = 'class_analysis';
     }
 
-    // Normalizar estereotipos y tipos de nodo según el tipo de diagrama:
-    // Para comunicación: boundary, control, entity
-    // Para análisis de clases: UI, Controller., Entity.
-    if (diagramType === 'communication') {
+    if (diagramType === 'sequence') {
+      for (const node of nodeMap.values()) {
+        if (node.nodeType !== 'actor') {
+          node.nodeType = 'lifeline';
+          node.height = 48;
+          node.width = Math.max(90, node.width || 110);
+        }
+      }
+    } else if (diagramType === 'communication') {
       for (const node of nodeMap.values()) {
         const s = (node.stereotype || '').toLowerCase().trim();
         const nt = (node.nodeType || '').toLowerCase().trim();

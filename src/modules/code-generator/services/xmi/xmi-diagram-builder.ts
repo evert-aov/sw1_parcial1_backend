@@ -12,7 +12,10 @@ export class XmiDiagramBuilder {
     const isCommunicationDiagram =
       this.ctx.diagram.diagramType === 'communication' ||
       this.ctx.diagram.diagramType === 'collaboration';
-    const diagType = isCommunicationDiagram
+    const isSequenceDiagram = this.ctx.diagram.diagramType === 'sequence';
+    const diagType = isSequenceDiagram
+      ? 'Sequence'
+      : isCommunicationDiagram
       ? 'Collaboration'
       : isUseCaseDiagram
       ? 'Use Case'
@@ -42,6 +45,42 @@ export class XmiDiagramBuilder {
     const isCommunicationDiagram =
       this.ctx.diagram.diagramType === 'communication' ||
       this.ctx.diagram.diagramType === 'collaboration';
+    const isSequenceDiagram = this.ctx.diagram.diagramType === 'sequence';
+
+    if (isSequenceDiagram) {
+      for (const node of this.ctx.visibleNodes) {
+        const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+        const duid = this.ctx.nodeDuidMap.get(node.id)!;
+        const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
+        const left = Math.max(0, Math.round(node.position?.x || 50));
+        const top = 50;
+
+        if (isActor) {
+          const width = 100;
+          const right = left + width;
+          const eaActorColor = XmiUtils.hexToEaColor(node.color || XmiUtils.resolveDefaultNodeColor('actor'));
+          const actorBcolStr = eaActorColor !== -1 ? `BCol=${eaActorColor};` : 'BCol=-1;';
+          xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=765;" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};NSL=0;${actorBcolStr}BFol=-1;LCol=-1;LWth=-1;fontsz=0;bold=0;black=0;italic=0;ul=0;charset=0;pitch=0;"/>\n`;
+        } else {
+          const width = Math.max(90, Math.round(node.width || 110));
+          const right = left + width;
+          const defaultClassColor = XmiUtils.resolveDefaultNodeColor(node.nodeType, node.stereotype || undefined);
+          const eaClassColor = XmiUtils.hexToEaColor(node.color || defaultClassColor);
+          const classBcolStr = eaClassColor !== -1 ? `BCol=${eaClassColor};` : 'BCol=-1;';
+          xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=765;" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${classBcolStr}"/>\n`;
+        }
+        seqno++;
+      }
+
+      for (const item of this.ctx.sequenceMessages) {
+        const sendDuid = this.ctx.nodeDuidMap.get(item.sendNodeId) || 'SOID0000';
+        const recvDuid = this.ctx.nodeDuidMap.get(item.recvNodeId) || 'EOID0000';
+        const geo = `SX=0;SY=${item.isReply ? -35 : 0};EX=0;EY=0;SeqNo=${item.seqNo};$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;Path=;`;
+        xml += `\t\t\t\t\t<element geometry="${geo}" subject="${item.connEaId}" style="Mode=3;EOID=${recvDuid};SOID=${sendDuid};Color=-1;LWidth=0;Hidden=0;"/>\n`;
+      }
+
+      return xml;
+    }
 
     // Elementos de nodo en el diagrama
     for (const node of this.ctx.visibleNodes) {

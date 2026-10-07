@@ -105,7 +105,55 @@ export class XmiNodeExtractor {
         continue;
       }
 
-      // C) Clases UML, Objetos e InstanceSpecifications (BCE / Robustez)
+      // C) Líneas de Vida (Diagramas de Secuencia)
+      if (type === 'uml:Lifeline' || type === 'Lifeline' || type === 'uml:Sequence' || type === 'Sequence') {
+        const meta = eaElementMetaMap.get(id);
+        const cleanName = XmiUtils.fixUtf8Mojibake(name || meta?.name || `Lifeline_${gridIndex + 1}`).trim();
+        let pos = {
+          x: 80 + gridIndex * 180,
+          y: 50,
+        };
+        let width = 110;
+        let height = 48;
+
+        if (geometryMap.has(id)) {
+          const g = geometryMap.get(id)!;
+          pos = { x: g.left, y: 50 };
+          if (g.width > 20) width = Math.max(90, g.width);
+        }
+
+        let defaultSeqColor = '#D2EEF3';
+        const lowerName = cleanName.toLowerCase();
+        if (cleanName.startsWith('UI:') || cleanName.startsWith('IU_') || lowerName.includes('boundary')) {
+          defaultSeqColor = '#D2EEF3';
+        } else if (cleanName.endsWith('Controller') || cleanName.startsWith('Ctrl_') || lowerName.includes('control')) {
+          defaultSeqColor = '#E0D4F7';
+        } else if (cleanName.startsWith('DB:') || lowerName.includes('entity')) {
+          defaultSeqColor = '#FEF0C7';
+        }
+
+        const customSeqColor = geometryMap.get(id)?.color || meta?.color;
+
+        const nodeData: UmlNodeData = {
+          id,
+          name: cleanName,
+          position: pos,
+          width,
+          height,
+          nodeType: 'lifeline',
+          stereotype: null,
+          color: customSeqColor || defaultSeqColor,
+          attributes: [],
+          methods: [],
+          isAnchor: false,
+        };
+
+        nodeMap.set(id, nodeData);
+        gridIndex++;
+        continue;
+      }
+
+      // D) Clases UML, Objetos e InstanceSpecifications (BCE / Robustez)
       if (
         type === 'uml:Class' ||
         type === 'uml:AssociationClass' ||
@@ -238,7 +286,7 @@ export class XmiNodeExtractor {
       }
     }
 
-    // D) Elementos declarados en extensión de EA no presentes en packagedElements
+    // E) Elementos declarados en extensión de EA no presentes en packagedElements
     for (const [eId, meta] of eaElementMetaMap.entries()) {
       if (
         !nodeMap.has(eId) &&
@@ -246,25 +294,27 @@ export class XmiNodeExtractor {
           meta.sType === 'Class' ||
           meta.sType === 'UseCase' ||
           meta.sType === 'Boundary' ||
-          meta.sType === 'Object')
+          meta.sType === 'Object' ||
+          meta.sType === 'Sequence')
       ) {
         const isActor = meta.sType === 'Actor';
         const isUseCase = meta.sType === 'UseCase';
         const isBoundary = meta.sType === 'Boundary';
         const isObject = meta.sType === 'Object';
+        const isSequence = meta.sType === 'Sequence';
 
         let pos = {
           x: 80 + (gridIndex % 3) * 280,
-          y: 80 + Math.floor(gridIndex / 3) * 220,
+          y: isSequence ? 50 : 80 + Math.floor(gridIndex / 3) * 220,
         };
-        let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : isObject ? 50 : 220;
-        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : isObject ? 62 : 120;
+        let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : isObject ? 50 : isSequence ? 110 : 220;
+        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : isObject ? 62 : isSequence ? 48 : 120;
 
         if (geometryMap.has(eId)) {
           const g = geometryMap.get(eId)!;
-          pos = { x: g.left, y: g.top };
-          if (g.width > 20) width = isUseCase ? Math.min(200, g.width) : g.width;
-          if (g.height > 20) height = isUseCase ? Math.min(65, g.height) : g.height;
+          pos = { x: g.left, y: isSequence ? 50 : g.top };
+          if (g.width > 20) width = isUseCase ? Math.min(200, g.width) : isSequence ? Math.max(90, g.width) : g.width;
+          if (g.height > 20) height = isUseCase ? Math.min(65, g.height) : isSequence ? 48 : g.height;
         }
 
         let nodeType = isActor
@@ -273,32 +323,50 @@ export class XmiNodeExtractor {
             ? 'use_case'
             : isBoundary
               ? 'boundary_box'
-              : 'class';
+              : isSequence
+                ? 'lifeline'
+                : 'class';
         let stereotype: string | null = null;
-        if (!isActor && !isUseCase && !isBoundary) {
+        if (!isActor && !isUseCase && !isBoundary && !isSequence) {
           const res = this.resolveTypeAndStereotype(meta.stereotype);
           nodeType = res.nodeType;
           stereotype = res.stereotype;
         }
 
-        const customExtColor = geometryMap.get(eId)?.color || meta?.color;
-        const defaultExtColor = XmiUtils.resolveDefaultNodeColor(
+        let defaultExtColor = XmiUtils.resolveDefaultNodeColor(
           nodeType,
           stereotype || undefined,
         );
+        const cleanExtName = XmiUtils.fixUtf8Mojibake(
+          meta.name ||
+          (isActor
+            ? `Actor_${gridIndex + 1}`
+            : isUseCase
+              ? `CU_${gridIndex + 1}`
+              : isBoundary
+                ? `Sistema`
+                : isSequence
+                  ? `Lifeline_${gridIndex + 1}`
+                  : `Class_${gridIndex + 1}`)
+        ).trim();
+
+        if (isSequence) {
+          defaultExtColor = '#D2EEF3';
+          const lowerName = cleanExtName.toLowerCase();
+          if (cleanExtName.startsWith('UI:') || cleanExtName.startsWith('IU_') || lowerName.includes('boundary')) {
+            defaultExtColor = '#D2EEF3';
+          } else if (cleanExtName.endsWith('Controller') || cleanExtName.startsWith('Ctrl_') || lowerName.includes('control')) {
+            defaultExtColor = '#E0D4F7';
+          } else if (cleanExtName.startsWith('DB:') || lowerName.includes('entity')) {
+            defaultExtColor = '#FEF0C7';
+          }
+        }
+
+        const customExtColor = geometryMap.get(eId)?.color || meta?.color;
 
         nodeMap.set(eId, {
           id: eId,
-          name: XmiUtils.fixUtf8Mojibake(
-            meta.name ||
-            (isActor
-              ? `Actor_${gridIndex + 1}`
-              : isUseCase
-                ? `CU_${gridIndex + 1}`
-                : isBoundary
-                  ? `Sistema`
-                  : `Class_${gridIndex + 1}`)
-          ).trim(),
+          name: cleanExtName,
           position: pos,
           width,
           height,

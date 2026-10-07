@@ -15,6 +15,19 @@ export class XmiUmlModelBuilder {
     const isComm =
       this.ctx.diagram.diagramType === 'communication' ||
       this.ctx.diagram.diagramType === 'collaboration';
+    const isSeq = this.ctx.diagram.diagramType === 'sequence';
+
+    if (isSeq) {
+      for (const node of this.ctx.visibleNodes) {
+        const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+        const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
+        if (isActor) {
+          xml += this.buildActorPackagedElement(node, eaId);
+        }
+      }
+      xml += this.buildSequenceCollaborationXml();
+      return xml;
+    }
 
     for (const node of this.ctx.visibleNodes) {
       const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
@@ -38,6 +51,45 @@ export class XmiUmlModelBuilder {
       xml += this.buildCommunicationCollaborationXml();
     }
 
+    return xml;
+  }
+
+  private buildSequenceCollaborationXml(): string {
+    let xml = `\t\t\t<packagedElement xmi:type="uml:Collaboration" xmi:id="EAID_CB_${this.ctx.diagramGuid}" name="EA_Collaboration1" visibility="public">\n`;
+    xml += `\t\t\t\t<ownedBehavior xmi:type="uml:Interaction" xmi:id="EAID_IN_${this.ctx.diagramGuid}" name="EA_Interaction1" visibility="public">\n`;
+
+    for (const node of this.ctx.visibleNodes) {
+      const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+      const guid = eaId.replace('EAID_', '');
+      xml += `\t\t\t\t\t<lifeline xmi:type="uml:Lifeline" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public" represents="EAID_AT_${guid}"/>\n`;
+    }
+
+    for (const item of this.ctx.sequenceMessages) {
+      const sendEaId = this.ctx.nodeEaIdMap.get(item.sendNodeId) || '';
+      const recvEaId = this.ctx.nodeEaIdMap.get(item.recvNodeId) || '';
+      xml += `\t\t\t\t\t<fragment xmi:type="uml:OccurrenceSpecification" xmi:id="${item.sendEventId}" covered="${sendEaId}"/>\n`;
+      xml += `\t\t\t\t\t<fragment xmi:type="uml:OccurrenceSpecification" xmi:id="${item.recvEventId}" covered="${recvEaId}"/>\n`;
+    }
+
+    for (const item of this.ctx.sequenceMessages) {
+      const sort = item.isReply ? 'reply' : 'synchCall';
+      xml += `\t\t\t\t\t<message xmi:type="uml:Message" xmi:id="${item.connEaId}" name="${XmiUtils.escapeXml(item.name)}" messageKind="complete" messageSort="${sort}" sendEvent="${item.sendEventId}" receiveEvent="${item.recvEventId}"/>\n`;
+    }
+
+    xml += `\t\t\t\t</ownedBehavior>\n`;
+
+    for (const node of this.ctx.visibleNodes) {
+      const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+      const guid = eaId.replace('EAID_', '');
+      const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
+      xml += `\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_AT_${guid}">\n`;
+      if (isActor) {
+        xml += `\t\t\t\t\t<type xmi:idref="${eaId}"/>\n`;
+      }
+      xml += `\t\t\t\t</ownedAttribute>\n`;
+    }
+
+    xml += `\t\t\t</packagedElement>\n`;
     return xml;
   }
 

@@ -304,4 +304,73 @@ describe('XmiParserService', () => {
       expect(reMessages).toBe(13);
     }
   });
+
+  it('should parse real Enterprise Architect secuencia.xml file correctly with actor, lifelines, and sequence messages', () => {
+    const fs = require('fs');
+    const filePath = '/mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/docs/ea/ejemplos_xmi/secuencia.xml';
+
+    if (fs.existsSync(filePath)) {
+      const xml = fs.readFileSync(filePath);
+      const parsed = service.parseXmi(xml);
+
+      expect(parsed).toBeDefined();
+      expect(parsed.diagramType).toBe('sequence');
+      expect(parsed.nodes.length).toBe(6);
+
+      const actor = parsed.nodes.find((n) => n.nodeType === 'actor');
+      expect(actor).toBeDefined();
+      expect(actor?.name).toContain('Ingeniero');
+
+      const lifelines = parsed.nodes.filter((n) => n.nodeType === 'lifeline');
+      expect(lifelines.length).toBe(5);
+
+      const view = lifelines.find((n) => n.name.includes('ProjectView'));
+      const ctrl = lifelines.find((n) => n.name.includes('ProjectController'));
+      const proj = lifelines.find((n) => n.name.includes('DB: Project'));
+      expect(view).toBeDefined();
+      expect(ctrl).toBeDefined();
+      expect(proj).toBeDefined();
+
+      // Verificar conexiones y mensajes
+      expect(parsed.connections.length).toBe(14);
+
+      // Verificar slots (0 a 13)
+      const slots = parsed.connections.map((c) => {
+        const m = c.sourceId?.match(/_slot_(\d+)$/);
+        return m ? parseInt(m[1], 10) : -1;
+      });
+      expect(slots).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+
+      // Verificar llamadas síncronas y respuestas
+      const syncConns = parsed.connections.filter((c) => c.type === 'sync');
+      const replyConns = parsed.connections.filter((c) => c.type === 'reply');
+      expect(syncConns.length).toBe(11);
+      expect(replyConns.length).toBe(3);
+
+      // Verificar que los retornos tengan isReturn = true
+      replyConns.forEach((rc) => {
+        expect(rc.messages?.[0]?.isReturn).toBe(true);
+      });
+
+      // Verificar parámetros parseados
+      const updateConn = parsed.connections.find((c) => c.messages?.[0]?.functionName === 'updateProject');
+      expect(updateConn).toBeDefined();
+      expect(updateConn?.messages?.[0]?.parameters).toBe('id, updateData');
+
+      // Roundtrip export and re-parse
+      const exporter = new XmiExporterService();
+      const exportedXml = exporter.exportToXmi(parsed);
+      const reParsed = service.parseXmi(exportedXml);
+
+      expect(reParsed.diagramType).toBe('sequence');
+      expect(reParsed.nodes.length).toBe(6);
+      expect(reParsed.connections.length).toBe(14);
+
+      const reSyncConns = reParsed.connections.filter((c) => c.type === 'sync');
+      const reReplyConns = reParsed.connections.filter((c) => c.type === 'reply');
+      expect(reSyncConns.length).toBe(11);
+      expect(reReplyConns.length).toBe(3);
+    }
+  });
 });
+

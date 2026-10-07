@@ -371,9 +371,24 @@ export class XmiConnectionExtractor {
       isReturn: boolean;
       seqNum?: string;
     }> = [];
+    const sequenceConnList: Array<{
+      id: string;
+      sourceId: string;
+      targetId: string;
+      seqNo: number;
+      name: string;
+      functionName: string;
+      parameters: string;
+      returnType?: string;
+      isReply: boolean;
+    }> = [];
 
     for (const c of rawList) {
-      const id = c['@_xmi:idref'] || c['@_id'] || `conn_${Date.now()}`;
+      const id =
+        c['@_xmi:id'] ||
+        c['@_xmi:idref'] ||
+        c['@_id'] ||
+        `conn_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
       const source = c['source'];
       const target = c['target'];
       if (!source || !target) continue;
@@ -414,6 +429,69 @@ export class XmiConnectionExtractor {
           rawLabel,
           isReturn,
           seqNum,
+        });
+        continue;
+      }
+
+      if (eaType === 'Sequence') {
+        const rawName = c['properties']?.['@_name'] || c['@_name'] || '';
+        const cleanName = XmiUtils.fixUtf8Mojibake(rawName).trim();
+        const stateflags = extProps['@_stateflags'] || '';
+        const priv1 = (extProps['@_privatedata1'] || '').toLowerCase();
+        const priv4 = extProps['@_privatedata4'];
+        const isReply =
+          priv4 === '1' ||
+          stateflags.includes('IsReturn=true') ||
+          priv1.includes('return');
+
+        let seqNo = 0;
+        if (c['appearance'] && c['appearance']['@_seqno']) {
+          seqNo = parseInt(c['appearance']['@_seqno'], 10) || 0;
+        }
+        if (!seqNo && extProps['@_privatedata5']) {
+          const sMatch = extProps['@_privatedata5'].match(/SeqNo=(\d+)/);
+          if (sMatch) {
+            seqNo = parseInt(sMatch[1], 10) || 0;
+          }
+        }
+        if (!seqNo) {
+          seqNo = sequenceConnList.length + 1;
+        }
+
+        let functionName = cleanName;
+        let parameters = '';
+        const pMatch = cleanName.match(/^([^(]+)\((.*)\)$/);
+        if (pMatch) {
+          functionName = pMatch[1].trim();
+          parameters = pMatch[2].trim();
+        }
+
+        const priv2 = extProps['@_privatedata2'] || '';
+        if (!parameters && priv2) {
+          const paramsMatch = priv2.match(/paramsDlg=([^;]+);/);
+          if (paramsMatch) {
+            parameters = paramsMatch[1].trim();
+          }
+        }
+
+        let returnType: string | undefined = undefined;
+        if (priv2) {
+          const retMatch = priv2.match(/retval=([^;]+);/);
+          if (retMatch && retMatch[1].trim() !== 'void') {
+            returnType = retMatch[1].trim();
+          }
+        }
+
+        sequenceConnList.push({
+          id,
+          sourceId,
+          targetId,
+          seqNo,
+          name: cleanName,
+          functionName,
+          parameters,
+          returnType,
+          isReply,
         });
         continue;
       }
@@ -476,6 +554,38 @@ export class XmiConnectionExtractor {
         targetMultiplicity: tMult,
         lineStyle: 'segment',
         messages: commMsgs.length > 0 ? commMsgs : undefined,
+      });
+    }
+
+    if (sequenceConnList.length > 0) {
+      sequenceConnList.sort((a, b) => a.seqNo - b.seqNo);
+      sequenceConnList.forEach((item, index) => {
+        const slot = index;
+        const seqNumStr = (index + 1).toString();
+        const type = item.isReply ? 'reply' : 'sync';
+        const connColor = XmiUtils.getGroupColor(seqNumStr);
+
+        conns.push({
+          id: item.id,
+          sourceNodeId: item.sourceId,
+          targetNodeId: item.targetId,
+          sourceId: `${item.sourceId}_slot_${slot}`,
+          targetId: `${item.targetId}_slot_${slot}`,
+          type,
+          lineStyle: 'straight',
+          messages: [
+            {
+              id: `msg_${item.id}`,
+              sequenceNumber: seqNumStr,
+              functionName: item.functionName,
+              parameters: item.parameters || undefined,
+              returnType: item.returnType,
+              isReturn: item.isReply,
+              type,
+              color: connColor,
+            },
+          ],
+        });
       });
     }
 

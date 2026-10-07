@@ -11,6 +11,7 @@ export class XmiEaExtensionBuilder {
 
   buildElementsXml(): string {
     let xml = this.buildPackageElementXml();
+    const isSeq = this.ctx.diagram.diagramType === 'sequence';
 
     for (const node of this.ctx.visibleNodes) {
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
@@ -18,6 +19,8 @@ export class XmiEaExtensionBuilder {
 
       if (isActor) {
         xml += this.buildActorElementXml(node);
+      } else if (isSeq) {
+        xml += this.buildSequenceLifelineElementXml(node);
       } else if (isUseCase) {
         xml += this.buildUseCaseElementXml(node);
       } else {
@@ -260,8 +263,97 @@ export class XmiEaExtensionBuilder {
     return xml;
   }
 
+  private buildSequenceLifelineElementXml(node: UmlNodeData): string {
+    const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+    const localId = this.ctx.nodeLocalIdMap.get(node.id) || 1001;
+    const defaultColor = XmiUtils.resolveDefaultNodeColor(node.nodeType, node.stereotype || undefined);
+    const eaColor = XmiUtils.hexToEaColor(node.color || defaultColor);
+    const bColorStr = eaColor !== -1 ? `BackColor=${eaColor};` : 'BackColor=-1;';
+
+    const nodeMsgs = this.ctx.sequenceMessages.filter(
+      (m) => m.sendNodeId === node.id || m.recvNodeId === node.id,
+    );
+
+    let linksXml = '\t\t\t\t<links/>\n';
+    if (nodeMsgs.length > 0) {
+      linksXml = `\t\t\t\t<links>\n`;
+      for (const msg of nodeMsgs) {
+        const sEaId = this.ctx.nodeEaIdMap.get(msg.sendNodeId) || '';
+        const tEaId = this.ctx.nodeEaIdMap.get(msg.recvNodeId) || '';
+        linksXml += `\t\t\t\t\t<Sequence xmi:id="${msg.connEaId}" start="${sEaId}" end="${tEaId}"/>\n`;
+      }
+      linksXml += `\t\t\t\t</links>\n`;
+    }
+
+    let xml = `\t\t\t<element xmi:idref="${eaId}" xmi:type="uml:Sequence" name="${XmiUtils.escapeXml(node.name)}" scope="public">\n`;
+    xml += `\t\t\t\t<model package="EAPK_${this.ctx.pkgGuid}" tpos="0" ea_localid="${localId}" ea_eleType="element"/>\n`;
+    xml += `\t\t\t\t<properties isSpecification="false" sType="Sequence" nType="0" scope="public"/>\n`;
+    xml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${this.ctx.now}" modified="${this.ctx.now}" complexity="1" status="Proposed"/>\n`;
+    xml += `\t\t\t\t<code gentype="&lt;none&gt;"/>\n`;
+    xml += `\t\t\t\t<style appearance="${bColorStr}BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
+    xml += `\t\t\t\t<tags/>\n`;
+    xml += `\t\t\t\t<xrefs/>\n`;
+    xml += `\t\t\t\t<extendedProperties tagged="0" package_name="${XmiUtils.escapeXml(this.ctx.packageName)}"/>\n`;
+    xml += linksXml;
+    xml += `\t\t\t</element>\n`;
+    return xml;
+  }
+
   buildConnectorsXml(): string {
     let xml = '';
+
+    if (this.ctx.diagram.diagramType === 'sequence') {
+      for (const item of this.ctx.sequenceMessages) {
+        const sourceId = item.sendNodeId;
+        const targetId = item.recvNodeId;
+        const sourceEaId = this.ctx.nodeEaIdMap.get(sourceId) || '';
+        const targetEaId = this.ctx.nodeEaIdMap.get(targetId) || '';
+        const sourceLocalId = this.ctx.nodeLocalIdMap.get(sourceId) || 1001;
+        const targetLocalId = this.ctx.nodeLocalIdMap.get(targetId) || 1002;
+
+        const sourceNode = this.ctx.visibleNodes.find((n) => n.id === sourceId);
+        const targetNode = this.ctx.visibleNodes.find((n) => n.id === targetId);
+        const sName = sourceNode?.name || 'Actor';
+        const tName = targetNode?.name || 'Lifeline';
+        const sType = (sourceNode?.nodeType === 'actor' || sourceNode?.id?.startsWith('actor_')) ? 'Actor' : 'Sequence';
+        const tType = (targetNode?.nodeType === 'actor' || targetNode?.id?.startsWith('actor_')) ? 'Actor' : 'Sequence';
+
+        const priv1 = item.isReply ? 'Return' : 'Synchronous';
+        const priv2 = `retval=${item.returnType || 'void'};${item.parameters ? 'paramsDlg=' + XmiUtils.escapeXml(item.parameters) + ';' : ''}`;
+        const priv4 = item.isReply ? '1' : '0';
+        const priv5 = `SX=0;SY=${item.isReply ? -35 : 0};EX=0;EY=0;SeqNo=${item.seqNo};$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;`;
+        const stateFlags = item.isReply ? 'IsReturn=true;' : '';
+
+        xml += `\t\t\t<connector xmi:id="${item.connEaId}">\n`;
+        xml += `\t\t\t\t<source xmi:idref="${sourceEaId}">\n`;
+        xml += `\t\t\t\t\t<model ea_localid="${sourceLocalId}" type="${sType}" name="${XmiUtils.escapeXml(sName)}"/>\n`;
+        xml += `\t\t\t\t\t<role visibility="Public" targetScope="instance"/>\n`;
+        xml += `\t\t\t\t\t<type aggregation="none" containment="Unspecified"/>\n`;
+        xml += `\t\t\t\t\t<constraints/>\n`;
+        xml += `\t\t\t\t\t<modifiers isNavigable="false"/>\n`;
+        xml += `\t\t\t\t\t<style value="Union=0;Derived=0;AllowDuplicates=0;"/>\n`;
+        xml += `\t\t\t\t\t<documentation/>\n`;
+        xml += `\t\t\t\t\t<xrefs/>\n`;
+        xml += `\t\t\t\t\t<tags/>\n`;
+        xml += `\t\t\t\t</source>\n`;
+        xml += `\t\t\t\t<target xmi:idref="${targetEaId}">\n`;
+        xml += `\t\t\t\t\t<model ea_localid="${targetLocalId}" type="${tType}" name="${XmiUtils.escapeXml(tName)}"/>\n`;
+        xml += `\t\t\t\t\t<role visibility="Public" targetScope="instance"/>\n`;
+        xml += `\t\t\t\t\t<type aggregation="none" containment="Unspecified"/>\n`;
+        xml += `\t\t\t\t\t<constraints/>\n`;
+        xml += `\t\t\t\t\t<modifiers isNavigable="true"/>\n`;
+        xml += `\t\t\t\t\t<style value="Union=0;Derived=0;AllowDuplicates=0;"/>\n`;
+        xml += `\t\t\t\t\t<documentation/>\n`;
+        xml += `\t\t\t\t\t<xrefs/>\n`;
+        xml += `\t\t\t\t\t<tags/>\n`;
+        xml += `\t\t\t\t</target>\n`;
+        xml += `\t\t\t\t<properties name="${XmiUtils.escapeXml(item.name)}" ea_type="Sequence" direction="Source -&gt; Destination"/>\n`;
+        xml += `\t\t\t\t<appearance seqno="${item.seqNo}"/>\n`;
+        xml += `\t\t\t\t<extendedProperties privatedata1="${priv1}" privatedata2="${priv2}" privatedata4="${priv4}" privatedata5="${priv5}" stateflags="${stateFlags}"/>\n`;
+        xml += `\t\t\t</connector>\n`;
+      }
+      return xml;
+    }
 
     for (const conn of this.ctx.validConnections) {
       const connEaId = this.ctx.connEaIdMap.get(conn.id)!;

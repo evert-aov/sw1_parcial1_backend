@@ -28,6 +28,22 @@ export class XmiExportContext {
     seqNo: number;
     geometry: string;
   }> = [];
+  readonly sequenceMessages: Array<{
+    conn: UmlConnectionData;
+    msg?: any;
+    connEaId: string;
+    sendNodeId: string;
+    recvNodeId: string;
+    slot: number;
+    seqNo: number;
+    isReply: boolean;
+    name: string;
+    functionName: string;
+    parameters: string;
+    returnType: string;
+    sendEventId: string;
+    recvEventId: string;
+  }> = [];
 
   constructor(readonly diagram: DiagramAstData) {
     this.pkgGuid = XmiUtils.generateGuid();
@@ -41,6 +57,7 @@ export class XmiExportContext {
     this.validConnections = this.resolveValidConnections();
     this.initConnectionMappings();
     this.initCommunicationMessages();
+    this.initSequenceMessages();
   }
 
   private resolveAssociationClasses(): void {
@@ -118,8 +135,8 @@ export class XmiExportContext {
   private resolveValidConnections(): UmlConnectionData[] {
     return (this.diagram.connections || []).filter((c) => {
       if (c.type === 'association_class') return false;
-      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
-      const t = c.targetNodeId || c.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
+      const t = c.targetNodeId || c.targetId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '');
       return this.nodeEaIdMap.has(s) && this.nodeEaIdMap.has(t);
     });
   }
@@ -213,4 +230,102 @@ export class XmiExportContext {
       });
     }
   }
+
+  private initSequenceMessages(): void {
+    const isSeq = this.diagram.diagramType === 'sequence';
+    if (!isSeq) return;
+
+    // Conexiones que forman parte del diagrama de secuencia
+    const seqConns = this.validConnections.filter((c) => {
+      const isSeqRelType = ['sync', 'reply', 'async', 'create', 'self'].includes(c.type as any);
+      const hasSlot = (c.sourceId && c.sourceId.includes('_slot_')) || (c.targetId && c.targetId.includes('_slot_'));
+      return isSeqRelType || hasSlot || isSeq;
+    });
+
+    // Extraer slot para cada conexión
+    const mapped = seqConns.map((c) => {
+      const sSlotMatch = c.sourceId?.match(/_slot_(\d+)$/);
+      const tSlotMatch = c.targetId?.match(/_slot_(\d+)$/);
+      let slot = 0;
+      if (sSlotMatch) {
+        slot = parseInt(sSlotMatch[1], 10);
+      } else if (tSlotMatch) {
+        slot = parseInt(tSlotMatch[1], 10);
+      }
+
+      const msg = c.messages && c.messages.length > 0 ? c.messages[0] : undefined;
+      const isReply =
+        c.type === 'reply' ||
+        !!msg?.isReturn ||
+        msg?.type === 'reply';
+
+      const sNodeId = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '') || '';
+      const tNodeId = c.targetNodeId || c.targetId?.replace(/_(top|bottom|left|right|slot_\d+)$/, '') || '';
+
+      let functionName = '';
+      let parameters = '';
+      let returnType = msg?.returnType || '';
+
+      if (msg?.functionName) {
+        functionName = msg.functionName.trim();
+        parameters = msg.parameters ? msg.parameters.trim() : '';
+      } else if (c.name) {
+        const rawName = c.name.trim();
+        const pMatch = rawName.match(/^([^(]+)\((.*)\)$/);
+        if (pMatch) {
+          functionName = pMatch[1].trim();
+          parameters = pMatch[2].trim();
+        } else {
+          functionName = rawName;
+        }
+      } else {
+        functionName = isReply ? 'return' : 'call';
+      }
+
+      const formattedName = parameters ? `${functionName}(${parameters})` : (isReply && !functionName.includes('(') ? `${functionName}()` : functionName);
+
+      return {
+        conn: c,
+        msg,
+        slot,
+        isReply,
+        sendNodeId: sNodeId,
+        recvNodeId: tNodeId,
+        functionName,
+        parameters,
+        returnType,
+        formattedName,
+      };
+    });
+
+    // Ordenar cronológicamente por slot
+    mapped.sort((a, b) => a.slot - b.slot);
+
+    let order = 1;
+    for (const item of mapped) {
+      const connEaId = this.connEaIdMap.get(item.conn.id) || `EAID_${XmiUtils.generateGuid()}`;
+      this.connEaIdMap.set(item.conn.id, connEaId);
+
+      const sGuid = XmiUtils.generateGuid();
+      const rGuid = XmiUtils.generateGuid();
+
+      this.sequenceMessages.push({
+        conn: item.conn,
+        msg: item.msg,
+        connEaId,
+        sendNodeId: item.sendNodeId,
+        recvNodeId: item.recvNodeId,
+        slot: item.slot,
+        seqNo: order++,
+        isReply: item.isReply,
+        name: item.formattedName,
+        functionName: item.functionName,
+        parameters: item.parameters,
+        returnType: item.returnType,
+        sendEventId: `EAID_FR${sGuid}`,
+        recvEventId: `EAID_FR${rGuid}`,
+      });
+    }
+  }
 }
+
