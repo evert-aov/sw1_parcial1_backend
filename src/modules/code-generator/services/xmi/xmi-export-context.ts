@@ -138,66 +138,79 @@ export class XmiExportContext {
 
     if (!isComm) return;
 
-    let msgLocalId = 2000;
-    let globalSeqNo = 6;
+    // 1. Collect all messages from all valid connections
+    const rawItems: Array<{
+      msg: any;
+      conn: UmlConnectionData;
+      sNodeId: string;
+      tNodeId: string;
+      isRev: boolean;
+    }> = [];
 
     for (const conn of this.validConnections) {
       if (conn.messages && conn.messages.length > 0) {
         const s = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
         const t = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right)$/, '');
-
-        // Sort messages using hierarchical sequence numbers
-        const sortedMsgs = [...conn.messages].sort((a, b) =>
-          XmiUtils.compareSequenceNumbers(a.sequenceNumber, b.sequenceNumber),
-        );
-
-        const forwardMsgs = sortedMsgs.filter(
-          (m) => m.direction !== 'reverse' && !m.isReturn,
-        );
-        const reverseMsgs = sortedMsgs.filter(
-          (m) => m.direction === 'reverse' || m.isReturn,
-        );
-
-        // Forward messages: stacked above the line with increasing vertical offset (EDGE=2)
-        forwardMsgs.forEach((m, idx) => {
-          const sy = 18 + idx * 22;
-          const ey = sy;
-          const sx = -25;
-          const ex = 15;
-          const geometry = `SX=${sx};SY=${sy};EX=${ex};EY=${ey};EDGE=2;`;
-          const msgEaId = `EAID_${XmiUtils.generateGuid()}`;
-          this.communicationMessages.push({
+        for (const m of conn.messages) {
+          const isRev = m.direction === 'reverse' || m.isReturn;
+          rawItems.push({
             msg: m,
             conn,
-            msgEaId,
-            sendNodeId: s!,
-            recvNodeId: t!,
-            localId: msgLocalId++,
-            seqNo: globalSeqNo++,
-            geometry,
+            sNodeId: s!,
+            tNodeId: t!,
+            isRev,
           });
-        });
-
-        // Reverse messages: stacked below the line with decreasing negative offset (EDGE=4)
-        reverseMsgs.forEach((m, idx) => {
-          const sy = -48 - idx * 27;
-          const ey = sy;
-          const sx = 30;
-          const ex = 30;
-          const geometry = `SX=${sx};SY=${sy};EX=${ex};EY=${ey};EDGE=4;`;
-          const msgEaId = `EAID_${XmiUtils.generateGuid()}`;
-          this.communicationMessages.push({
-            msg: m,
-            conn,
-            msgEaId,
-            sendNodeId: t!,
-            recvNodeId: s!,
-            localId: msgLocalId++,
-            seqNo: globalSeqNo++,
-            geometry,
-          });
-        });
+        }
       }
+    }
+
+    // 2. Sort ALL messages globally by their hierarchical sequence number (1, 1.1, 1.2, 1.3, 2, 2.1, 2.2, 3...)
+    rawItems.sort((a, b) =>
+      XmiUtils.compareSequenceNumbers(a.msg.sequenceNumber, b.msg.sequenceNumber),
+    );
+
+    // 3. Track visual stacking indices per connection (forward and reverse)
+    const connForwardCount = new Map<string, number>();
+    const connReverseCount = new Map<string, number>();
+
+    let msgLocalId = 2000;
+    let globalSeqNo = 6;
+
+    for (const item of rawItems) {
+      const connId = item.conn.id;
+      const sendNodeId = item.isRev ? item.tNodeId : item.sNodeId;
+      const recvNodeId = item.isRev ? item.sNodeId : item.tNodeId;
+
+      let geometry: string;
+      if (!item.isRev) {
+        const count = connForwardCount.get(connId) || 0;
+        connForwardCount.set(connId, count + 1);
+        const sy = 18 + count * 22;
+        const ey = sy;
+        const sx = -25;
+        const ex = 15;
+        geometry = `SX=${sx};SY=${sy};EX=${ex};EY=${ey};EDGE=2;`;
+      } else {
+        const count = connReverseCount.get(connId) || 0;
+        connReverseCount.set(connId, count + 1);
+        const sy = -48 - count * 27;
+        const ey = sy;
+        const sx = 30;
+        const ex = 30;
+        geometry = `SX=${sx};SY=${sy};EX=${ex};EY=${ey};EDGE=4;`;
+      }
+
+      const msgEaId = `EAID_${XmiUtils.generateGuid()}`;
+      this.communicationMessages.push({
+        msg: item.msg,
+        conn: item.conn,
+        msgEaId,
+        sendNodeId,
+        recvNodeId,
+        localId: msgLocalId++,
+        seqNo: globalSeqNo++,
+        geometry,
+      });
     }
   }
 }
