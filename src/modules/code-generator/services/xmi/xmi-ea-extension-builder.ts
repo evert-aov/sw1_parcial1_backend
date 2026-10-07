@@ -454,9 +454,9 @@ export class XmiEaExtensionBuilder {
         xml += `\t\t\t\t</target>\n`;
         xml += `\t\t\t\t<model ea_localid="${item.localId}"/>\n`;
         xml += `\t\t\t\t<properties name="${XmiUtils.escapeXml(fnName)}" ea_type="Collaboration" direction="Source -&gt; Destination"/>\n`;
-        xml += `\t\t\t\t<appearance linemode="1" linecolor="-1" linewidth="0" seqno="0" headStyle="0" lineStyle="0"/>\n`;
+        xml += `\t\t\t\t<appearance linemode="1" linecolor="-1" linewidth="0" seqno="${item.seqNo}" headStyle="0" lineStyle="0"/>\n`;
         xml += `\t\t\t\t<labels lt="${XmiUtils.escapeXml(labelText)}"/>\n`;
-        xml += `\t\t\t\t<extendedProperties stateflags="IsReturn=${isReturn};" virtualInheritance="0" message_link="${connEaId}" diagram="EAID_${this.ctx.diagramGuid}" privatedata1="Synchronous" privatedata2="params=;paramsDlg=${XmiUtils.escapeXml(params)};" privatedata3="Call" privatedata4="${XmiUtils.escapeXml(seqNum)}"/>\n`;
+        xml += `\t\t\t\t<extendedProperties stateflags="IsReturn=${isReturn};" virtualInheritance="0" message_link="${connEaId}" diagram="EAID_${this.ctx.diagramGuid}" privatedata1="Synchronous" privatedata2="params=;paramsDlg=${XmiUtils.escapeXml(params)};" privatedata3="Call" privatedata4="${XmiUtils.escapeXml(seqNum)}" privatedata5="${item.geometry}"/>\n`;
         xml += `\t\t\t\t<style/>\n`;
         xml += `\t\t\t\t<xrefs/>\n`;
         xml += `\t\t\t\t<tags/>\n`;

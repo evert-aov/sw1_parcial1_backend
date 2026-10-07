@@ -352,4 +352,83 @@ describe('XmiExporterService', () => {
     expect(xml).toContain('<packagedElement xmi:type="uml:Stereotype" xmi:id="include" name="include"');
     expect(xml).toContain('<packagedElement xmi:type="uml:Stereotype" xmi:id="extend" name="extend"');
   });
+
+  it('should export communication diagram with vertically stacked messages and privatedata5 geometries', () => {
+    const mockDiagram: DiagramAstData = {
+      name: 'DiagramaComunicacion',
+      diagramType: 'communication',
+      nodes: [
+        {
+          id: 'actor_1',
+          name: 'Ingeniero Anfitrion',
+          nodeType: 'actor',
+          position: { x: 50, y: 100 },
+          width: 60,
+          height: 100,
+        },
+        {
+          id: 'boundary_1',
+          name: 'ExportMenu',
+          nodeType: 'boundary',
+          position: { x: 300, y: 100 },
+          width: 70,
+          height: 70,
+        },
+      ],
+      connections: [
+        {
+          id: 'conn_1',
+          sourceNodeId: 'actor_1',
+          targetNodeId: 'boundary_1',
+          type: 'association',
+          messages: [
+            {
+              id: 'm1',
+              sequenceNumber: '1',
+              functionName: 'omgXmi',
+              parameters: 'diagramId',
+              direction: 'forward',
+            },
+            {
+              id: 'm2',
+              sequenceNumber: '2',
+              functionName: 'importXmi',
+              parameters: 'file, projectId',
+              direction: 'forward',
+            },
+            {
+              id: 'm3',
+              sequenceNumber: '1.3',
+              functionName: 'downloadXMI',
+              parameters: "'model.xmi'",
+              direction: 'reverse',
+              isReturn: true,
+            },
+          ],
+        },
+      ],
+    };
+
+    const xml = service.exportToXmi(mockDiagram);
+
+    // Verify Collaboration packaged elements
+    expect(xml).toContain('<packagedElement xmi:type="uml:Collaboration"');
+    expect(xml).toContain('name="EA_Collaboration1"');
+
+    // Verify EA connectors for collaboration messages
+    expect(xml).toContain('ea_type="Collaboration"');
+    expect(xml).toContain('labels lt="1: omgXmi(diagramId)"');
+    expect(xml).toContain('labels lt="2: importXmi(file, projectId)"');
+    expect(xml).toContain('labels lt="1.3: downloadXMI(&apos;model.xmi&apos;)"');
+
+    // Verify distinct SY offsets in privatedata5 so messages are not superimposed
+    expect(xml).toContain('privatedata5="SX=-25;SY=18;EX=15;EY=18;EDGE=2;"');
+    expect(xml).toContain('privatedata5="SX=-25;SY=40;EX=15;EY=40;EDGE=2;"');
+    expect(xml).toContain('privatedata5="SX=30;SY=-48;EX=30;EY=-48;EDGE=4;"');
+
+    // Verify diagram elements also contain these non-zero geometry offsets
+    expect(xml).toContain('geometry="SX=-25;SY=18;EX=15;EY=18;EDGE=2;$LLB=;');
+    expect(xml).toContain('geometry="SX=-25;SY=40;EX=15;EY=40;EDGE=2;$LLB=;');
+    expect(xml).toContain('geometry="SX=30;SY=-48;EX=30;EY=-48;EDGE=4;$LLB=;');
+  });
 });

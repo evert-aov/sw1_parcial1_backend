@@ -141,7 +141,7 @@ export class XmiDiagramBuilder {
       for (const item of this.ctx.communicationMessages) {
         const sendDuid = this.ctx.nodeDuidMap.get(item.sendNodeId) || 'SOID0000';
         const recvDuid = this.ctx.nodeDuidMap.get(item.recvNodeId) || 'EOID0000';
-        xml += `\t\t\t\t\t<element geometry="SX=0;SY=0;EX=0;EY=0;EDGE=2;$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;Path=;" subject="${item.msgEaId}" style="Mode=1;EOID=${recvDuid};SOID=${sendDuid};Color=-1;LWidth=0;Hidden=0;"/>\n`;
+        xml += `\t\t\t\t\t<element geometry="${item.geometry}$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;Path=;" subject="${item.msgEaId}" style="Mode=1;EOID=${recvDuid};SOID=${sendDuid};Color=-1;LWidth=0;Hidden=0;"/>\n`;
       }
     }
 

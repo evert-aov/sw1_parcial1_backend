@@ -25,6 +25,8 @@ export class XmiExportContext {
     sendNodeId: string;
     recvNodeId: string;
     localId: number;
+    seqNo: number;
+    geometry: string;
   }> = [];
 
   constructor(readonly diagram: DiagramAstData) {
@@ -137,24 +139,64 @@ export class XmiExportContext {
     if (!isComm) return;
 
     let msgLocalId = 2000;
+    let globalSeqNo = 6;
+
     for (const conn of this.validConnections) {
       if (conn.messages && conn.messages.length > 0) {
         const s = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
         const t = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right)$/, '');
-        for (const m of conn.messages) {
-          const isReverse = m.direction === 'reverse' || m.isReturn;
-          const sendNodeId = isReverse ? t : s;
-          const recvNodeId = isReverse ? s : t;
+
+        // Sort messages using hierarchical sequence numbers
+        const sortedMsgs = [...conn.messages].sort((a, b) =>
+          XmiUtils.compareSequenceNumbers(a.sequenceNumber, b.sequenceNumber),
+        );
+
+        const forwardMsgs = sortedMsgs.filter(
+          (m) => m.direction !== 'reverse' && !m.isReturn,
+        );
+        const reverseMsgs = sortedMsgs.filter(
+          (m) => m.direction === 'reverse' || m.isReturn,
+        );
+
+        // Forward messages: stacked above the line with increasing vertical offset (EDGE=2)
+        forwardMsgs.forEach((m, idx) => {
+          const sy = 18 + idx * 22;
+          const ey = sy;
+          const sx = -25;
+          const ex = 15;
+          const geometry = `SX=${sx};SY=${sy};EX=${ex};EY=${ey};EDGE=2;`;
           const msgEaId = `EAID_${XmiUtils.generateGuid()}`;
           this.communicationMessages.push({
             msg: m,
             conn,
             msgEaId,
-            sendNodeId,
-            recvNodeId,
+            sendNodeId: s!,
+            recvNodeId: t!,
             localId: msgLocalId++,
+            seqNo: globalSeqNo++,
+            geometry,
           });
-        }
+        });
+
+        // Reverse messages: stacked below the line with decreasing negative offset (EDGE=4)
+        reverseMsgs.forEach((m, idx) => {
+          const sy = -48 - idx * 27;
+          const ey = sy;
+          const sx = 30;
+          const ex = 30;
+          const geometry = `SX=${sx};SY=${sy};EX=${ex};EY=${ey};EDGE=4;`;
+          const msgEaId = `EAID_${XmiUtils.generateGuid()}`;
+          this.communicationMessages.push({
+            msg: m,
+            conn,
+            msgEaId,
+            sendNodeId: t!,
+            recvNodeId: s!,
+            localId: msgLocalId++,
+            seqNo: globalSeqNo++,
+            geometry,
+          });
+        });
       }
     }
   }
