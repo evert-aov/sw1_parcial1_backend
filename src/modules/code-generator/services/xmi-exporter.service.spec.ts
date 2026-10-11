@@ -872,10 +872,11 @@ describe('XmiExporterService', () => {
       expect(xml).toContain('stereotype="merge"');
       expect(xml).toContain('stereotype="trace"');
 
-      expect(xml).toContain('mb="«import»"');
-      expect(xml).toContain('mb="«access»"');
-      expect(xml).toContain('mb="«merge»"');
-      expect(xml).toContain('mb="«trace»"');
+      // Verify that connectors do NOT output duplicate stereotype labels in <labels> (EA renders stereotypes automatically)
+      expect(xml).not.toContain('mb="«import»"');
+      expect(xml).not.toContain('mb="«access»"');
+      expect(xml).not.toContain('mb="«merge»"');
+      expect(xml).not.toContain('mb="«trace»"');
 
       // Verify that all 4 use ea_type="Dependency" and direction="Source -> Destination"
       expect(xml).not.toContain('ea_type="Association"');
@@ -890,6 +891,45 @@ describe('XmiExporterService', () => {
       expect(xml).toContain('<EAUML:access base_Dependency="');
       expect(xml).toContain('<EAUML:merge base_Dependency="');
       expect(xml).toContain('<EAUML:trace base_Dependency="');
+    });
+
+    it('exports package attributes as EA Text note elements (uml:Text) and parses them back', () => {
+      const diagram: DiagramAstData = {
+        name: 'Paquetes con Texto',
+        diagramType: 'package',
+        nodes: [
+          {
+            id: 'pkg_projects',
+            name: 'Projects',
+            position: { x: 100, y: 180 },
+            width: 200,
+            height: 120,
+            nodeType: 'package',
+            attributes: [
+              {
+                name: 'Gestión de Proyectos, Equipos y Modelado en Tiempo Real',
+                type: 'String',
+              },
+            ],
+            methods: [],
+          },
+        ],
+        connections: [],
+      };
+
+      const xml = service.exportToXmi(diagram);
+      expect(XMLValidator.validate(xml)).toBe(true);
+
+      // Verify uml:Model contains placeholder packagedElement uml:Class
+      expect(xml).toContain('<packagedElement xmi:type="uml:Class" xmi:id="EAID_');
+
+      // Verify uml:Text element in EA Extension
+      expect(xml).toContain('xmi:type="uml:Text"');
+      expect(xml).toContain('sType="Text"');
+      expect(xml).toContain('documentation="Gestión de Proyectos, Equipos y Modelado en Tiempo Real"');
+
+      // Verify Diagram contains the Text element with geometry
+      expect(xml).toMatch(/<element geometry="Left=110;Top=205;Right=290;Bottom=\d+;" subject="EAID_[0-9A-F_]+"/);
     });
   });
 });

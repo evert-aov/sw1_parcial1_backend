@@ -83,3 +83,16 @@ export interface EaDiagramMeta {
   type?: string;
   name?: string;
 }
+
+export interface PackageTextNote {
+  id: string;
+  packageNodeId: string;
+  eaId: string;
+  duid: string;
+  localId: number;
+  text: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}

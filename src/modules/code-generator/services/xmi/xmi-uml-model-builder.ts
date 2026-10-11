@@ -48,6 +48,10 @@ export class XmiUmlModelBuilder {
       }
     }
 
+    for (const note of this.ctx.packageTextNotes) {
+      xml += `\t\t\t<packagedElement xmi:type="uml:Class" xmi:id="${note.eaId}" visibility="public"/>\n`;
+    }
+
     xml += this.buildAssociationPackagedElements();
 
     if (isComm) {
@@ -223,8 +227,14 @@ export class XmiUmlModelBuilder {
           prefix: 'EAUML',
         });
       }
-      const labelName = dep.name || (stereo ? `«${stereo}»` : '');
-      const depName = labelName ? ` name="${XmiUtils.escapeXml(labelName)}"` : '';
+      const hasCustomName =
+        dep.name &&
+        dep.name.trim().length > 0 &&
+        (!stereo ||
+          (dep.name.trim().toLowerCase() !== stereo.toLowerCase() &&
+            dep.name.trim().toLowerCase() !== `«${stereo.toLowerCase()}»` &&
+            dep.name.trim().toLowerCase() !== `<<${stereo.toLowerCase()}>>`));
+      const depName = hasCustomName ? ` name="${XmiUtils.escapeXml(dep.name!)}"` : '';
 
       xml += `\t\t\t\t<packagedElement xmi:type="uml:Dependency" xmi:id="${depConnEaId}"${depName} visibility="public" supplier="${targetRef}" client="${pkgEaId}"/>\n`;
     }

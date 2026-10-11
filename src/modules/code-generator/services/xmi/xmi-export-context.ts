@@ -1,4 +1,4 @@
-import { DiagramAstData, UmlConnectionData, UmlNodeData, ProfileApplication } from './xmi-shared.types';
+import { DiagramAstData, UmlConnectionData, UmlNodeData, ProfileApplication, PackageTextNote } from './xmi-shared.types';
 import { XmiUtils } from './xmi-utils';
 
 export class XmiExportContext {
@@ -19,6 +19,7 @@ export class XmiExportContext {
   readonly visibleNodes: UmlNodeData[];
   readonly validConnections: UmlConnectionData[];
   readonly profileApplications: ProfileApplication[] = [];
+  readonly packageTextNotes: PackageTextNote[] = [];
   readonly communicationMessages: Array<{
     msg: any;
     conn: UmlConnectionData;
@@ -141,6 +142,40 @@ export class XmiExportContext {
       }
       this.nodeDuidMap.set(node.id, duid);
       this.nodeLocalIdMap.set(node.id, localIdSeq++);
+
+      if (this.isPackage(node) && node.attributes && node.attributes.length > 0) {
+        const pkgLeft = Math.max(20, Math.round(node.position?.x || 50));
+        const pkgTop = Math.max(20, Math.round(node.position?.y || 50));
+        const pkgWidth = Math.max(120, Math.round(node.width || 200));
+        const pkgHeight = Math.max(80, Math.round(node.height || 120));
+
+        node.attributes.forEach((attr, idx) => {
+          const textContent = (attr.name || '').trim();
+          if (!textContent) return;
+
+          const textEaId = `EAID_${XmiUtils.generateGuid()}`;
+          const textDuid = XmiUtils.generateDuid(`${node.id}_text_${idx}`);
+          const textLocalId = localIdSeq++;
+
+          const textLeft = pkgLeft + 10;
+          const textTop = pkgTop + 25 + idx * 25;
+          const textRight = pkgLeft + pkgWidth - 10;
+          const textBottom = Math.min(pkgTop + pkgHeight - 10, textTop + 40);
+
+          this.packageTextNotes.push({
+            id: `${node.id}_text_${idx}`,
+            packageNodeId: node.id,
+            eaId: textEaId,
+            duid: textDuid,
+            localId: textLocalId,
+            text: textContent,
+            left: textLeft,
+            top: textTop,
+            right: textRight,
+            bottom: textBottom,
+          });
+        });
+      }
     }
   }
 

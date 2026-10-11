@@ -1,4 +1,4 @@
-import { UmlNodeData, UmlConnectionData } from './xmi-shared.types';
+import { UmlNodeData, UmlConnectionData, PackageTextNote } from './xmi-shared.types';
 import { XmiExportContext } from './xmi-export-context';
 import { XmiUtils } from './xmi-utils';
 import { XmiUmlModelBuilder } from './xmi-uml-model-builder';
@@ -31,6 +31,24 @@ export class XmiEaExtensionBuilder {
       }
     }
 
+    for (const note of this.ctx.packageTextNotes) {
+      xml += this.buildTextElementXml(note);
+    }
+
+    return xml;
+  }
+
+  private buildTextElementXml(note: PackageTextNote): string {
+    let xml = `\t\t\t<element xmi:idref="${note.eaId}" xmi:type="uml:Text" scope="public">\n`;
+    xml += `\t\t\t\t<model package="EAPK_${this.ctx.pkgGuid}" tpos="0" ea_localid="${note.localId}" ea_eleType="element"/>\n`;
+    xml += `\t\t\t\t<properties documentation="${XmiUtils.escapeXml(note.text)}" isSpecification="false" sType="Text" nType="0" scope="public"/>\n`;
+    xml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${this.ctx.now}" modified="${this.ctx.now}" complexity="1" status="Proposed"/>\n`;
+    xml += `\t\t\t\t<code gentype="&lt;none&gt;"/>\n`;
+    xml += `\t\t\t\t<style appearance="BackColor=-1;BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
+    xml += `\t\t\t\t<tags/>\n`;
+    xml += `\t\t\t\t<xrefs/>\n`;
+    xml += `\t\t\t\t<extendedProperties tagged="0" package_name="${XmiUtils.escapeXml(this.ctx.packageName)}"/>\n`;
+    xml += `\t\t\t</element>\n`;
     return xml;
   }
 
@@ -471,7 +489,15 @@ export class XmiEaExtensionBuilder {
         const depStereo = XmiUtils.resolveDependencyStereotype(conn);
         if (depStereo) {
           subtypeAttr = ` stereotype="${depStereo}"`;
-          labelsXml = `\t\t\t\t<labels mb="«${depStereo}»"/>\n`;
+          const hasCustomName =
+            connName &&
+            connName.trim().length > 0 &&
+            connName.trim().toLowerCase() !== depStereo.toLowerCase() &&
+            connName.trim().toLowerCase() !== `«${depStereo.toLowerCase()}»` &&
+            connName.trim().toLowerCase() !== `<<${depStereo.toLowerCase()}>>`;
+          labelsXml = hasCustomName
+            ? `\t\t\t\t<labels mb="${XmiUtils.escapeXml(connName)}"/>\n`
+            : `\t\t\t\t<labels/>\n`;
           extendedProps = `\t\t\t\t<extendedProperties conditional="«${depStereo}»" virtualInheritance="0"/>\n`;
           const connGuid = connEaId.replace('EAID_', '');
           const xid = XmiUtils.generateGuid();

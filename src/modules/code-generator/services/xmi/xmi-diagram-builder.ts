@@ -186,6 +186,12 @@ export class XmiDiagramBuilder {
       seqno++;
     }
 
+    // Elementos de notas de texto de paquetes en el diagrama
+    for (const note of this.ctx.packageTextNotes) {
+      xml += `\t\t\t\t\t<element geometry="Left=${note.left};Top=${note.top};Right=${note.right};Bottom=${note.bottom};" subject="${note.eaId}" seqno="${seqno}" style="DUID=${note.duid};"/>\n`;
+      seqno++;
+    }
+
     // Elementos de conectores en el diagrama
     for (const conn of this.ctx.validConnections) {
       const connEaId = this.ctx.connEaIdMap.get(conn.id)!;
