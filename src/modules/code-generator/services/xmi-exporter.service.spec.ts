@@ -787,5 +787,62 @@ describe('XmiExporterService', () => {
       expect(textDecoded).toContain('Gestión de Proyectos');
       expect(textDecoded).not.toContain('AnfitriÃ³n');
     });
+
+    it('exports a Package diagram with uml:Package nodes and Dependency connectors', () => {
+      const packageDiagram: DiagramAstData = {
+        name: 'Arquitectura de Paquetes',
+        diagramType: 'package',
+        nodes: [
+          {
+            id: 'pkg_auth',
+            name: 'Autenticación y Seguridad',
+            nodeType: 'package',
+            position: { x: 50, y: 100 },
+            width: 210,
+            height: 130,
+            color: '#FAF1EC',
+          },
+          {
+            id: 'pkg_core',
+            name: 'Gestión Principal',
+            nodeType: 'package',
+            position: { x: 350, y: 100 },
+            width: 220,
+            height: 140,
+            color: '#FAF1EC',
+          },
+        ],
+        connections: [
+          {
+            id: 'dep_core_auth',
+            sourceNodeId: 'pkg_core',
+            targetNodeId: 'pkg_auth',
+            type: 'dependency',
+            name: 'use-security',
+          },
+        ],
+      };
+
+      const xml = service.exportToXmi(packageDiagram);
+      expect(XMLValidator.validate(xml)).toBe(true);
+      expect(xml).toContain('type="Package"');
+      expect(xml).toContain('xmi:type="uml:Package"');
+      expect(xml).toContain('Autenticación y Seguridad');
+      expect(xml).toContain('Gestión Principal');
+      expect(xml).toContain('xmi:type="uml:Dependency"');
+      expect(xml).toContain('ea_type="Dependency"');
+      expect(xml).toContain('direction="Source -&gt; Destination"');
+
+      const parser = new XMLParser({ ignoreAttributes: false });
+      const doc = parser.parse(xml);
+      const pkgElements = doc['xmi:XMI']['uml:Model']['packagedElement']['packagedElement'];
+      const packages = (Array.isArray(pkgElements) ? pkgElements : [pkgElements]).filter(
+        (p: any) => p['@_xmi:type'] === 'uml:Package',
+      );
+      expect(packages.length).toBeGreaterThanOrEqual(2);
+
+      const eaDiagram = doc['xmi:XMI']['xmi:Extension']['diagrams']['diagram'];
+      expect(eaDiagram['properties']['@_type']).toBe('Package');
+    });
   });
 });

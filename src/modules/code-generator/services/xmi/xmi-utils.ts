@@ -94,6 +94,8 @@ export class XmiUtils {
       case 'association_class':
         return 'Association';
       case 'dependency':
+      case 'package_import':
+      case 'package_merge':
         return 'Dependency';
       default:
         return 'Association';

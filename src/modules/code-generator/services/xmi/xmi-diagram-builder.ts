@@ -6,6 +6,9 @@ export class XmiDiagramBuilder {
 
   buildDiagramsXml(): string {
     const eaDiagramElementsXml = this.buildDiagramElementsXml();
+    const isPackageDiagram =
+      this.ctx.diagram.diagramType === 'package' ||
+      this.ctx.visibleNodes.some((n) => n.nodeType === 'package');
     const isUseCaseDiagram =
       this.ctx.diagram.diagramType === 'use_case' ||
       this.ctx.visibleNodes.some((n) => n.nodeType === 'use_case');
@@ -13,13 +16,26 @@ export class XmiDiagramBuilder {
       this.ctx.diagram.diagramType === 'communication' ||
       this.ctx.diagram.diagramType === 'collaboration';
     const isSequenceDiagram = this.ctx.diagram.diagramType === 'sequence';
-    const diagType = isSequenceDiagram
-      ? 'Sequence'
-      : isCommunicationDiagram
-      ? 'Collaboration'
-      : isUseCaseDiagram
-      ? 'Use Case'
-      : 'Logical';
+
+    const explicitType = this.ctx.diagram.diagramType;
+    const diagType =
+      explicitType === 'sequence'
+        ? 'Sequence'
+        : explicitType === 'communication' || explicitType === 'collaboration'
+        ? 'Collaboration'
+        : explicitType === 'package'
+        ? 'Package'
+        : explicitType === 'use_case'
+        ? 'Use Case'
+        : isSequenceDiagram
+        ? 'Sequence'
+        : isCommunicationDiagram
+        ? 'Collaboration'
+        : isPackageDiagram
+        ? 'Package'
+        : isUseCaseDiagram
+        ? 'Use Case'
+        : 'Logical';
 
     let xml = `\t\t<diagrams>\n`;
     xml += `\t\t\t<diagram xmi:id="EAID_${this.ctx.diagramGuid}">\n`;
@@ -86,6 +102,7 @@ export class XmiDiagramBuilder {
       const duid = this.ctx.nodeDuidMap.get(node.id)!;
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
       const isUseCase = node.nodeType === 'use_case' || (!node.nodeType && (node.id?.startsWith('use_case_') || node.id?.startsWith('uc_')));
+      const isPackage = this.ctx.isPackage(node);
 
       const left = Math.max(20, Math.round(node.position?.x || 50));
       const top = Math.max(20, Math.round(node.position?.y || 50));
@@ -128,6 +145,16 @@ export class XmiDiagramBuilder {
         const ucBcolStr = eaUcColor !== -1 ? `BCol=${eaUcColor};` : 'BCol=-1;';
 
         xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};NSL=0;${ucBcolStr}BFol=-1;LCol=-1;LWth=-1;fontsz=0;bold=0;black=0;italic=0;ul=0;charset=0;pitch=0;"/>\n`;
+      } else if (isPackage) {
+        const width = Math.max(120, Math.round(node.width || 200));
+        const height = Math.max(80, Math.round(node.height || 120));
+        const right = left + width;
+        const bottom = top + height;
+        const defaultPkgColor = XmiUtils.resolveDefaultNodeColor('package');
+        const eaPkgColor = XmiUtils.hexToEaColor(node.color || defaultPkgColor);
+        const pkgBcolStr = eaPkgColor !== -1 ? `BCol=${eaPkgColor};` : 'BCol=-1;';
+
+        xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${pkgBcolStr}"/>\n`;
       } else {
         const rawType = (node.nodeType || '').toLowerCase().trim();
         const rawStereo = (node.stereotype || '').toLowerCase().trim();

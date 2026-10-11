@@ -3,7 +3,7 @@ import { XmiParserService } from './xmi-parser.service';
 import { XmiExporterService } from './xmi-exporter.service';
 import * as fs from 'fs';
 import * as path from 'path';
-import { XMLBuilder, XMLParser } from 'fast-xml-parser';
+import { XMLBuilder, XMLParser, XMLValidator } from 'fast-xml-parser';
 import { DiagramAstData } from './xmi/xmi-shared.types';
 import { XmiUtils } from './xmi/xmi-utils';
 
@@ -507,6 +507,40 @@ describe('XmiParserService', () => {
       expect(parsed.connections[2].sourceNodeId).toBe('b');
       expect(parsed.connections[2].targetNodeId).toBe('a');
       sequenceSnapshot(parsed);
+    });
+  });
+
+  describe('package import', () => {
+    it('imports the real EA packages fixture, extracting packages and dependencies with diagramType package', () => {
+      const fixturePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/paquetes.xml');
+      const xmlBuffer = fs.readFileSync(fixturePath);
+      const parsed = service.parseXmi(xmlBuffer);
+
+      expect(parsed.diagramType).toBe('package');
+      expect(parsed.nodes.length).toBeGreaterThanOrEqual(6);
+      const packageNodes = parsed.nodes.filter((n) => n.nodeType === 'package');
+      expect(packageNodes.length).toBeGreaterThanOrEqual(6);
+
+      const pkgNames = packageNodes.map((n) => n.name);
+      expect(pkgNames).toContain('AI-assistant');
+      expect(pkgNames).toContain('Auth');
+      expect(pkgNames).toContain('Code-generator');
+      expect(pkgNames).toContain('Diagrams');
+      expect(pkgNames).toContain('Projects');
+
+      // Check dependency connections
+      const dependencies = parsed.connections.filter((c) => c.type === 'dependency');
+      expect(dependencies.length).toBeGreaterThan(0);
+
+      // Verify round-trip export
+      const exporter = new XmiExporterService();
+      const reExported = exporter.exportToXmi(parsed);
+      expect(XMLValidator.validate(reExported)).toBe(true);
+
+      const reParsed = service.parseXmi(reExported);
+      expect(reParsed.diagramType).toBe('package');
+      expect(reParsed.nodes.length).toBe(parsed.nodes.length);
+      expect(reParsed.connections.length).toBe(parsed.connections.length);
     });
   });
 });

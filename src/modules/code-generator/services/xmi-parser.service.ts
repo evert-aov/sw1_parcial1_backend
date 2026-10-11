@@ -146,14 +146,22 @@ export class XmiParserService {
       (n) => n.nodeType === 'lifeline',
     );
 
+    const hasPackageNode = Array.from(nodeMap.values()).some(
+      (n) => n.nodeType === 'package',
+    );
+
     if (eaDiagType.includes('sequence')) {
       diagramType = 'sequence';
     } else if (eaDiagType.includes('collab') || eaDiagType.includes('commun')) {
       diagramType = 'communication';
     } else if (eaDiagType.includes('use case')) {
       diagramType = 'use_case';
+    } else if (eaDiagType.includes('package')) {
+      diagramType = 'package';
     } else if (hasSequenceConn || hasLifeline) {
       diagramType = 'sequence';
+    } else if (hasPackageNode) {
+      diagramType = 'package';
     } else if (hasUseCase) {
       diagramType = 'use_case';
     } else if (
@@ -214,6 +222,17 @@ export class XmiParserService {
         } else if (nt === 'entity' || s === 'entity' || s.includes('entity')) {
           node.nodeType = 'class';
           node.stereotype = UmlStereotype.ENTITY_DOT;
+        }
+      }
+    } else if (diagramType === 'package') {
+      for (const node of nodeMap.values()) {
+        if (!node.nodeType || node.nodeType === 'class') {
+          node.nodeType = 'package';
+        }
+        if (node.nodeType === 'package') {
+          node.width = Math.max(160, node.width || 200);
+          node.height = Math.max(80, node.height || 120);
+          node.color = node.color || XmiUtils.resolveDefaultNodeColor('package');
         }
       }
     }

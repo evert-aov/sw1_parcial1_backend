@@ -145,7 +145,75 @@ export class XmiNodeExtractor {
         continue;
       }
 
-      // D) Clases UML, Objetos e InstanceSpecifications (BCE / Robustez)
+      // D) Paquetes UML (Diagramas de Paquetes)
+      if (type === 'uml:Package' || type === 'Package') {
+        const hasBehavior = !!elem['ownedBehavior'];
+        if (hasBehavior) {
+          continue;
+        }
+
+        const meta = eaElementMetaMap.get(id);
+        const hasGeo =
+          geometryMap.has(id) ||
+          geometryMap.has(id.replace('EAPK_', 'EAID_')) ||
+          geometryMap.has(id.replace('EAID_', 'EAPK_'));
+
+        // Si hay mapa de geometrías en EA, sólo los paquetes presentes en el diagrama son nodos
+        if (geometryMap.size > 0 && !hasGeo) {
+          continue;
+        }
+
+        // Si no hay mapa de geometrías en EA, paquetes contenedor raíz o con otros elementos no son nodos de lienzo
+        if (geometryMap.size === 0) {
+          if (!hasGeo && (!name || name === 'Model' || name === 'EA_PrimitiveTypes_Package' || elem['packagedElement'])) {
+            continue;
+          }
+        }
+
+        const cleanName = XmiUtils.fixUtf8Mojibake(name || meta?.name || `Package_${gridIndex + 1}`).trim();
+        let pos = {
+          x: 80 + (gridIndex % 3) * 280,
+          y: 80 + Math.floor(gridIndex / 3) * 220,
+        };
+        let width = 200;
+        let height = 120;
+
+        if (hasGeo) {
+          const g =
+            geometryMap.get(id) ||
+            geometryMap.get(id.replace('EAPK_', 'EAID_')) ||
+            geometryMap.get(id.replace('EAID_', 'EAPK_'))!;
+          pos = { x: g.left, y: g.top };
+          if (g.width > 30) width = g.width;
+          if (g.height > 20) height = g.height;
+        }
+
+        const customColor =
+          geometryMap.get(id)?.color ||
+          geometryMap.get(id.replace('EAPK_', 'EAID_'))?.color ||
+          meta?.color;
+        const defaultColor = XmiUtils.resolveDefaultNodeColor('package');
+
+        const nodeData: UmlNodeData = {
+          id,
+          name: cleanName,
+          position: pos,
+          width,
+          height,
+          nodeType: 'package',
+          stereotype: meta?.stereotype || null,
+          color: customColor || defaultColor,
+          attributes: [],
+          methods: [],
+          isAnchor: false,
+        };
+
+        nodeMap.set(id, nodeData);
+        gridIndex++;
+        continue;
+      }
+
+      // E) Clases UML, Objetos e InstanceSpecifications (BCE / Robustez)
       if (
         type === 'uml:Class' ||
         type === 'uml:AssociationClass' ||
@@ -282,31 +350,48 @@ export class XmiNodeExtractor {
     for (const [eId, meta] of eaElementMetaMap.entries()) {
       if (
         !nodeMap.has(eId) &&
+        !nodeMap.has(eId.replace('EAPK_', 'EAID_')) &&
+        !nodeMap.has(eId.replace('EAID_', 'EAPK_')) &&
         (meta.sType === 'Actor' ||
           meta.sType === 'Class' ||
           meta.sType === 'UseCase' ||
           meta.sType === 'Boundary' ||
           meta.sType === 'Object' ||
-          meta.sType === 'Sequence')
+          meta.sType === 'Sequence' ||
+          meta.sType === 'Package')
       ) {
         const isActor = meta.sType === 'Actor';
         const isUseCase = meta.sType === 'UseCase';
         const isBoundary = meta.sType === 'Boundary';
         const isObject = meta.sType === 'Object';
         const isSequence = meta.sType === 'Sequence';
+        const isPackage = meta.sType === 'Package';
+
+        if (isPackage) {
+          const hasGeo =
+            geometryMap.has(eId) ||
+            geometryMap.has(eId.replace('EAPK_', 'EAID_')) ||
+            geometryMap.has(eId.replace('EAID_', 'EAPK_'));
+          if (!hasGeo) {
+            continue;
+          }
+        }
 
         let pos = {
           x: 80 + (gridIndex % 3) * 280,
           y: isSequence ? 50 : 80 + Math.floor(gridIndex / 3) * 220,
         };
-        let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : isObject ? 50 : isSequence ? 110 : 220;
-        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : isObject ? 62 : isSequence ? 60 : 120;
+        let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : isObject ? 50 : isSequence ? 110 : isPackage ? 200 : 220;
+        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : isObject ? 62 : isSequence ? 60 : isPackage ? 120 : 120;
 
-        if (geometryMap.has(eId)) {
-          const g = geometryMap.get(eId)!;
-          pos = { x: g.left, y: isSequence ? 50 : g.top };
-          if (g.width > 20) width = isUseCase ? Math.min(200, g.width) : isSequence ? Math.max(90, g.width) : g.width;
-          if (g.height > 20) height = isUseCase ? Math.min(65, g.height) : isSequence ? 60 : g.height;
+        const geoObj =
+          geometryMap.get(eId) ||
+          geometryMap.get(eId.replace('EAPK_', 'EAID_')) ||
+          geometryMap.get(eId.replace('EAID_', 'EAPK_'));
+        if (geoObj) {
+          pos = { x: geoObj.left, y: isSequence ? 50 : geoObj.top };
+          if (geoObj.width > 20) width = isUseCase ? Math.min(200, geoObj.width) : isSequence ? Math.max(90, geoObj.width) : geoObj.width;
+          if (geoObj.height > 20) height = isUseCase ? Math.min(65, geoObj.height) : isSequence ? 60 : geoObj.height;
         }
 
         let nodeType = isActor
@@ -317,12 +402,16 @@ export class XmiNodeExtractor {
               ? 'boundary_box'
               : isSequence
                 ? 'lifeline'
-                : 'class';
+                : isPackage
+                  ? 'package'
+                  : 'class';
         let stereotype: string | null = null;
-        if (!isActor && !isUseCase && !isBoundary && !isSequence) {
+        if (!isActor && !isUseCase && !isBoundary && !isSequence && !isPackage) {
           const res = this.resolveTypeAndStereotype(meta.stereotype);
           nodeType = res.nodeType;
           stereotype = res.stereotype;
+        } else if (isPackage) {
+          stereotype = meta.stereotype || null;
         }
 
         let defaultExtColor = XmiUtils.resolveDefaultNodeColor(
@@ -339,11 +428,15 @@ export class XmiNodeExtractor {
                 ? `Sistema`
                 : isSequence
                   ? `Lifeline_${gridIndex + 1}`
-                  : `Class_${gridIndex + 1}`)
+                  : isPackage
+                    ? `Package_${gridIndex + 1}`
+                    : `Class_${gridIndex + 1}`)
         ).trim();
 
         if (isSequence) {
           defaultExtColor = XmiUtils.resolveDefaultNodeColor('lifeline');
+        } else if (isPackage) {
+          defaultExtColor = XmiUtils.resolveDefaultNodeColor('package');
         }
 
         const customExtColor = geometryMap.get(eId)?.color || meta?.color;

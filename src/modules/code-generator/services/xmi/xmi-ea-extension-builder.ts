@@ -16,6 +16,7 @@ export class XmiEaExtensionBuilder {
     for (const node of this.ctx.visibleNodes) {
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
       const isUseCase = node.nodeType === 'use_case' || (!node.nodeType && (node.id?.startsWith('use_case_') || node.id?.startsWith('uc_')));
+      const isPackage = this.ctx.isPackage(node);
 
       if (isActor) {
         xml += this.buildActorElementXml(node);
@@ -23,6 +24,8 @@ export class XmiEaExtensionBuilder {
         xml += this.buildSequenceLifelineElementXml(node);
       } else if (isUseCase) {
         xml += this.buildUseCaseElementXml(node);
+      } else if (isPackage) {
+        xml += this.buildNodePackageElementXml(node);
       } else {
         xml += this.buildClassElementXml(node);
       }
@@ -95,6 +98,32 @@ export class XmiEaExtensionBuilder {
     xml += `\t\t\t\t<paths/>\n`;
     xml += `\t\t\t\t<times created="${this.ctx.now}" modified="${this.ctx.now}" lastloaddate="${this.ctx.now}" lastsavedate="${this.ctx.now}"/>\n`;
     xml += `\t\t\t\t<flags iscontrolled="0" isprotected="0" batchsave="0" batchload="0" usedtd="0" logxml="0" packageFlags="VICON=3;"/>\n`;
+    xml += `\t\t\t</element>\n`;
+    return xml;
+  }
+
+  private buildNodePackageElementXml(node: UmlNodeData): string {
+    const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+    const guid = eaId.replace('EAID_', '');
+    const pkgEaId = `EAPK_${guid}`;
+    const localId = this.ctx.nodeLocalIdMap.get(node.id) || 1;
+    const defaultColor = XmiUtils.resolveDefaultNodeColor('package');
+    const eaPkgColor = XmiUtils.hexToEaColor(node.color || defaultColor);
+    const bColorStr = eaPkgColor !== -1 ? `BackColor=${eaPkgColor};` : 'BackColor=-1;';
+
+    let xml = `\t\t\t<element xmi:idref="${pkgEaId}" xmi:type="uml:Package" name="${XmiUtils.escapeXml(node.name)}" scope="public">\n`;
+    xml += `\t\t\t\t<model package2="${eaId}" package="EAPK_${this.ctx.pkgGuid}" tpos="0" ea_localid="${localId}" ea_eleType="package"/>\n`;
+    xml += `\t\t\t\t<properties isSpecification="false" sType="Package" nType="0" scope="public"/>\n`;
+    xml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${this.ctx.now}" modified="${this.ctx.now}" complexity="1" status="Proposed"/>\n`;
+    xml += `\t\t\t\t<code gentype="Java"/>\n`;
+    xml += `\t\t\t\t<style appearance="${bColorStr}BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
+    xml += `\t\t\t\t<tags/>\n`;
+    xml += `\t\t\t\t<xrefs/>\n`;
+    xml += `\t\t\t\t<extendedProperties tagged="0" package_name="${XmiUtils.escapeXml(this.ctx.packageName)}"/>\n`;
+    xml += `\t\t\t\t<packageproperties version="1.0"/>\n`;
+    xml += `\t\t\t\t<paths/>\n`;
+    xml += `\t\t\t\t<times created="${this.ctx.now}" modified="${this.ctx.now}"/>\n`;
+    xml += `\t\t\t\t<flags iscontrolled="0" isprotected="0" usedtd="0" logxml="0"/>\n`;
     xml += `\t\t\t</element>\n`;
     return xml;
   }
@@ -435,6 +464,14 @@ export class XmiEaExtensionBuilder {
         eaRelType = 'Generalization';
         directionAttr = ' direction="Source -&gt; Destination"';
         labelsXml = `\t\t\t\t<labels/>\n`;
+      } else if (
+        conn.type === 'dependency' ||
+        conn.type === 'package_import' ||
+        conn.type === 'package_merge'
+      ) {
+        eaRelType = 'Dependency';
+        directionAttr = ' direction="Source -&gt; Destination"';
+        labelsXml = connName ? `\t\t\t\t<labels mb="${XmiUtils.escapeXml(connName)}"/>\n` : `\t\t\t\t<labels/>\n`;
       } else if (isAssocConnector && assocNodeEaId) {
         eaRelType = 'Association';
         subtypeAttr = ' subtype="Class"';
@@ -480,6 +517,7 @@ export class XmiEaExtensionBuilder {
         if (!n) return isCommDiagram ? 'Object' : 'Class';
         if (n.nodeType === 'actor' || n.id?.startsWith('actor_')) return 'Actor';
         if (n.nodeType === 'use_case' || n.id?.startsWith('use_case_') || n.id?.startsWith('uc_')) return 'UseCase';
+        if (this.ctx.isPackage(n)) return 'Package';
         return isCommDiagram ? 'Object' : 'Class';
       };
       const sModelType = getModelType(sourceNode);

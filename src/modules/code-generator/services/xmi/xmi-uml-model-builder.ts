@@ -31,13 +31,16 @@ export class XmiUmlModelBuilder {
 
     for (const node of this.ctx.visibleNodes) {
       const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
-      const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
+      const isActor = this.ctx.isActor(node);
       const isUseCase = node.nodeType === 'use_case' || (!node.nodeType && (node.id?.startsWith('use_case_') || node.id?.startsWith('uc_')));
+      const isPackage = this.ctx.isPackage(node);
 
       if (isActor) {
         xml += this.buildActorPackagedElement(node, eaId);
       } else if (isUseCase) {
         xml += this.buildUseCasePackagedElement(node, eaId);
+      } else if (isPackage) {
+        xml += this.buildPackagePackagedElement(node, eaId);
       } else if (isComm) {
         xml += `\t\t\t<packagedElement xmi:type="uml:InstanceSpecification" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
       } else {
@@ -193,6 +196,29 @@ export class XmiUmlModelBuilder {
     return xml;
   }
 
+  private buildPackagePackagedElement(node: UmlNodeData, eaId: string): string {
+    const pkgEaId = eaId.replace('EAID_', 'EAPK_');
+    const outgoingDeps = this.ctx.validConnections.filter((c) => {
+      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      return s === node.id && (c.type === 'dependency' || !c.type || c.type === 'package_import' || c.type === 'package_merge');
+    });
+
+    let xml = `\t\t\t<packagedElement xmi:type="uml:Package" xmi:id="${pkgEaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public">\n`;
+    for (const dep of outgoingDeps) {
+      const depConnEaId = this.ctx.connEaIdMap.get(dep.id)!;
+      const targetId = dep.targetNodeId || dep.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      const targetNode = this.ctx.visibleNodes.find((n) => n.id === targetId);
+      const targetEaId = this.ctx.nodeEaIdMap.get(targetId)!;
+      const isTargetPkg = targetNode ? this.ctx.isPackage(targetNode) : targetId?.startsWith('pkg_') || targetId?.startsWith('package_');
+      const targetRef = isTargetPkg ? targetEaId.replace('EAID_', 'EAPK_') : targetEaId;
+      const depName = dep.name ? ` name="${XmiUtils.escapeXml(dep.name)}"` : '';
+
+      xml += `\t\t\t\t<packagedElement xmi:type="uml:Dependency" xmi:id="${depConnEaId}"${depName} visibility="public" supplier="${targetRef}" client="${pkgEaId}"/>\n`;
+    }
+    xml += `\t\t\t</packagedElement>\n`;
+    return xml;
+  }
+
   private buildActorPackagedElement(node: UmlNodeData, eaId: string): string {
     return `\t\t\t<packagedElement xmi:type="uml:Actor" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
   }
@@ -317,6 +343,22 @@ export class XmiUmlModelBuilder {
       const sourceEaId = this.ctx.nodeEaIdMap.get(sourceId)!;
       const targetEaId = this.ctx.nodeEaIdMap.get(targetId)!;
 
+      const isDep =
+        conn.type === 'dependency' ||
+        conn.type === 'package_import' ||
+        conn.type === 'package_merge';
+
+      const sourceNode = this.ctx.visibleNodes.find((n) => n.id === sourceId);
+      const isSourcePkg = sourceNode ? this.ctx.isPackage(sourceNode) : false;
+
+      // Si es dependencia que sale de un paquete, ya se emitió dentro de <packagedElement xmi:type="uml:Package">
+      if (isDep && isSourcePkg) continue;
+
+      if (isDep) {
+        xml += `\t\t\t<packagedElement xmi:type="uml:Dependency" xmi:id="${connEaId}"${conn.name ? ` name="${XmiUtils.escapeXml(conn.name)}"` : ''} visibility="public" supplier="${targetEaId}" client="${sourceEaId}"/>\n`;
+        continue;
+      }
+
       if (isComm) {
         const connGuid = connEaId.replace('EAID_', '');
         xml += `\t\t\t<ownedConnector xmi:type="uml:Connector" xmi:id="${connEaId}" visibility="public">\n`;
@@ -326,7 +368,6 @@ export class XmiUmlModelBuilder {
         continue;
       }
 
-      const sourceNode = this.ctx.visibleNodes.find((n) => n.id === sourceId);
       const targetNode = this.ctx.visibleNodes.find((n) => n.id === targetId);
       const isAnyActorOrUseCase =
         sourceNode?.nodeType === 'actor' ||

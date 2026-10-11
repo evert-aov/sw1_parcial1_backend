@@ -27,6 +27,24 @@ export class XmiConnectionExtractor {
         }
       }
 
+      if (type === 'uml:Dependency' || type === 'Dependency') {
+        const depConn = this.parseDependency(elem, nodeMap, connectorLabelsMap);
+        if (depConn && !connectionSet.has(depConn.id)) {
+          connectionSet.add(depConn.id);
+          connections.push(depConn);
+        }
+      }
+
+      if (type === 'uml:Package' || type === 'Package') {
+        const pkgConns = this.parsePackageRelationships(elem, nodeMap);
+        for (const pc of pkgConns) {
+          if (!connectionSet.has(pc.id)) {
+            connectionSet.add(pc.id);
+            connections.push(pc);
+          }
+        }
+      }
+
       if (type === 'uml:Class' || type === 'Class') {
         const genConns = this.parseClassGeneralizations(elem, nodeMap);
         for (const gc of genConns) {
@@ -523,19 +541,17 @@ export class XmiConnectionExtractor {
       const target = c['target'];
       if (!source || !target) continue;
 
-      const sourceId =
+      const rawSourceId =
         source['@_xmi:idref'] ||
         (source['model'] && source['model']['@_ea_localid']);
-      const targetId =
+      const rawTargetId =
         target['@_xmi:idref'] ||
         (target['model'] && target['model']['@_ea_localid']);
 
-      if (
-        !sourceId ||
-        !targetId ||
-        !nodeMap.has(sourceId) ||
-        !nodeMap.has(targetId)
-      )
+      const sourceId = this.resolveNodeId(rawSourceId, nodeMap);
+      const targetId = this.resolveNodeId(rawTargetId, nodeMap);
+
+      if (!sourceId || !targetId || sourceId === targetId)
         continue;
 
       const eaProps = c['properties'] || {};
@@ -942,5 +958,144 @@ export class XmiConnectionExtractor {
         });
       }
     }
+  }
+
+  private resolveNodeId(
+    rawId: string | undefined | null,
+    nodeMap: Map<string, UmlNodeData>,
+  ): string | null {
+    if (!rawId) return null;
+    if (nodeMap.has(rawId)) return rawId;
+    if (rawId.startsWith('EAPK_')) {
+      const alt = rawId.replace('EAPK_', 'EAID_');
+      if (nodeMap.has(alt)) return alt;
+    }
+    if (rawId.startsWith('EAID_')) {
+      const alt = rawId.replace('EAID_', 'EAPK_');
+      if (nodeMap.has(alt)) return alt;
+    }
+    for (const key of nodeMap.keys()) {
+      if (key.toLowerCase() === rawId.toLowerCase()) return key;
+    }
+    return null;
+  }
+
+  private parseDependency(
+    depElem: any,
+    nodeMap: Map<string, UmlNodeData>,
+    connectorLabelsMap?: Map<string, EaConnectorLabel>,
+  ): UmlConnectionData | null {
+    const id =
+      depElem['@_xmi:id'] ||
+      depElem['@_id'] ||
+      `dep_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    const name = XmiUtils.fixUtf8Mojibake(depElem['@_name'] || '');
+
+    const rawClient =
+      depElem['@_client'] ||
+      (depElem['client'] &&
+        (depElem['client']['@_xmi:idref'] || depElem['client']['@_idref']));
+    const rawSupplier =
+      depElem['@_supplier'] ||
+      (depElem['supplier'] &&
+        (depElem['supplier']['@_xmi:idref'] || depElem['supplier']['@_idref']));
+
+    const sourceId = this.resolveNodeId(rawClient, nodeMap);
+    const targetId = this.resolveNodeId(rawSupplier, nodeMap);
+
+    if (!sourceId || !targetId || sourceId === targetId) return null;
+
+    return {
+      id,
+      sourceNodeId: sourceId,
+      targetNodeId: targetId,
+      sourceId: `${sourceId}_right`,
+      targetId: `${targetId}_left`,
+      type: 'dependency',
+      name: name || undefined,
+    };
+  }
+
+  private parsePackageRelationships(
+    pkgElem: any,
+    nodeMap: Map<string, UmlNodeData>,
+  ): UmlConnectionData[] {
+    const conns: UmlConnectionData[] = [];
+    const pkgId = pkgElem['@_xmi:id'] || pkgElem['@_id'];
+    const resolvedPkgId = this.resolveNodeId(pkgId, nodeMap);
+    if (!resolvedPkgId) return conns;
+
+    // A) Dependencies declaradas dentro de packagedElement del paquete
+    const childElems = pkgElem['packagedElement'];
+    if (childElems) {
+      const list = Array.isArray(childElems) ? childElems : [childElems];
+      for (const el of list) {
+        const type = el['@_xmi:type'] || el['@_type'];
+        if (type === 'uml:Dependency' || type === 'Dependency') {
+          const dep = this.parseDependency(el, nodeMap);
+          if (dep) conns.push(dep);
+        }
+      }
+    }
+
+    // B) PackageImport
+    const rawImports = pkgElem['packageImport'];
+    if (rawImports) {
+      const list = Array.isArray(rawImports) ? rawImports : [rawImports];
+      for (const imp of list) {
+        const targetRaw =
+          imp['@_importedPackage'] ||
+          (imp['importedPackage'] &&
+            (imp['importedPackage']['@_xmi:idref'] ||
+              imp['importedPackage']['@_idref']));
+        const targetId = this.resolveNodeId(targetRaw, nodeMap);
+        if (targetId && targetId !== resolvedPkgId) {
+          const id =
+            imp['@_xmi:id'] ||
+            imp['@_id'] ||
+            `pkg_imp_${resolvedPkgId}_${targetId}`;
+          conns.push({
+            id,
+            sourceNodeId: resolvedPkgId,
+            targetNodeId: targetId,
+            sourceId: `${resolvedPkgId}_right`,
+            targetId: `${targetId}_left`,
+            type: 'dependency',
+            name: '«import»',
+          });
+        }
+      }
+    }
+
+    // C) PackageMerge
+    const rawMerges = pkgElem['packageMerge'];
+    if (rawMerges) {
+      const list = Array.isArray(rawMerges) ? rawMerges : [rawMerges];
+      for (const m of list) {
+        const targetRaw =
+          m['@_mergedPackage'] ||
+          (m['mergedPackage'] &&
+            (m['mergedPackage']['@_xmi:idref'] ||
+              m['mergedPackage']['@_idref']));
+        const targetId = this.resolveNodeId(targetRaw, nodeMap);
+        if (targetId && targetId !== resolvedPkgId) {
+          const id =
+            m['@_xmi:id'] ||
+            m['@_id'] ||
+            `pkg_mrg_${resolvedPkgId}_${targetId}`;
+          conns.push({
+            id,
+            sourceNodeId: resolvedPkgId,
+            targetNodeId: targetId,
+            sourceId: `${resolvedPkgId}_right`,
+            targetId: `${targetId}_left`,
+            type: 'dependency',
+            name: '«merge»',
+          });
+        }
+      }
+    }
+
+    return conns;
   }
 }

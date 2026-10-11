@@ -148,6 +148,13 @@ export class XmiExportContext {
     return node.nodeType === 'actor' || (!node.nodeType && node.id.startsWith('actor_'));
   }
 
+  isPackage(node: UmlNodeData): boolean {
+    return (
+      node.nodeType === 'package' ||
+      (!node.nodeType && (node.id.startsWith('package_') || node.id.startsWith('pkg_')))
+    );
+  }
+
   sequenceNodeBounds(node: UmlNodeData): { left: number; top: number; right: number; bottom: number } {
     const left = Math.max(0, Math.round(node.position?.x ?? 50));
     const width = this.isActor(node) ? 100 : Math.max(90, Math.round(node.width || 110));
