@@ -524,4 +524,36 @@ describe('DiagramService', () => {
       expect(JSON.stringify(errors)).toContain('name should not be empty');
     });
   });
+
+  describe('normalizeNodeStereotype', () => {
+    it('debe forzar null para actor, use_case y lifeline', () => {
+      expect(service.normalizeNodeStereotype('usecase', 'actor', 'actor')).toBeNull();
+      expect(service.normalizeNodeStereotype('usecase', 'use_case', 'custom')).toBeNull();
+      expect(service.normalizeNodeStereotype('sequence', 'lifeline', 'UI')).toBeNull();
+    });
+
+    it('debe forzar estereotipos fijos en diagramas de comunicacion', () => {
+      expect(service.normalizeNodeStereotype('communication', 'boundary', 'custom')).toBe('boundary');
+      expect(service.normalizeNodeStereotype('communication', 'control', null)).toBe('control');
+      expect(service.normalizeNodeStereotype('communication', 'entity', 'algo')).toBe('entity');
+      expect(service.normalizeNodeStereotype('communication', 'class', 'custom')).toBeNull();
+    });
+
+    it('debe restringir solo a UI, Controller., Entity. en diagramas de analisis de clases', () => {
+      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'ui')).toBe('UI');
+      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'controller.')).toBe('Controller.');
+      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'entity.')).toBe('Entity.');
+      expect(service.normalizeNodeStereotype('class_analysis', 'boundary', null)).toBe('UI');
+      expect(service.normalizeNodeStereotype('class_analysis', 'control', null)).toBe('Controller.');
+      expect(service.normalizeNodeStereotype('class_analysis', 'entity', null)).toBe('Entity.');
+      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'service')).toBeNull();
+      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'class')).toBeNull();
+    });
+
+    it('debe descartar estereotipo class en diagramas de clase estandar', () => {
+      expect(service.normalizeNodeStereotype('class', 'class', 'class')).toBeNull();
+      expect(service.normalizeNodeStereotype('class', 'class', 'service')).toBe('service');
+      expect(service.normalizeNodeStereotype('class', 'class', null)).toBeNull();
+    });
+  });
 });

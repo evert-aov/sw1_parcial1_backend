@@ -177,6 +177,11 @@ export class DiagramService {
 
       for (const nodeDto of dedupedNodeDtos) {
         const effectiveId = idRemap.get(nodeDto.id) || nodeDto.id;
+        const normalizedStereotype = this.normalizeNodeStereotype(
+          diagram.type,
+          nodeDto.nodeType,
+          nodeDto.stereotype,
+        );
         const node = manager.create(UmlNode, {
           id: effectiveId,
           diagramId: id,
@@ -189,7 +194,7 @@ export class DiagramService {
           isAnchor: nodeDto.isAnchor || false,
           assocMainConnId: nodeDto.assocMainConnId || null,
           nodeType: nodeDto.nodeType || 'class',
-          stereotype: nodeDto.stereotype || null,
+          stereotype: normalizedStereotype,
           activations: nodeDto.activations || [],
         });
         await manager.save(node);
@@ -363,6 +368,44 @@ export class DiagramService {
       });
     });
     return connections.map((conn) => normalized.get(conn.id)!);
+  }
+
+  public normalizeNodeStereotype(
+    diagramType?: string | null,
+    nodeType?: string | null,
+    rawStereotype?: string | null,
+  ): string | null {
+    const nt = (nodeType || '').toLowerCase().trim();
+    const dt = (diagramType || '').toLowerCase().trim();
+
+    // 1. Nodos {actor, use_case, lifeline} no permiten estereotipo
+    if (nt === 'actor' || nt === 'use_case' || nt === 'lifeline') {
+      return null;
+    }
+
+    // 2. Diagramas de comunicación: boundary -> 'boundary', control -> 'control', entity -> 'entity', otros null
+    if (dt === 'communication' || dt === 'collaboration') {
+      if (nt === 'boundary' || nt === 'ui') return 'boundary';
+      if (nt === 'control') return 'control';
+      if (nt === 'entity') return 'entity';
+      return null;
+    }
+
+    // 3. Diagramas de análisis de clase: solo estereotipos {UI, Controller., Entity.}
+    if (dt === 'class_analysis') {
+      const s = (rawStereotype || '').toLowerCase().trim();
+      if (s === 'ui' || s === 'boundary' || nt === 'boundary' || nt === 'ui') return 'UI';
+      if (s === 'controller.' || s === 'controller' || s === 'control' || nt === 'control') return 'Controller.';
+      if (s === 'entity.' || s === 'entity' || nt === 'entity') return 'Entity.';
+      return null;
+    }
+
+    // 4. Diagramas de clase / lógicos: no permitir estereotipo por defecto 'class'
+    let clean = rawStereotype && rawStereotype.trim() ? rawStereotype.trim() : null;
+    if (clean && clean.toLowerCase() === 'class') {
+      clean = null;
+    }
+    return clean;
   }
 
   async remove(id: string, userId: string): Promise<{ success: boolean; message: string }> {

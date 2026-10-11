@@ -715,10 +715,14 @@ export class XmiNodeExtractor {
       nodeType = 'entity';
       stereotype = UmlStereotype.ENTITY;
     } else if (rawStereo) {
-      const match = Object.values(UmlStereotype).find(
-        (v) => (v as string).toLowerCase() === s,
-      );
-      stereotype = match || rawStereo;
+      if (s === 'class') {
+        stereotype = null;
+      } else {
+        const match = Object.values(UmlStereotype).find(
+          (v) => (v as string).toLowerCase() === s,
+        );
+        stereotype = match || rawStereo;
+      }
     }
 
     return { nodeType, stereotype };
