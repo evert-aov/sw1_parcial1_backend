@@ -215,7 +215,7 @@ export class XmiUmlModelBuilder {
         const attrType = attr.type || 'String';
         const eaTypeRef = XmiUtils.getEaTypeReference(attrType);
 
-        xml += `\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="${attrId}" name="${XmiUtils.escapeXml(attr.name)}" visibility="${(attr.visibility || 'private').toLowerCase()}" isStatic="false" isReadOnly="false" isDerived="false" isOrdered="false" isUnique="${attr.isPk ? 'true' : 'false'}" isDerivedUnion="false">\n`;
+        xml += `\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="${attrId}" name="${XmiUtils.escapeXml(attr.name)}" visibility="${(attr.visibility || 'private').toLowerCase()}" isStatic="false" isReadOnly="false" isDerived="false" isOrdered="false" isUnique="true" isDerivedUnion="false">\n`;
         xml += `\t\t\t\t\t<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI_${XmiUtils.generateGuid().substring(0, 8)}" value="1"/>\n`;
         xml += `\t\t\t\t\t<upperValue xmi:type="uml:LiteralInteger" xmi:id="EAID_UI_${XmiUtils.generateGuid().substring(0, 8)}" value="1"/>\n`;
         xml += `\t\t\t\t\t<type xmi:idref="${eaTypeRef}"/>\n`;
