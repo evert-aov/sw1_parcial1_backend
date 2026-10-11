@@ -24,7 +24,7 @@ export class CollaborationSession {
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
 
-  @CreateDateColumn({ name: 'started_at', type: 'timestamp' })
+  @CreateDateColumn({ name: 'started_at' })
   startedAt: Date;
 
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.collaborationSessions, { onDelete: 'CASCADE', nullable: false })

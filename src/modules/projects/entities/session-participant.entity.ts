@@ -28,7 +28,7 @@ export class SessionParticipant {
   @Column({ name: 'is_connected', type: 'boolean', default: true })
   isConnected: boolean;
 
-  @CreateDateColumn({ name: 'last_seen_at', type: 'timestamp' })
+  @CreateDateColumn({ name: 'last_seen_at' })
   lastSeenAt: Date;
 
   @ManyToOne('CollaborationSession', (s: CollaborationSession) => s.participants, { onDelete: 'CASCADE', nullable: false })

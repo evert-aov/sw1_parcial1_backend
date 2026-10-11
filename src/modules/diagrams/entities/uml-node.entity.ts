@@ -53,7 +53,11 @@ export class UmlNode {
   @Column({ type: 'varchar', length: 50, nullable: true, default: null })
   stereotype: UmlStereotype | string | null;
 
-  @Column({ type: 'jsonb', default: () => "'[]'", nullable: true })
+  @Column({
+    type: ['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? 'simple-json' : 'jsonb',
+    default: () => (['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? "('[]')" : "'[]'"),
+    nullable: true,
+  })
   activations: any[];
 
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.nodes, { onDelete: 'CASCADE' })

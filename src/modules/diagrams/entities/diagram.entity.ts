@@ -45,13 +45,17 @@ export class Diagram {
   @Column({ name: 'default_line_style', type: 'varchar', length: 30, default: 'segment' })
   defaultLineStyle: string;
 
-  @Column({ name: 'yjs_binary_state', type: 'bytea', nullable: true })
+  @Column({
+    name: 'yjs_binary_state',
+    type: ['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? 'blob' : 'bytea',
+    nullable: true,
+  })
   yjsBinaryState: Buffer | null;
 
-  @UpdateDateColumn({ name: 'updated_at', type: 'timestamp' })
+  @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
 
-  @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
+  @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 
   @ManyToOne('Project', (project: Project) => project.diagrams, { onDelete: 'CASCADE', nullable: false })

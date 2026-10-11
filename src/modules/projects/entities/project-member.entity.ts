@@ -24,13 +24,13 @@ export class ProjectMember {
   userId: string;
 
   @Column({
-    type: 'enum',
+    type: ['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? 'simple-enum' : 'enum',
     enum: ProjectRole,
     default: ProjectRole.EDITOR,
   })
   role: ProjectRole;
 
-  @CreateDateColumn({ name: 'joined_at', type: 'timestamp' })
+  @CreateDateColumn({ name: 'joined_at' })
   joinedAt: Date;
 
   @ManyToOne('Project', (project: Project) => project.members, { onDelete: 'CASCADE' })

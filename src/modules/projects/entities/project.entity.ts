@@ -34,7 +34,7 @@ export class Project {
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy: string;
 
-  @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
+  @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 
   @ManyToOne('User', (user: User) => user.projectsCreated, { onDelete: 'RESTRICT' })

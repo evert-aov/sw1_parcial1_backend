@@ -27,16 +27,31 @@ export const ALL_ENTITIES = [
 
 export default registerAs(
   'database',
-  (): TypeOrmModuleOptions => ({
-    type: 'postgres',
-    host: process.env.DB_HOST || 'localhost',
-    port: parseInt(process.env.DB_PORT || '5432', 10),
-    username: process.env.DB_USER || 'evert',
-    password: process.env.DB_PASS || 'nakroth',
-    database: process.env.DB_NAME || 'uml_studio_db',
-    entities: ALL_ENTITIES,
-    autoLoadEntities: true,
-    synchronize: process.env.DB_SYNCHRONIZE === 'true' || process.env.NODE_ENV !== 'production',
-    logging: process.env.DB_LOGGING === 'true',
-  }),
+  (): TypeOrmModuleOptions => {
+    const dbType = (process.env.DB_TYPE || 'postgres').toLowerCase().trim();
+    if (dbType === 'sqlite' || dbType === 'better-sqlite3') {
+      const dbPath = process.env.SQLITE_PATH || 'database.sqlite';
+      return {
+        type: 'better-sqlite3',
+        database: dbPath,
+        entities: ALL_ENTITIES,
+        autoLoadEntities: true,
+        synchronize: true,
+        logging: process.env.DB_LOGGING === 'true',
+      };
+    }
+
+    return {
+      type: 'postgres',
+      host: process.env.DB_HOST || 'localhost',
+      port: parseInt(process.env.DB_PORT || '5432', 10),
+      username: process.env.DB_USER || 'evert',
+      password: process.env.DB_PASS || 'nakroth',
+      database: process.env.DB_NAME || 'uml_studio_db',
+      entities: ALL_ENTITIES,
+      autoLoadEntities: true,
+      synchronize: process.env.DB_SYNCHRONIZE === 'true' || process.env.NODE_ENV !== 'production',
+      logging: process.env.DB_LOGGING === 'true',
+    };
+  },
 );

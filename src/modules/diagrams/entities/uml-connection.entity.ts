@@ -63,7 +63,11 @@ export class UmlConnection {
   @Column({ name: 'assoc_anchor_node_id', type: 'varchar', length: 100, nullable: true })
   assocAnchorNodeId: string | null;
 
-  @Column({ type: 'jsonb', default: () => "'[]'", nullable: true })
+  @Column({
+    type: ['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? 'simple-json' : 'jsonb',
+    default: () => (['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? "('[]')" : "'[]'"),
+    nullable: true,
+  })
   messages: UmlMessage[];
 
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.connections, { onDelete: 'CASCADE' })
