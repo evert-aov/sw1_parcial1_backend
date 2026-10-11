@@ -606,6 +606,19 @@ export class XmiConnectionExtractor {
         type = 'realization';
       } else if (eaType === 'Dependency') {
         type = 'dependency';
+        if (eaStereo === 'import' || mbText.includes('import')) {
+          type = 'import';
+          connName = '«import»';
+        } else if (eaStereo === 'access' || mbText.includes('access')) {
+          type = 'access';
+          connName = '«access»';
+        } else if (eaStereo === 'merge' || mbText.includes('merge')) {
+          type = 'merge';
+          connName = '«merge»';
+        } else if (eaStereo === 'trace' || mbText.includes('trace')) {
+          type = 'trace';
+          connName = '«trace»';
+        }
       }
 
       const srcType = source['type'] || {};
@@ -1005,13 +1018,25 @@ export class XmiConnectionExtractor {
 
     if (!sourceId || !targetId || sourceId === targetId) return null;
 
+    let type = 'dependency';
+    const lowerName = name.toLowerCase();
+    if (lowerName.includes('import')) {
+      type = 'import';
+    } else if (lowerName.includes('access')) {
+      type = 'access';
+    } else if (lowerName.includes('merge')) {
+      type = 'merge';
+    } else if (lowerName.includes('trace')) {
+      type = 'trace';
+    }
+
     return {
       id,
       sourceNodeId: sourceId,
       targetNodeId: targetId,
       sourceId: `${sourceId}_right`,
       targetId: `${targetId}_left`,
-      type: 'dependency',
+      type,
       name: name || undefined,
     };
   }
@@ -1060,7 +1085,7 @@ export class XmiConnectionExtractor {
             targetNodeId: targetId,
             sourceId: `${resolvedPkgId}_right`,
             targetId: `${targetId}_left`,
-            type: 'dependency',
+            type: 'import',
             name: '«import»',
           });
         }
@@ -1089,7 +1114,7 @@ export class XmiConnectionExtractor {
             targetNodeId: targetId,
             sourceId: `${resolvedPkgId}_right`,
             targetId: `${targetId}_left`,
-            type: 'dependency',
+            type: 'merge',
             name: '«merge»',
           });
         }

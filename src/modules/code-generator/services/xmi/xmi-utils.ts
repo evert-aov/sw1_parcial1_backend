@@ -96,10 +96,46 @@ export class XmiUtils {
       case 'dependency':
       case 'package_import':
       case 'package_merge':
+      case 'import':
+      case 'access':
+      case 'merge':
+      case 'trace':
         return 'Dependency';
       default:
         return 'Association';
     }
+  }
+
+  static isDependencyLike(type?: string): boolean {
+    const t = (type || '').toLowerCase().trim();
+    return (
+      t === 'dependency' ||
+      t === 'import' ||
+      t === 'package_import' ||
+      t === 'access' ||
+      t === 'merge' ||
+      t === 'package_merge' ||
+      t === 'trace'
+    );
+  }
+
+  static resolveDependencyStereotype(conn: { type?: string; name?: string }): string | null {
+    const rawType = (conn.type || '').toLowerCase().trim();
+    const rawName = (conn.name || '').toLowerCase().trim();
+
+    if (rawType === 'import' || rawType === 'package_import' || rawName === '«import»' || rawName === 'import') {
+      return 'import';
+    }
+    if (rawType === 'access' || rawName === '«access»' || rawName === 'access') {
+      return 'access';
+    }
+    if (rawType === 'merge' || rawType === 'package_merge' || rawName === '«merge»' || rawName === 'merge') {
+      return 'merge';
+    }
+    if (rawType === 'trace' || rawName === '«trace»' || rawName === 'trace') {
+      return 'trace';
+    }
+    return null;
   }
 
   static getEaTypeReference(typeName: string): string {

@@ -40,23 +40,27 @@ export class XmiExporterService {
     const eaProfilesXml = eaExtensionBuilder.buildProfilesXml();
     const eaDiagramsXml = diagramBuilder.buildDiagramsXml();
 
-    const hasCustomProfiles = ctx.profileApplications.length > 0;
-    const customNs = hasCustomProfiles
+    const hasEaUml = ctx.profileApplications.some((a) => a.prefix === 'EAUML');
+    const hasTheCustomProfile = ctx.profileApplications.some((a) => !a.prefix || a.prefix === 'thecustomprofile');
+
+    const eaUmlNs = hasEaUml ? ' xmlns:EAUML="http://www.sparxsystems.com/profiles/EAUML/1.0"' : '';
+    const customNs = hasTheCustomProfile
       ? ' xmlns:thecustomprofile="http://www.sparxsystems.com/profiles/thecustomprofile/1.0"'
       : '';
 
     let xml = `<?xml version="1.0" encoding="windows-1252"?>\n`;
-    xml += `<xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmi:version="2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"${customNs}>\n`;
+    xml += `<xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmi:version="2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"${eaUmlNs}${customNs}>\n`;
     xml += `\t<xmi:Documentation exporter="Enterprise Architect" exporterVersion="6.5" exporterID="1716"/>\n`;
     xml += `\t<uml:Model xmi:type="uml:Model" name="EA_Model" visibility="public">\n`;
     xml += `\t\t<packagedElement xmi:type="uml:Package" xmi:id="EAPK_${ctx.pkgGuid}" name="${XmiUtils.escapeXml(ctx.packageName)}" visibility="public">\n`;
     xml += umlPackagedElements;
     xml += `\t\t</packagedElement>\n`;
 
-    if (hasCustomProfiles) {
+    if (ctx.profileApplications.length > 0) {
       for (const app of ctx.profileApplications) {
+        const prefix = app.prefix || 'thecustomprofile';
         const baseAttr = app.baseType || 'base_Class';
-        xml += `\t\t<thecustomprofile:${app.stereotype} ${baseAttr}="${app.eaId}"/>\n`;
+        xml += `\t\t<${prefix}:${app.stereotype} ${baseAttr}="${app.eaId}"/>\n`;
       }
     }
 

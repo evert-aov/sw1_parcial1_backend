@@ -844,5 +844,52 @@ describe('XmiExporterService', () => {
       const eaDiagram = doc['xmi:XMI']['xmi:Extension']['diagrams']['diagram'];
       expect(eaDiagram['properties']['@_type']).toBe('Package');
     });
+
+    it('exports package relationships import, access, merge, and trace as dashed Dependency connectors with EA stereotypes and EAUML profile applications', () => {
+      const diagram: DiagramAstData = {
+        name: 'Relaciones de Paquete',
+        diagramType: 'package',
+        nodes: [
+          { id: 'pkg_a', name: 'Paquete A', nodeType: 'package', position: { x: 50, y: 50 } },
+          { id: 'pkg_b', name: 'Paquete B', nodeType: 'package', position: { x: 300, y: 50 } },
+          { id: 'pkg_c', name: 'Paquete C', nodeType: 'package', position: { x: 50, y: 250 } },
+          { id: 'pkg_d', name: 'Paquete D', nodeType: 'package', position: { x: 300, y: 250 } },
+        ],
+        connections: [
+          { id: 'c1', sourceNodeId: 'pkg_a', targetNodeId: 'pkg_b', type: 'import' },
+          { id: 'c2', sourceNodeId: 'pkg_a', targetNodeId: 'pkg_c', type: 'access' },
+          { id: 'c3', sourceNodeId: 'pkg_b', targetNodeId: 'pkg_d', type: 'merge' },
+          { id: 'c4', sourceNodeId: 'pkg_c', targetNodeId: 'pkg_d', type: 'trace' },
+        ],
+      };
+
+      const xml = service.exportToXmi(diagram);
+      expect(XMLValidator.validate(xml)).toBe(true);
+
+      // Verify that all 4 are exported as Dependency, NOT Association
+      expect(xml).toContain('stereotype="import"');
+      expect(xml).toContain('stereotype="access"');
+      expect(xml).toContain('stereotype="merge"');
+      expect(xml).toContain('stereotype="trace"');
+
+      expect(xml).toContain('mb="«import»"');
+      expect(xml).toContain('mb="«access»"');
+      expect(xml).toContain('mb="«merge»"');
+      expect(xml).toContain('mb="«trace»"');
+
+      // Verify that all 4 use ea_type="Dependency" and direction="Source -> Destination"
+      expect(xml).not.toContain('ea_type="Association"');
+      expect(xml).toContain('ea_type="Dependency" stereotype="import" direction="Source -&gt; Destination"');
+      expect(xml).toContain('ea_type="Dependency" stereotype="access" direction="Source -&gt; Destination"');
+      expect(xml).toContain('ea_type="Dependency" stereotype="merge" direction="Source -&gt; Destination"');
+      expect(xml).toContain('ea_type="Dependency" stereotype="trace" direction="Source -&gt; Destination"');
+
+      // Verify EAUML profile applications
+      expect(xml).toContain('xmlns:EAUML="http://www.sparxsystems.com/profiles/EAUML/1.0"');
+      expect(xml).toContain('<EAUML:import base_Dependency="');
+      expect(xml).toContain('<EAUML:access base_Dependency="');
+      expect(xml).toContain('<EAUML:merge base_Dependency="');
+      expect(xml).toContain('<EAUML:trace base_Dependency="');
+    });
   });
 });

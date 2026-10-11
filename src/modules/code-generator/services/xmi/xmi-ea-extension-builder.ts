@@ -449,6 +449,7 @@ export class XmiEaExtensionBuilder {
       let subtypeAttr = '';
       let extendedProps = '';
       let labelsXml = '';
+      let xrefsXml = '';
 
       if (isExtend) {
         eaRelType = 'UseCase';
@@ -464,14 +465,20 @@ export class XmiEaExtensionBuilder {
         eaRelType = 'Generalization';
         directionAttr = ' direction="Source -&gt; Destination"';
         labelsXml = `\t\t\t\t<labels/>\n`;
-      } else if (
-        conn.type === 'dependency' ||
-        conn.type === 'package_import' ||
-        conn.type === 'package_merge'
-      ) {
+      } else if (XmiUtils.isDependencyLike(conn.type)) {
         eaRelType = 'Dependency';
         directionAttr = ' direction="Source -&gt; Destination"';
-        labelsXml = connName ? `\t\t\t\t<labels mb="${XmiUtils.escapeXml(connName)}"/>\n` : `\t\t\t\t<labels/>\n`;
+        const depStereo = XmiUtils.resolveDependencyStereotype(conn);
+        if (depStereo) {
+          subtypeAttr = ` stereotype="${depStereo}"`;
+          labelsXml = `\t\t\t\t<labels mb="«${depStereo}»"/>\n`;
+          extendedProps = `\t\t\t\t<extendedProperties conditional="«${depStereo}»" virtualInheritance="0"/>\n`;
+          const connGuid = connEaId.replace('EAID_', '');
+          const xid = XmiUtils.generateGuid();
+          xrefsXml = `\t\t\t\t<xrefs value="$XREFPROP=$XID={${xid}}$XID;$NAM=Stereotypes$NAM;$TYP=connector property$TYP;$VIS=Public$VIS;$PAR=0$PAR;$DES=@STEREO;Name=${depStereo};FQName=EAUML::${depStereo};@ENDSTEREO;$DES;$CLT={${connGuid}}$CLT;$SUP=&lt;none&gt;$SUP;$ENDXREF;"/>\n`;
+        } else {
+          labelsXml = connName ? `\t\t\t\t<labels mb="${XmiUtils.escapeXml(connName)}"/>\n` : `\t\t\t\t<labels/>\n`;
+        }
       } else if (isAssocConnector && assocNodeEaId) {
         eaRelType = 'Association';
         subtypeAttr = ' subtype="Class"';
@@ -540,6 +547,9 @@ export class XmiEaExtensionBuilder {
       }
       xml += `\t\t\t\t<appearance linemode="${linemode}" linecolor="-1" linewidth="0" seqno="0" headStyle="0" lineStyle="0"/>\n`;
       xml += labelsXml;
+      if (xrefsXml) {
+        xml += xrefsXml;
+      }
       xml += `\t\t\t</connector>\n`;
     }
 

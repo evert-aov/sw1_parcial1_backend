@@ -75,7 +75,8 @@ export interface EaElementMeta {
 export interface ProfileApplication {
   eaId: string;
   stereotype: string;
-  baseType?: 'base_Class' | 'base_Extend' | 'base_Include';
+  baseType?: 'base_Class' | 'base_Extend' | 'base_Include' | 'base_Dependency' | string;
+  prefix?: string;
 }
 
 export interface EaDiagramMeta {

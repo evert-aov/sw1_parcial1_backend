@@ -200,7 +200,10 @@ export class XmiUmlModelBuilder {
     const pkgEaId = eaId.replace('EAID_', 'EAPK_');
     const outgoingDeps = this.ctx.validConnections.filter((c) => {
       const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
-      return s === node.id && (c.type === 'dependency' || !c.type || c.type === 'package_import' || c.type === 'package_merge');
+      return (
+        s === node.id &&
+        (XmiUtils.isDependencyLike(c.type) || !c.type)
+      );
     });
 
     let xml = `\t\t\t<packagedElement xmi:type="uml:Package" xmi:id="${pkgEaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public">\n`;
@@ -211,7 +214,17 @@ export class XmiUmlModelBuilder {
       const targetEaId = this.ctx.nodeEaIdMap.get(targetId)!;
       const isTargetPkg = targetNode ? this.ctx.isPackage(targetNode) : targetId?.startsWith('pkg_') || targetId?.startsWith('package_');
       const targetRef = isTargetPkg ? targetEaId.replace('EAID_', 'EAPK_') : targetEaId;
-      const depName = dep.name ? ` name="${XmiUtils.escapeXml(dep.name)}"` : '';
+      const stereo = XmiUtils.resolveDependencyStereotype(dep);
+      if (stereo) {
+        this.ctx.profileApplications.push({
+          eaId: depConnEaId,
+          stereotype: stereo,
+          baseType: 'base_Dependency',
+          prefix: 'EAUML',
+        });
+      }
+      const labelName = dep.name || (stereo ? `«${stereo}»` : '');
+      const depName = labelName ? ` name="${XmiUtils.escapeXml(labelName)}"` : '';
 
       xml += `\t\t\t\t<packagedElement xmi:type="uml:Dependency" xmi:id="${depConnEaId}"${depName} visibility="public" supplier="${targetRef}" client="${pkgEaId}"/>\n`;
     }
@@ -343,10 +356,7 @@ export class XmiUmlModelBuilder {
       const sourceEaId = this.ctx.nodeEaIdMap.get(sourceId)!;
       const targetEaId = this.ctx.nodeEaIdMap.get(targetId)!;
 
-      const isDep =
-        conn.type === 'dependency' ||
-        conn.type === 'package_import' ||
-        conn.type === 'package_merge';
+      const isDep = XmiUtils.isDependencyLike(conn.type);
 
       const sourceNode = this.ctx.visibleNodes.find((n) => n.id === sourceId);
       const isSourcePkg = sourceNode ? this.ctx.isPackage(sourceNode) : false;
@@ -355,7 +365,18 @@ export class XmiUmlModelBuilder {
       if (isDep && isSourcePkg) continue;
 
       if (isDep) {
-        xml += `\t\t\t<packagedElement xmi:type="uml:Dependency" xmi:id="${connEaId}"${conn.name ? ` name="${XmiUtils.escapeXml(conn.name)}"` : ''} visibility="public" supplier="${targetEaId}" client="${sourceEaId}"/>\n`;
+        const stereo = XmiUtils.resolveDependencyStereotype(conn);
+        if (stereo) {
+          this.ctx.profileApplications.push({
+            eaId: connEaId,
+            stereotype: stereo,
+            baseType: 'base_Dependency',
+            prefix: 'EAUML',
+          });
+        }
+        const labelName = conn.name || (stereo ? `«${stereo}»` : '');
+        const depName = labelName ? ` name="${XmiUtils.escapeXml(labelName)}"` : '';
+        xml += `\t\t\t<packagedElement xmi:type="uml:Dependency" xmi:id="${connEaId}"${depName} visibility="public" supplier="${targetEaId}" client="${sourceEaId}"/>\n`;
         continue;
       }
 
