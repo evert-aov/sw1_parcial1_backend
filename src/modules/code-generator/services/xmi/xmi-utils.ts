@@ -270,6 +270,32 @@ export class XmiUtils {
 
   static fixUtf8Mojibake(str: string): string {
     if (!str || typeof str !== 'string') return str || '';
+
+    // Decodificar entidades numéricas y HTML generadas por Enterprise Architect (ej. &#243;, &#237;, &aacute;, etc.)
+    if (str.includes('&')) {
+      str = str
+        .replace(/&#(\d+);/g, (_, code) => {
+          const num = parseInt(code, 10);
+          return !isNaN(num) && num > 0 ? String.fromCharCode(num) : _;
+        })
+        .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+          const num = parseInt(hex, 16);
+          return !isNaN(num) && num > 0 ? String.fromCharCode(num) : _;
+        })
+        .replace(/&aacute;/gi, 'á')
+        .replace(/&eacute;/gi, 'é')
+        .replace(/&iacute;/gi, 'í')
+        .replace(/&oacute;/gi, 'ó')
+        .replace(/&uacute;/gi, 'ú')
+        .replace(/&ntilde;/gi, 'ñ')
+        .replace(/&Aacute;/g, 'Á')
+        .replace(/&Eacute;/g, 'É')
+        .replace(/&Iacute;/g, 'Í')
+        .replace(/&Oacute;/g, 'Ó')
+        .replace(/&Uacute;/g, 'Ú')
+        .replace(/&Ntilde;/g, 'Ñ');
+    }
+
     if (!/Ã[\x80-\xBF]|Â[\x80-\xBF]/.test(str)) return str;
     try {
       const bytes = Buffer.from(str, 'latin1');

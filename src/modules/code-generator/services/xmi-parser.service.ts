@@ -226,7 +226,7 @@ export class XmiParserService {
       }
     } else if (diagramType === 'package') {
       for (const node of nodeMap.values()) {
-        if (!node.nodeType || node.nodeType === 'class') {
+        if (!node.nodeType) {
           node.nodeType = 'package';
         }
         if (node.nodeType === 'package') {
@@ -235,9 +235,13 @@ export class XmiParserService {
           node.color = node.color || XmiUtils.resolveDefaultNodeColor('package');
         }
       }
-      // Un diagrama de paquetes sólo debe contener nodos de tipo paquete
+      // Un diagrama de paquetes está compuesto por {package, use_case, actor}
       for (const [id, node] of Array.from(nodeMap.entries())) {
-        if (node.nodeType !== 'package') {
+        if (
+          node.nodeType !== 'package' &&
+          node.nodeType !== 'use_case' &&
+          node.nodeType !== 'actor'
+        ) {
           nodeMap.delete(id);
         }
       }
