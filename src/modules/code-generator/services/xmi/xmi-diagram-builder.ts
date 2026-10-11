@@ -109,8 +109,35 @@ export class XmiDiagramBuilder {
       seqno++;
     }
 
+    // Elementos de nodo en el diagrama ordenados por Z-Order:
+    // En Enterprise Architect: menor seqno = TOP Z-order (frente), mayor seqno = BOTTOM Z-order (fondo).
+    // Por ende, componentes, clases, actores y casos de uso van primero (seqno más bajo),
+    // seguidos por los paquetes (package) y finalmente los boundaries contenedores (boundary_box).
+    const sortedNodes = [...this.ctx.visibleNodes].sort((a, b) => {
+      const getCategory = (node: any) => {
+        if (this.ctx.isBoundaryBox(node)) return 3; // Fondo absoluto (mayor seqno)
+        if (this.ctx.isPackage(node)) return 2;     // Fondo intermedio
+        return 1;                                  // Primer plano / TOP (menor seqno: component, class, actor, use_case, etc.)
+      };
+
+      const catA = getCategory(a);
+      const catB = getCategory(b);
+      if (catA !== catB) {
+        return catA - catB;
+      }
+
+      // En la misma categoría: menor área va primero (frente), mayor área después (fondo)
+      const areaA = (a.width || 100) * (a.height || 100);
+      const areaB = (b.width || 100) * (b.height || 100);
+      if (areaA !== areaB) {
+        return areaA - areaB;
+      }
+
+      return (a.id || '').localeCompare(b.id || '');
+    });
+
     // Elementos de nodo en el diagrama
-    for (const node of this.ctx.visibleNodes) {
+    for (const node of sortedNodes) {
       const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
       const duid = this.ctx.nodeDuidMap.get(node.id)!;
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));

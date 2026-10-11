@@ -1004,10 +1004,47 @@ describe('XmiExporterService', () => {
       expect(xml).toContain('ea_type="Assembly"');
       expect(xml).toContain('direction="Source -&gt; Destination"');
 
-      // Verify Diagram elements
-      expect(xml).toMatch(/<element geometry="Left=50;Top=80;Right=240;Bottom=150;" subject="EAID_[0-9A-F_]+" seqno="\d+"/);
-      expect(xml).toMatch(/<element geometry="Left=350;Top=80;Right=540;Bottom=150;" subject="EAID_[0-9A-F_]+" seqno="\d+"/);
-      expect(xml).toMatch(/<element geometry="Left=20;Top=30;Right=620;Bottom=280;" subject="EAID_[0-9A-F_]+" seqno="\d+"/);
+      // Verify Diagram elements with Z-order (components have lower seqno = top, boundary box has higher seqno = bottom)
+      expect(xml).toMatch(/<element geometry="Left=50;Top=80;Right=240;Bottom=150;" subject="EAID_[0-9A-F_]+" seqno="1"/);
+      expect(xml).toMatch(/<element geometry="Left=350;Top=80;Right=540;Bottom=150;" subject="EAID_[0-9A-F_]+" seqno="2"/);
+      expect(xml).toMatch(/<element geometry="Left=20;Top=30;Right=620;Bottom=280;" subject="EAID_[0-9A-F_]+" seqno="3"/);
+    });
+
+    it('ensures components have top Z-order over BoundaryBox even when BoundaryBox is defined first', () => {
+      const diagram: DiagramAstData = {
+        name: 'Subsistema de Componentes Z-Order',
+        diagramType: 'component',
+        nodes: [
+          {
+            id: 'bbox_layer',
+            name: 'Capa Contenedora',
+            position: { x: 10, y: 10 },
+            width: 800,
+            height: 400,
+            nodeType: 'boundary_box',
+            attributes: [],
+            methods: [],
+          },
+          {
+            id: 'comp_auth',
+            name: 'auth.service.ts',
+            position: { x: 50, y: 50 },
+            width: 190,
+            height: 70,
+            nodeType: 'component',
+            attributes: [],
+            methods: [],
+          },
+        ],
+        connections: [],
+      };
+
+      const xml = service.exportToXmi(diagram);
+      expect(XMLValidator.validate(xml)).toBe(true);
+
+      // Component must have seqno="1" (top Z-order) and BoundaryBox seqno="2" (bottom Z-order)
+      expect(xml).toMatch(/<element geometry="Left=50;Top=50;Right=240;Bottom=120;" subject="EAID_[0-9A-F_]+" seqno="1"/);
+      expect(xml).toMatch(/<element geometry="Left=20;Top=20;Right=820;Bottom=420;" subject="EAID_[0-9A-F_]+" seqno="2"/);
     });
   });
 });
