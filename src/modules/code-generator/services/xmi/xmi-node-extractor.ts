@@ -17,6 +17,8 @@ export class XmiNodeExtractor {
     const nodeMap = new Map<string, UmlNodeData>();
     let gridIndex = 0;
 
+    const pendingTextNotes: { id: string; text: string; pos?: { left: number; top: number; right: number; bottom: number } }[] = [];
+
     for (const elem of rawPackagedElements) {
       const type = elem['@_xmi:type'] || elem['@_type'];
       const id = elem['@_xmi:id'] || elem['@_id'];
@@ -24,8 +26,17 @@ export class XmiNodeExtractor {
 
       if (!id) continue;
 
+      const hasGeo =
+        geometryMap.has(id) ||
+        geometryMap.has(id.replace('EAPK_', 'EAID_')) ||
+        geometryMap.has(id.replace('EAID_', 'EAPK_'));
+
       // A) Actores UML (Casos de Uso, Análisis de Clases)
       if (type === 'uml:Actor' || type === 'Actor') {
+        if (geometryMap.size > 0 && !hasGeo) {
+          continue;
+        }
+
         let pos = {
           x: 80 + (gridIndex % 3) * 280,
           y: 80 + Math.floor(gridIndex / 3) * 220,
@@ -65,6 +76,10 @@ export class XmiNodeExtractor {
 
       // B) Casos de Uso UML
       if (type === 'uml:UseCase' || type === 'UseCase') {
+        if (geometryMap.size > 0 && !hasGeo) {
+          continue;
+        }
+
         const cleanName = XmiUtils.fixUtf8Mojibake(name || `CU_${gridIndex + 1}`).trim();
         let pos = {
           x: 80 + (gridIndex % 3) * 280,
@@ -153,10 +168,6 @@ export class XmiNodeExtractor {
         }
 
         const meta = eaElementMetaMap.get(id);
-        const hasGeo =
-          geometryMap.has(id) ||
-          geometryMap.has(id.replace('EAPK_', 'EAID_')) ||
-          geometryMap.has(id.replace('EAID_', 'EAPK_'));
 
         // Si hay mapa de geometrías en EA, sólo los paquetes presentes en el diagrama son nodos
         if (geometryMap.size > 0 && !hasGeo) {
@@ -225,7 +236,26 @@ export class XmiNodeExtractor {
       ) {
         const meta = eaElementMetaMap.get(id);
 
+        // Si el elemento es de tipo Text en EA (nota de texto o descripción de paquete), no es una clase
+        if (meta?.sType === 'Text' || (name && name.startsWith('Package : '))) {
+          const rawDoc = meta?.documentation || name;
+          if (rawDoc && rawDoc !== 'undefined' && !rawDoc.startsWith('Package : ')) {
+            const cleanDoc = XmiUtils.fixUtf8Mojibake(rawDoc).trim();
+            const g = geometryMap.get(id);
+            pendingTextNotes.push({
+              id,
+              text: cleanDoc,
+              pos: g ? { left: g.left, top: g.top, right: g.left + g.width, bottom: g.top + g.height } : undefined,
+            });
+          }
+          continue;
+        }
+
         if (meta?.sType === 'UseCase') {
+          if (geometryMap.size > 0 && !hasGeo) {
+            continue;
+          }
+
           const cleanName = XmiUtils.fixUtf8Mojibake(name || meta?.name || `CU_${gridIndex + 1}`).trim();
           let pos = {
             x: 80 + (gridIndex % 3) * 280,
@@ -267,6 +297,10 @@ export class XmiNodeExtractor {
         }
 
         if (meta?.sType === 'Actor') {
+          if (geometryMap.size > 0 && !hasGeo) {
+            continue;
+          }
+
           let pos = {
             x: 80 + (gridIndex % 3) * 280,
             y: 80 + Math.floor(gridIndex / 3) * 220,
@@ -301,6 +335,10 @@ export class XmiNodeExtractor {
 
           nodeMap.set(id, nodeData);
           gridIndex++;
+          continue;
+        }
+
+        if (geometryMap.size > 0 && !hasGeo) {
           continue;
         }
 
@@ -348,6 +386,20 @@ export class XmiNodeExtractor {
 
     // E) Elementos declarados en extensión de EA no presentes en packagedElements
     for (const [eId, meta] of eaElementMetaMap.entries()) {
+      if (meta.sType === 'Text') {
+        const rawDoc = meta.documentation || meta.name;
+        if (rawDoc && rawDoc !== 'undefined' && !rawDoc.startsWith('Package : ')) {
+          const cleanDoc = XmiUtils.fixUtf8Mojibake(rawDoc).trim();
+          const g = geometryMap.get(eId);
+          pendingTextNotes.push({
+            id: eId,
+            text: cleanDoc,
+            pos: g ? { left: g.left, top: g.top, right: g.left + g.width, bottom: g.top + g.height } : undefined,
+          });
+        }
+        continue;
+      }
+
       if (
         !nodeMap.has(eId) &&
         !nodeMap.has(eId.replace('EAPK_', 'EAID_')) &&
@@ -375,6 +427,10 @@ export class XmiNodeExtractor {
           if (!hasGeo) {
             continue;
           }
+        }
+
+        if (geometryMap.size > 0 && !geometryMap.has(eId)) {
+          continue;
         }
 
         let pos = {
@@ -455,6 +511,44 @@ export class XmiNodeExtractor {
           isAnchor: false,
         });
         gridIndex++;
+      }
+    }
+
+    // Asociar notas de texto pendientes a los paquetes que las contienen geométricamente
+    if (pendingTextNotes.length > 0) {
+      const packageNodes = Array.from(nodeMap.values()).filter((n) => n.nodeType === 'package');
+      for (const note of pendingTextNotes) {
+        if (!note.text) continue;
+        let targetPkg: UmlNodeData | undefined;
+
+        if (note.pos) {
+          targetPkg = packageNodes.find((pkg) => {
+            const pLeft = pkg.position.x;
+            const pTop = pkg.position.y;
+            const pRight = pLeft + pkg.width;
+            const pBottom = pTop + pkg.height;
+            return (
+              note.pos!.left >= pLeft - 30 &&
+              note.pos!.right <= pRight + 30 &&
+              note.pos!.top >= pTop - 30 &&
+              note.pos!.bottom <= pBottom + 30
+            );
+          });
+        }
+
+        if (!targetPkg && packageNodes.length === 1) {
+          targetPkg = packageNodes[0];
+        }
+
+        if (targetPkg) {
+          const alreadyExists = targetPkg.attributes.some((a) => a.name === note.text);
+          if (!alreadyExists) {
+            targetPkg.attributes.push({
+              name: note.text,
+              type: 'String',
+            });
+          }
+        }
       }
     }
 

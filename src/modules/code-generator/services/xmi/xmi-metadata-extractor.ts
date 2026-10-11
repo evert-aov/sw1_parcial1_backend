@@ -39,7 +39,9 @@ export class XmiMetadataExtractor {
           }
         }
 
-        metaMap.set(idref, { sType, stereotype, name, color });
+        const documentation = props ? props['@_documentation'] : undefined;
+
+        metaMap.set(idref, { sType, stereotype, name, color, documentation });
       }
     }
 

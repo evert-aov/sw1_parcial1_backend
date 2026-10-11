@@ -517,9 +517,9 @@ describe('XmiParserService', () => {
       const parsed = service.parseXmi(xmlBuffer);
 
       expect(parsed.diagramType).toBe('package');
-      expect(parsed.nodes.length).toBeGreaterThanOrEqual(6);
+      expect(parsed.nodes.length).toBe(5);
       const packageNodes = parsed.nodes.filter((n) => n.nodeType === 'package');
-      expect(packageNodes.length).toBeGreaterThanOrEqual(6);
+      expect(packageNodes.length).toBe(5);
 
       const pkgNames = packageNodes.map((n) => n.name);
       expect(pkgNames).toContain('AI-assistant');

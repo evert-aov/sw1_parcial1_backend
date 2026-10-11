@@ -235,13 +235,34 @@ export class XmiParserService {
           node.color = node.color || XmiUtils.resolveDefaultNodeColor('package');
         }
       }
+      // Un diagrama de paquetes sólo debe contener nodos de tipo paquete
+      for (const [id, node] of Array.from(nodeMap.entries())) {
+        if (node.nodeType !== 'package') {
+          nodeMap.delete(id);
+        }
+      }
+    } else if (diagramType === 'use_case') {
+      // Un diagrama de casos de uso sólo debe contener actores y casos de uso
+      for (const [id, node] of Array.from(nodeMap.entries())) {
+        if (node.nodeType !== 'use_case' && node.nodeType !== 'actor') {
+          nodeMap.delete(id);
+        }
+      }
     }
+
+    // Filtrar conexiones cuyos extremos hayan sido eliminados del lienzo
+    const activeNodeIds = new Set(nodeMap.keys());
+    const validConnections = connections.filter((c) => {
+      const srcNodeId = c.sourceNodeId || (c.sourceId ? c.sourceId.replace(/_(left|right|top|bottom|_slot_\d+)$/, '') : '');
+      const tgtNodeId = c.targetNodeId || (c.targetId ? c.targetId.replace(/_(left|right|top|bottom|_slot_\d+)$/, '') : '');
+      return activeNodeIds.has(srcNodeId) && activeNodeIds.has(tgtNodeId);
+    });
 
     return {
       name: diagramName,
       diagramType,
       nodes: Array.from(nodeMap.values()),
-      connections,
+      connections: validConnections,
       defaultLineStyle: 'segment',
     };
   }

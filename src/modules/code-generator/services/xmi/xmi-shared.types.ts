@@ -70,6 +70,7 @@ export interface EaElementMeta {
   stereotype?: string;
   name?: string;
   color?: string;
+  documentation?: string;
 }
 
 export interface ProfileApplication {
