@@ -179,10 +179,12 @@ export class XmiEaExtensionBuilder {
 
     const defaultCompColor = XmiUtils.resolveDefaultNodeColor('component');
     const eaCompColor = XmiUtils.hexToEaColor(node.color || defaultCompColor);
+    const stereo = (node.stereotype || '').trim();
+    const stereoAttr = stereo && stereo.toLowerCase() !== 'component' ? ` stereotype="${XmiUtils.escapeXml(stereo)}"` : '';
 
     let xml = `\t\t\t<element xmi:idref="${eaId}" xmi:type="uml:Component" name="${XmiUtils.escapeXml(node.name)}" scope="public">\n`;
     xml += `\t\t\t\t<model package="EAPK_${this.ctx.pkgGuid}" tpos="0" ea_localid="${localId}" ea_eleType="element"/>\n`;
-    xml += `\t\t\t\t<properties isSpecification="false" sType="Component" nType="0" scope="public" isRoot="false" isLeaf="false" isAbstract="false"/>\n`;
+    xml += `\t\t\t\t<properties isSpecification="false" sType="Component" nType="0" scope="public"${stereoAttr} isRoot="false" isLeaf="false" isAbstract="false"/>\n`;
     xml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${this.ctx.now}" modified="${this.ctx.now}" complexity="1" status="Proposed"/>\n`;
     xml += `\t\t\t\t<code gentype="&lt;none&gt;"/>\n`;
     xml += `\t\t\t\t<style appearance="BackColor=${eaCompColor};BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
@@ -754,6 +756,7 @@ export class XmiEaExtensionBuilder {
 
     const uniqueStereos = Array.from(new Set(this.ctx.profileApplications.map((p) => p.stereotype)));
     for (const st of uniqueStereos) {
+      const app = this.ctx.profileApplications.find((p) => p.stereotype === st);
       if (st === 'extend') {
         xml += `\t\t\t\t<packagedElement xmi:type="uml:Stereotype" xmi:id="extend" name="extend">\n`;
         xml += `\t\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="extend-base_Extend" name="base_Extend" association="Extend_extend">\n`;
@@ -771,6 +774,15 @@ export class XmiEaExtensionBuilder {
         xml += `\t\t\t\t</packagedElement>\n`;
         xml += `\t\t\t\t<packagedElement xmi:type="uml:Extension" xmi:id="Include_include" name="A_Include_include" memberEnd="extension_include include-base_Include">\n`;
         xml += `\t\t\t\t\t<ownedEnd xmi:type="uml:ExtensionEnd" xmi:id="extension_include" name="extension_include" type="include" isComposite="true" lower="0" upper="1" memberEnd="extension_include include-base_Include"/>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+      } else if (app?.baseType === 'base_Component') {
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Stereotype" xmi:id="${st}" name="${st}">\n`;
+        xml += `\t\t\t\t\t<ownedAttribute xmi:type="uml:Property" xmi:id="${st}-base_Component" name="base_Component" association="Component_${st}">\n`;
+        xml += `\t\t\t\t\t\t<type href="http://schema.omg.org/spec/UML/2.1/Component"/>\n`;
+        xml += `\t\t\t\t\t</ownedAttribute>\n`;
+        xml += `\t\t\t\t</packagedElement>\n`;
+        xml += `\t\t\t\t<packagedElement xmi:type="uml:Extension" xmi:id="Component_${st}" name="A_Component_${st}" memberEnd="extension_${st} ${st}-base_Component">\n`;
+        xml += `\t\t\t\t\t<ownedEnd xmi:type="uml:ExtensionEnd" xmi:id="extension_${st}" name="extension_${st}" type="${st}" isComposite="true" lower="0" upper="1" memberEnd="extension_${st} ${st}-base_Component"/>\n`;
         xml += `\t\t\t\t</packagedElement>\n`;
       } else {
         xml += `\t\t\t\t<packagedElement xmi:type="uml:Stereotype" xmi:id="${st}" name="${st}">\n`;

@@ -568,6 +568,9 @@ describe('XmiParserService', () => {
       const dependencies = parsed.connections.filter((c) => c.type === 'dependency');
       expect(dependencies.length).toBeGreaterThan(0);
 
+      const projectServiceComp = parsed.nodes.find((n) => n.name === 'project.service.ts');
+      expect(projectServiceComp?.stereotype).toBe('class');
+
       // Round-trip export test
       const exporter = new XmiExporterService();
       const reExported = exporter.exportToXmi(parsed);

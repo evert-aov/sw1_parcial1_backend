@@ -46,6 +46,14 @@ export class XmiUmlModelBuilder {
       } else if (isComm) {
         xml += `\t\t\t<packagedElement xmi:type="uml:InstanceSpecification" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
       } else if (isComponent) {
+        const stereo = (node.stereotype || '').trim();
+        if (stereo && stereo.toLowerCase() !== 'component') {
+          this.ctx.profileApplications.push({
+            eaId,
+            stereotype: stereo,
+            baseType: 'base_Component',
+          });
+        }
         xml += `\t\t\t<packagedElement xmi:type="uml:Component" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
       } else if (isBoundaryBox) {
         xml += `\t\t\t<packagedElement xmi:type="uml:Class" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;

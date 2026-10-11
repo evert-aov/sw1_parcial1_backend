@@ -947,6 +947,7 @@ describe('XmiExporterService', () => {
             width: 190,
             height: 70,
             nodeType: 'component',
+            stereotype: 'file',
             attributes: [],
             methods: [],
           },
@@ -987,7 +988,7 @@ describe('XmiExporterService', () => {
       // Verify Diagram properties
       expect(xml).toContain('type="Component"');
 
-      // Verify uml:Model packagedElements
+      // Verify uml:Model packagedElements and stereotypes
       expect(xml).toContain('<packagedElement xmi:type="uml:Component"');
       expect(xml).toContain('name="collaboration.gateway.ts"');
       expect(xml).toContain('name="project.service.ts"');
@@ -995,14 +996,20 @@ describe('XmiExporterService', () => {
       expect(xml).toContain('name="Capa de Negocio"');
       expect(xml).toContain('<packagedElement xmi:type="uml:Connector"');
       expect(xml).toContain('kind="assembly"');
+      expect(xml).toMatch(/<thecustomprofile:file base_Component="EAID_[0-9A-F_]+"\/>/);
 
       // Verify EA Extension elements
       expect(xml).toContain('xmi:type="uml:Component"');
       expect(xml).toContain('sType="Component"');
+      expect(xml).toContain('stereotype="file"');
       expect(xml).toContain('xmi:type="uml:Boundary"');
       expect(xml).toContain('sType="Boundary"');
       expect(xml).toContain('ea_type="Assembly"');
       expect(xml).toContain('direction="Source -&gt; Destination"');
+
+      // Verify Profile contains Component stereotype extension
+      expect(xml).toContain('<packagedElement xmi:type="uml:Stereotype" xmi:id="file" name="file">');
+      expect(xml).toContain('<type href="http://schema.omg.org/spec/UML/2.1/Component"/>');
 
       // Verify Diagram elements with Z-order (components have lower seqno = top, boundary box has higher seqno = bottom)
       expect(xml).toMatch(/<element geometry="Left=50;Top=80;Right=240;Bottom=150;" subject="EAID_[0-9A-F_]+" seqno="1"/);
