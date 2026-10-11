@@ -96,6 +96,12 @@ export class XmiDiagramBuilder {
       return xml;
     }
 
+    // Elementos de notas de texto de paquetes en el diagrama (z-order top: seqno más bajo en EA)
+    for (const note of this.ctx.packageTextNotes) {
+      xml += `\t\t\t\t\t<element geometry="Left=${note.left};Top=${note.top};Right=${note.right};Bottom=${note.bottom};" subject="${note.eaId}" seqno="${seqno}" style="DUID=${note.duid};"/>\n`;
+      seqno++;
+    }
+
     // Elementos de nodo en el diagrama
     for (const node of this.ctx.visibleNodes) {
       const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
@@ -183,12 +189,6 @@ export class XmiDiagramBuilder {
 
         xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${classBcolStr}"/>\n`;
       }
-      seqno++;
-    }
-
-    // Elementos de notas de texto de paquetes en el diagrama
-    for (const note of this.ctx.packageTextNotes) {
-      xml += `\t\t\t\t\t<element geometry="Left=${note.left};Top=${note.top};Right=${note.right};Bottom=${note.bottom};" subject="${note.eaId}" seqno="${seqno}" style="DUID=${note.duid};"/>\n`;
       seqno++;
     }
 

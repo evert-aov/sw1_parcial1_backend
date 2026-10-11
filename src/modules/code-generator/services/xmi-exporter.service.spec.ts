@@ -928,8 +928,9 @@ describe('XmiExporterService', () => {
       expect(xml).toContain('sType="Text"');
       expect(xml).toContain('documentation="Gestión de Proyectos, Equipos y Modelado en Tiempo Real"');
 
-      // Verify Diagram contains the Text element with geometry
-      expect(xml).toMatch(/<element geometry="Left=110;Top=205;Right=290;Bottom=\d+;" subject="EAID_[0-9A-F_]+"/);
+      // Verify Diagram contains the Text element with geometry and top Z-order (seqno="1" in EA)
+      expect(xml).toMatch(/<element geometry="Left=110;Top=205;Right=290;Bottom=\d+;" subject="EAID_[0-9A-F_]+" seqno="1"/);
+      expect(xml).toMatch(/<element geometry="Left=100;Top=180;Right=300;Bottom=300;" subject="EAID_[0-9A-F_]+" seqno="2"/);
     });
   });
 });
