@@ -17,6 +17,8 @@ export class XmiEaExtensionBuilder {
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
       const isUseCase = node.nodeType === 'use_case' || (!node.nodeType && (node.id?.startsWith('use_case_') || node.id?.startsWith('uc_')));
       const isPackage = this.ctx.isPackage(node);
+      const isComponent = this.ctx.isComponent(node);
+      const isBoundaryBox = this.ctx.isBoundaryBox(node);
 
       if (isActor) {
         xml += this.buildActorElementXml(node);
@@ -26,6 +28,10 @@ export class XmiEaExtensionBuilder {
         xml += this.buildUseCaseElementXml(node);
       } else if (isPackage) {
         xml += this.buildNodePackageElementXml(node);
+      } else if (isComponent) {
+        xml += this.buildComponentElementXml(node);
+      } else if (isBoundaryBox) {
+        xml += this.buildBoundaryBoxElementXml(node);
       } else {
         xml += this.buildClassElementXml(node);
       }
@@ -142,6 +148,69 @@ export class XmiEaExtensionBuilder {
     xml += `\t\t\t\t<paths/>\n`;
     xml += `\t\t\t\t<times created="${this.ctx.now}" modified="${this.ctx.now}"/>\n`;
     xml += `\t\t\t\t<flags iscontrolled="0" isprotected="0" usedtd="0" logxml="0"/>\n`;
+    xml += `\t\t\t</element>\n`;
+    return xml;
+  }
+
+  private buildComponentElementXml(node: UmlNodeData): string {
+    const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+    const localId = this.ctx.nodeLocalIdMap.get(node.id) || 1;
+
+    const compConns = this.ctx.validConnections.filter((c) => {
+      const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      const t = c.targetNodeId || c.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      return s === node.id || t === node.id;
+    });
+
+    let compLinksXml = '';
+    if (compConns.length > 0) {
+      compLinksXml = `\t\t\t\t<links>\n`;
+      for (const cc of compConns) {
+        const cId = this.ctx.connEaIdMap.get(cc.id)!;
+        const s = cc.sourceNodeId || cc.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+        const t = cc.targetNodeId || cc.targetId?.replace(/_(top|bottom|left|right)$/, '');
+        const sEaId = this.ctx.nodeEaIdMap.get(s)!;
+        const tEaId = this.ctx.nodeEaIdMap.get(t)!;
+        const linkTag = cc.type === 'assembly' ? 'Assembly' : XmiUtils.isDependencyLike(cc.type) ? 'Dependency' : 'Association';
+        compLinksXml += `\t\t\t\t\t<${linkTag} xmi:id="${cId}" start="${sEaId}" end="${tEaId}"/>\n`;
+      }
+      compLinksXml += `\t\t\t\t</links>\n`;
+    }
+
+    const defaultCompColor = XmiUtils.resolveDefaultNodeColor('component');
+    const eaCompColor = XmiUtils.hexToEaColor(node.color || defaultCompColor);
+
+    let xml = `\t\t\t<element xmi:idref="${eaId}" xmi:type="uml:Component" name="${XmiUtils.escapeXml(node.name)}" scope="public">\n`;
+    xml += `\t\t\t\t<model package="EAPK_${this.ctx.pkgGuid}" tpos="0" ea_localid="${localId}" ea_eleType="element"/>\n`;
+    xml += `\t\t\t\t<properties isSpecification="false" sType="Component" nType="0" scope="public" isRoot="false" isLeaf="false" isAbstract="false"/>\n`;
+    xml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${this.ctx.now}" modified="${this.ctx.now}" complexity="1" status="Proposed"/>\n`;
+    xml += `\t\t\t\t<code gentype="&lt;none&gt;"/>\n`;
+    xml += `\t\t\t\t<style appearance="BackColor=${eaCompColor};BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
+    xml += `\t\t\t\t<tags/>\n`;
+    xml += `\t\t\t\t<xrefs/>\n`;
+    xml += `\t\t\t\t<extendedProperties tagged="0" package_name="${XmiUtils.escapeXml(this.ctx.packageName)}"/>\n`;
+    if (compLinksXml) {
+      xml += compLinksXml;
+    }
+    xml += `\t\t\t</element>\n`;
+    return xml;
+  }
+
+  private buildBoundaryBoxElementXml(node: UmlNodeData): string {
+    const eaId = this.ctx.nodeEaIdMap.get(node.id)!;
+    const localId = this.ctx.nodeLocalIdMap.get(node.id) || 1;
+    const defaultBBoxColor = XmiUtils.resolveDefaultNodeColor('boundary_box');
+    const eaBBoxColor = XmiUtils.hexToEaColor(node.color || defaultBBoxColor);
+
+    let xml = `\t\t\t<element xmi:idref="${eaId}" xmi:type="uml:Boundary" name="${XmiUtils.escapeXml(node.name)}" scope="public">\n`;
+    xml += `\t\t\t\t<model package="EAPK_${this.ctx.pkgGuid}" tpos="0" ea_localid="${localId}" ea_eleType="element"/>\n`;
+    xml += `\t\t\t\t<properties isSpecification="false" sType="Boundary" nType="0" scope="public"/>\n`;
+    xml += `\t\t\t\t<project author="UML Studio" version="1.0" phase="1.0" created="${this.ctx.now}" modified="${this.ctx.now}" complexity="1" status="Proposed"/>\n`;
+    xml += `\t\t\t\t<code gentype="&lt;none&gt;"/>\n`;
+    xml += `\t\t\t\t<style appearance="BackColor=${eaBBoxColor};BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>\n`;
+    xml += `\t\t\t\t<tags/>\n`;
+    xml += `\t\t\t\t<xrefs/>\n`;
+    xml += `\t\t\t\t<extendedProperties tagged="0" package_name="${XmiUtils.escapeXml(this.ctx.packageName)}"/>\n`;
     xml += `\t\t\t</element>\n`;
     return xml;
   }
@@ -479,6 +548,10 @@ export class XmiEaExtensionBuilder {
         subtypeAttr = ' subtype="Includes" stereotype="include"';
         directionAttr = ' direction="Source -&gt; Destination"';
         labelsXml = `\t\t\t\t<labels mb="«include»"/>\n`;
+      } else if (conn.type === 'assembly') {
+        eaRelType = 'Assembly';
+        directionAttr = ' direction="Source -&gt; Destination"';
+        labelsXml = `\t\t\t\t<labels/>\n`;
       } else if (conn.type === 'generalization') {
         eaRelType = 'Generalization';
         directionAttr = ' direction="Source -&gt; Destination"';
@@ -551,6 +624,8 @@ export class XmiEaExtensionBuilder {
         if (n.nodeType === 'actor' || n.id?.startsWith('actor_')) return 'Actor';
         if (n.nodeType === 'use_case' || n.id?.startsWith('use_case_') || n.id?.startsWith('uc_')) return 'UseCase';
         if (this.ctx.isPackage(n)) return 'Package';
+        if (this.ctx.isComponent(n)) return 'Component';
+        if (this.ctx.isBoundaryBox(n)) return 'Boundary';
         return isCommDiagram ? 'Object' : 'Class';
       };
       const sModelType = getModelType(sourceNode);

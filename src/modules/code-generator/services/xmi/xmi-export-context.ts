@@ -190,6 +190,21 @@ export class XmiExportContext {
     );
   }
 
+  isComponent(node: UmlNodeData): boolean {
+    return (
+      node.nodeType === 'component' ||
+      (!node.nodeType && (node.id.startsWith('comp_') || node.id.startsWith('component_'))) ||
+      (node.stereotype || '').toLowerCase() === 'component'
+    );
+  }
+
+  isBoundaryBox(node: UmlNodeData): boolean {
+    return (
+      node.nodeType === 'boundary_box' ||
+      (!node.nodeType && (node.id.startsWith('boundary_box_') || node.id.startsWith('bbox_')))
+    );
+  }
+
   sequenceNodeBounds(node: UmlNodeData): { left: number; top: number; right: number; bottom: number } {
     const left = Math.max(0, Math.round(node.position?.x ?? 50));
     const width = this.isActor(node) ? 100 : Math.max(90, Math.round(node.width || 110));

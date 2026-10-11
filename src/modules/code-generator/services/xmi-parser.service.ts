@@ -149,6 +149,12 @@ export class XmiParserService {
     const hasPackageNode = Array.from(nodeMap.values()).some(
       (n) => n.nodeType === 'package',
     );
+    const hasComponentNode = Array.from(nodeMap.values()).some(
+      (n) => n.nodeType === 'component',
+    );
+    const hasAssemblyConn = connections.some(
+      (c) => c.type === 'assembly',
+    );
 
     if (eaDiagType.includes('sequence')) {
       diagramType = 'sequence';
@@ -156,10 +162,14 @@ export class XmiParserService {
       diagramType = 'communication';
     } else if (eaDiagType.includes('use case')) {
       diagramType = 'use_case';
+    } else if (eaDiagType.includes('component')) {
+      diagramType = 'component';
     } else if (eaDiagType.includes('package')) {
       diagramType = 'package';
     } else if (hasSequenceConn || hasLifeline) {
       diagramType = 'sequence';
+    } else if (hasComponentNode || hasAssemblyConn) {
+      diagramType = 'component';
     } else if (hasPackageNode) {
       diagramType = 'package';
     } else if (hasUseCase) {
@@ -249,6 +259,32 @@ export class XmiParserService {
       // Un diagrama de casos de uso sólo debe contener actores y casos de uso
       for (const [id, node] of Array.from(nodeMap.entries())) {
         if (node.nodeType !== 'use_case' && node.nodeType !== 'actor') {
+          nodeMap.delete(id);
+        }
+      }
+    } else if (diagramType === 'component') {
+      for (const node of nodeMap.values()) {
+        if (!node.nodeType) {
+          node.nodeType = 'component';
+        }
+        if (node.nodeType === 'component') {
+          node.width = Math.max(160, node.width || 190);
+          node.height = Math.max(60, node.height || 70);
+          node.color = node.color || XmiUtils.resolveDefaultNodeColor('component');
+        } else if (node.nodeType === 'boundary_box') {
+          node.width = Math.max(200, node.width || 280);
+          node.height = Math.max(120, node.height || 200);
+          node.color = node.color || XmiUtils.resolveDefaultNodeColor('boundary_box');
+        }
+      }
+      // Un diagrama de componentes está compuesto por {component, boundary_box, package, class}
+      for (const [id, node] of Array.from(nodeMap.entries())) {
+        if (
+          node.nodeType !== 'component' &&
+          node.nodeType !== 'boundary_box' &&
+          node.nodeType !== 'package' &&
+          node.nodeType !== 'class'
+        ) {
           nodeMap.delete(id);
         }
       }

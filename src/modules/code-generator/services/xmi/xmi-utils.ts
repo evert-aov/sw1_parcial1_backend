@@ -88,6 +88,8 @@ export class XmiUtils {
         return 'Generalization';
       case 'realization':
         return 'Realisation';
+      case 'assembly':
+        return 'Assembly';
       case 'composition':
       case 'aggregation':
       case 'association':

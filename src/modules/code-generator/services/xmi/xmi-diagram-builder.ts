@@ -9,6 +9,9 @@ export class XmiDiagramBuilder {
     const isPackageDiagram =
       this.ctx.diagram.diagramType === 'package' ||
       this.ctx.visibleNodes.some((n) => n.nodeType === 'package');
+    const isComponentDiagram =
+      this.ctx.diagram.diagramType === 'component' ||
+      this.ctx.visibleNodes.some((n) => n.nodeType === 'component');
     const isUseCaseDiagram =
       this.ctx.diagram.diagramType === 'use_case' ||
       this.ctx.visibleNodes.some((n) => n.nodeType === 'use_case');
@@ -25,12 +28,16 @@ export class XmiDiagramBuilder {
         ? 'Collaboration'
         : explicitType === 'package'
         ? 'Package'
+        : explicitType === 'component'
+        ? 'Component'
         : explicitType === 'use_case'
         ? 'Use Case'
         : isSequenceDiagram
         ? 'Sequence'
         : isCommunicationDiagram
         ? 'Collaboration'
+        : isComponentDiagram
+        ? 'Component'
         : isPackageDiagram
         ? 'Package'
         : isUseCaseDiagram
@@ -109,6 +116,8 @@ export class XmiDiagramBuilder {
       const isActor = node.nodeType === 'actor' || (!node.nodeType && node.id?.startsWith('actor_'));
       const isUseCase = node.nodeType === 'use_case' || (!node.nodeType && (node.id?.startsWith('use_case_') || node.id?.startsWith('uc_')));
       const isPackage = this.ctx.isPackage(node);
+      const isComponent = this.ctx.isComponent(node);
+      const isBoundaryBox = this.ctx.isBoundaryBox(node);
 
       const left = Math.max(20, Math.round(node.position?.x || 50));
       const top = Math.max(20, Math.round(node.position?.y || 50));
@@ -161,6 +170,26 @@ export class XmiDiagramBuilder {
         const pkgBcolStr = eaPkgColor !== -1 ? `BCol=${eaPkgColor};` : 'BCol=-1;';
 
         xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${pkgBcolStr}"/>\n`;
+      } else if (isComponent) {
+        const width = Math.max(120, Math.round(node.width || 190));
+        const height = Math.max(50, Math.round(node.height || 70));
+        const right = left + width;
+        const bottom = top + height;
+        const defaultCompColor = XmiUtils.resolveDefaultNodeColor('component');
+        const eaCompColor = XmiUtils.hexToEaColor(node.color || defaultCompColor);
+        const compBcolStr = eaCompColor !== -1 ? `BCol=${eaCompColor};` : 'BCol=-1;';
+
+        xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${compBcolStr}"/>\n`;
+      } else if (isBoundaryBox) {
+        const width = Math.max(160, Math.round(node.width || 280));
+        const height = Math.max(100, Math.round(node.height || 200));
+        const right = left + width;
+        const bottom = top + height;
+        const defaultBBoxColor = XmiUtils.resolveDefaultNodeColor('boundary_box');
+        const eaBBoxColor = XmiUtils.hexToEaColor(node.color || defaultBBoxColor);
+        const bboxBcolStr = eaBBoxColor !== -1 ? `BCol=${eaBBoxColor};` : 'BCol=-1;';
+
+        xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${bboxBcolStr}"/>\n`;
       } else {
         const rawType = (node.nodeType || '').toLowerCase().trim();
         const rawStereo = (node.stereotype || '').toLowerCase().trim();

@@ -933,4 +933,81 @@ describe('XmiExporterService', () => {
       expect(xml).toMatch(/<element geometry="Left=100;Top=180;Right=300;Bottom=300;" subject="EAID_[0-9A-F_]+" seqno="2"/);
     });
   });
+
+  describe('component diagram export', () => {
+    it('exports component diagram with Component, BoundaryBox, and Assembly connectors', () => {
+      const diagram: DiagramAstData = {
+        name: 'Subsistema de Componentes',
+        diagramType: 'component',
+        nodes: [
+          {
+            id: 'comp_gateway',
+            name: 'collaboration.gateway.ts',
+            position: { x: 50, y: 80 },
+            width: 190,
+            height: 70,
+            nodeType: 'component',
+            attributes: [],
+            methods: [],
+          },
+          {
+            id: 'comp_service',
+            name: 'project.service.ts',
+            position: { x: 350, y: 80 },
+            width: 190,
+            height: 70,
+            nodeType: 'component',
+            attributes: [],
+            methods: [],
+          },
+          {
+            id: 'bbox_layer',
+            name: 'Capa de Negocio',
+            position: { x: 20, y: 30 },
+            width: 600,
+            height: 250,
+            nodeType: 'boundary_box',
+            attributes: [],
+            methods: [],
+          },
+        ],
+        connections: [
+          {
+            id: 'conn_assembly_1',
+            sourceNodeId: 'comp_gateway',
+            targetNodeId: 'comp_service',
+            type: 'assembly',
+          },
+        ],
+      };
+
+      const xml = service.exportToXmi(diagram);
+      expect(XMLValidator.validate(xml)).toBe(true);
+
+      // Verify Diagram properties
+      expect(xml).toContain('type="Component"');
+
+      // Verify uml:Model packagedElements
+      expect(xml).toContain('<packagedElement xmi:type="uml:Component"');
+      expect(xml).toContain('name="collaboration.gateway.ts"');
+      expect(xml).toContain('name="project.service.ts"');
+      expect(xml).toContain('<packagedElement xmi:type="uml:Class"');
+      expect(xml).toContain('name="Capa de Negocio"');
+      expect(xml).toContain('<packagedElement xmi:type="uml:Connector"');
+      expect(xml).toContain('kind="assembly"');
+
+      // Verify EA Extension elements
+      expect(xml).toContain('xmi:type="uml:Component"');
+      expect(xml).toContain('sType="Component"');
+      expect(xml).toContain('xmi:type="uml:Boundary"');
+      expect(xml).toContain('sType="Boundary"');
+      expect(xml).toContain('ea_type="Assembly"');
+      expect(xml).toContain('direction="Source -&gt; Destination"');
+
+      // Verify Diagram elements
+      expect(xml).toMatch(/<element geometry="Left=50;Top=80;Right=240;Bottom=150;" subject="EAID_[0-9A-F_]+" seqno="\d+"/);
+      expect(xml).toMatch(/<element geometry="Left=350;Top=80;Right=540;Bottom=150;" subject="EAID_[0-9A-F_]+" seqno="\d+"/);
+      expect(xml).toMatch(/<element geometry="Left=20;Top=30;Right=620;Bottom=280;" subject="EAID_[0-9A-F_]+" seqno="\d+"/);
+    });
+  });
 });

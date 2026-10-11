@@ -545,5 +545,55 @@ describe('XmiParserService', () => {
       expect(reParsed.connections.length).toBe(parsed.connections.length);
     });
   });
+
+  describe('component import and export', () => {
+    it('imports componente_2.xml correctly with diagramType component, components, boundaries, and assemblies', () => {
+      const fixturePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/componente_2.xml');
+      const xmlBuffer = fs.readFileSync(fixturePath);
+      const parsed = service.parseXmi(xmlBuffer);
+
+      expect(parsed.diagramType).toBe('component');
+
+      const components = parsed.nodes.filter((n) => n.nodeType === 'component');
+      expect(components.length).toBe(11);
+
+      const boundaries = parsed.nodes.filter((n) => n.nodeType === 'boundary_box');
+      expect(boundaries.length).toBe(3);
+
+      expect(parsed.nodes.every((n) => ['component', 'boundary_box', 'package', 'class'].includes(n.nodeType || ''))).toBe(true);
+
+      const assemblies = parsed.connections.filter((c) => c.type === 'assembly');
+      expect(assemblies.length).toBeGreaterThan(0);
+
+      const dependencies = parsed.connections.filter((c) => c.type === 'dependency');
+      expect(dependencies.length).toBeGreaterThan(0);
+
+      // Round-trip export test
+      const exporter = new XmiExporterService();
+      const reExported = exporter.exportToXmi(parsed);
+      expect(XMLValidator.validate(reExported)).toBe(true);
+      expect(reExported).toContain('type="Component"');
+      expect(reExported).toContain('xmi:type="uml:Component"');
+      expect(reExported).toContain('kind="assembly"');
+      expect(reExported).toContain('ea_type="Assembly"');
+
+      const reParsed = service.parseXmi(reExported);
+      expect(reParsed.diagramType).toBe('component');
+      expect(reParsed.nodes.filter((n) => n.nodeType === 'component').length).toBe(components.length);
+      expect(reParsed.nodes.filter((n) => n.nodeType === 'boundary_box').length).toBe(boundaries.length);
+      expect(reParsed.connections.filter((c) => c.type === 'assembly').length).toBe(assemblies.length);
+    });
+
+    it('imports componentes.xml correctly with diagramType component', () => {
+      const fixturePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/componentes.xml');
+      const xmlBuffer = fs.readFileSync(fixturePath);
+      const parsed = service.parseXmi(xmlBuffer);
+
+      expect(parsed.diagramType).toBe('component');
+      const components = parsed.nodes.filter((n) => n.nodeType === 'component');
+      expect(components.length).toBeGreaterThan(0);
+    });
+  });
 });
+
 

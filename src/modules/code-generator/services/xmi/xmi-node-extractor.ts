@@ -224,7 +224,51 @@ export class XmiNodeExtractor {
         continue;
       }
 
-      // E) Clases UML, Objetos e InstanceSpecifications (BCE / Robustez)
+      // E) Componentes UML (Diagramas de Componentes)
+      if (type === 'uml:Component' || type === 'Component') {
+        if (geometryMap.size > 0 && !hasGeo) {
+          continue;
+        }
+
+        const meta = eaElementMetaMap.get(id);
+        const cleanName = XmiUtils.fixUtf8Mojibake(name || meta?.name || `Componente_${gridIndex + 1}`).trim();
+        let pos = {
+          x: 80 + (gridIndex % 3) * 280,
+          y: 80 + Math.floor(gridIndex / 3) * 220,
+        };
+        let width = 190;
+        let height = 70;
+
+        if (geometryMap.has(id)) {
+          const g = geometryMap.get(id)!;
+          pos = { x: g.left, y: g.top };
+          if (g.width > 20) width = g.width;
+          if (g.height > 20) height = g.height;
+        }
+
+        const customCompColor = geometryMap.get(id)?.color || meta?.color;
+        const defaultCompColor = XmiUtils.resolveDefaultNodeColor('component');
+
+        const nodeData: UmlNodeData = {
+          id,
+          name: cleanName,
+          position: pos,
+          width,
+          height,
+          nodeType: 'component',
+          stereotype: meta?.stereotype || null,
+          color: customCompColor || defaultCompColor,
+          attributes: [],
+          methods: [],
+          isAnchor: false,
+        };
+
+        nodeMap.set(id, nodeData);
+        gridIndex++;
+        continue;
+      }
+
+      // F) Clases UML, Objetos e InstanceSpecifications (BCE / Robustez)
       if (
         type === 'uml:Class' ||
         type === 'uml:AssociationClass' ||
@@ -338,6 +382,88 @@ export class XmiNodeExtractor {
           continue;
         }
 
+        if (meta?.sType === 'Component') {
+          if (geometryMap.size > 0 && !hasGeo) {
+            continue;
+          }
+
+          let pos = {
+            x: 80 + (gridIndex % 3) * 280,
+            y: 80 + Math.floor(gridIndex / 3) * 220,
+          };
+          let width = 190;
+          let height = 70;
+
+          if (geometryMap.has(id)) {
+            const g = geometryMap.get(id)!;
+            pos = { x: g.left, y: g.top };
+            if (g.width > 20) width = g.width;
+            if (g.height > 20) height = g.height;
+          }
+
+          const customCompColor = geometryMap.get(id)?.color || meta?.color;
+          const defaultCompColor = XmiUtils.resolveDefaultNodeColor('component');
+
+          const nodeData: UmlNodeData = {
+            id,
+            name: XmiUtils.fixUtf8Mojibake(name || meta?.name || `Componente_${gridIndex + 1}`).trim(),
+            position: pos,
+            width,
+            height,
+            nodeType: 'component',
+            stereotype: meta?.stereotype || null,
+            color: customCompColor || defaultCompColor,
+            attributes: [],
+            methods: [],
+            isAnchor: false,
+          };
+
+          nodeMap.set(id, nodeData);
+          gridIndex++;
+          continue;
+        }
+
+        if (meta?.sType === 'Boundary') {
+          if (geometryMap.size > 0 && !hasGeo) {
+            continue;
+          }
+
+          let pos = {
+            x: 80 + (gridIndex % 3) * 280,
+            y: 80 + Math.floor(gridIndex / 3) * 220,
+          };
+          let width = 280;
+          let height = 200;
+
+          if (geometryMap.has(id)) {
+            const g = geometryMap.get(id)!;
+            pos = { x: g.left, y: g.top };
+            if (g.width > 20) width = g.width;
+            if (g.height > 20) height = g.height;
+          }
+
+          const customBBoxColor = geometryMap.get(id)?.color || meta?.color;
+          const defaultBBoxColor = XmiUtils.resolveDefaultNodeColor('boundary_box');
+
+          const nodeData: UmlNodeData = {
+            id,
+            name: XmiUtils.fixUtf8Mojibake(name || meta?.name || `BoundaryBox_${gridIndex + 1}`).trim(),
+            position: pos,
+            width,
+            height,
+            nodeType: 'boundary_box',
+            stereotype: null,
+            color: customBBoxColor || defaultBBoxColor,
+            attributes: [],
+            methods: [],
+            isAnchor: false,
+          };
+
+          nodeMap.set(id, nodeData);
+          gridIndex++;
+          continue;
+        }
+
         if (geometryMap.size > 0 && !hasGeo) {
           continue;
         }
@@ -407,6 +533,7 @@ export class XmiNodeExtractor {
         (meta.sType === 'Actor' ||
           meta.sType === 'Class' ||
           meta.sType === 'UseCase' ||
+          meta.sType === 'Component' ||
           meta.sType === 'Boundary' ||
           meta.sType === 'Object' ||
           meta.sType === 'Sequence' ||
@@ -414,6 +541,7 @@ export class XmiNodeExtractor {
       ) {
         const isActor = meta.sType === 'Actor';
         const isUseCase = meta.sType === 'UseCase';
+        const isComponent = meta.sType === 'Component';
         const isBoundary = meta.sType === 'Boundary';
         const isObject = meta.sType === 'Object';
         const isSequence = meta.sType === 'Sequence';
@@ -437,8 +565,8 @@ export class XmiNodeExtractor {
           x: 80 + (gridIndex % 3) * 280,
           y: isSequence ? 50 : 80 + Math.floor(gridIndex / 3) * 220,
         };
-        let width = isActor ? 65 : isUseCase ? 140 : isBoundary ? 400 : isObject ? 50 : isSequence ? 110 : isPackage ? 200 : 220;
-        let height = isActor ? 95 : isUseCase ? 65 : isBoundary ? 300 : isObject ? 62 : isSequence ? 60 : isPackage ? 120 : 120;
+        let width = isActor ? 65 : isUseCase ? 140 : isComponent ? 190 : isBoundary ? 280 : isObject ? 50 : isSequence ? 110 : isPackage ? 200 : 220;
+        let height = isActor ? 95 : isUseCase ? 65 : isComponent ? 70 : isBoundary ? 200 : isObject ? 62 : isSequence ? 60 : isPackage ? 120 : 120;
 
         const geoObj =
           geometryMap.get(eId) ||
@@ -454,19 +582,21 @@ export class XmiNodeExtractor {
           ? 'actor'
           : isUseCase
             ? 'use_case'
-            : isBoundary
-              ? 'boundary_box'
-              : isSequence
-                ? 'lifeline'
-                : isPackage
-                  ? 'package'
-                  : 'class';
+            : isComponent
+              ? 'component'
+              : isBoundary
+                ? 'boundary_box'
+                : isSequence
+                  ? 'lifeline'
+                  : isPackage
+                    ? 'package'
+                    : 'class';
         let stereotype: string | null = null;
-        if (!isActor && !isUseCase && !isBoundary && !isSequence && !isPackage) {
+        if (!isActor && !isUseCase && !isComponent && !isBoundary && !isSequence && !isPackage) {
           const res = this.resolveTypeAndStereotype(meta.stereotype);
           nodeType = res.nodeType;
           stereotype = res.stereotype;
-        } else if (isPackage) {
+        } else if (isPackage || isComponent) {
           stereotype = meta.stereotype || null;
         }
 
@@ -480,19 +610,25 @@ export class XmiNodeExtractor {
             ? `Actor_${gridIndex + 1}`
             : isUseCase
               ? `CU_${gridIndex + 1}`
-              : isBoundary
-                ? `Sistema`
-                : isSequence
-                  ? `Lifeline_${gridIndex + 1}`
-                  : isPackage
-                    ? `Package_${gridIndex + 1}`
-                    : `Class_${gridIndex + 1}`)
+              : isComponent
+                ? `Componente_${gridIndex + 1}`
+                : isBoundary
+                  ? `BoundaryBox_${gridIndex + 1}`
+                  : isSequence
+                    ? `Lifeline_${gridIndex + 1}`
+                    : isPackage
+                      ? `Package_${gridIndex + 1}`
+                      : `Class_${gridIndex + 1}`)
         ).trim();
 
         if (isSequence) {
           defaultExtColor = XmiUtils.resolveDefaultNodeColor('lifeline');
         } else if (isPackage) {
           defaultExtColor = XmiUtils.resolveDefaultNodeColor('package');
+        } else if (isComponent) {
+          defaultExtColor = XmiUtils.resolveDefaultNodeColor('component');
+        } else if (isBoundary) {
+          defaultExtColor = XmiUtils.resolveDefaultNodeColor('boundary_box');
         }
 
         const customExtColor = geometryMap.get(eId)?.color || meta?.color;

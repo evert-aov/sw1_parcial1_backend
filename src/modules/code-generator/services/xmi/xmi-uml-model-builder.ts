@@ -34,6 +34,8 @@ export class XmiUmlModelBuilder {
       const isActor = this.ctx.isActor(node);
       const isUseCase = node.nodeType === 'use_case' || (!node.nodeType && (node.id?.startsWith('use_case_') || node.id?.startsWith('uc_')));
       const isPackage = this.ctx.isPackage(node);
+      const isComponent = this.ctx.isComponent(node);
+      const isBoundaryBox = this.ctx.isBoundaryBox(node);
 
       if (isActor) {
         xml += this.buildActorPackagedElement(node, eaId);
@@ -43,6 +45,10 @@ export class XmiUmlModelBuilder {
         xml += this.buildPackagePackagedElement(node, eaId);
       } else if (isComm) {
         xml += `\t\t\t<packagedElement xmi:type="uml:InstanceSpecification" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
+      } else if (isComponent) {
+        xml += `\t\t\t<packagedElement xmi:type="uml:Component" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
+      } else if (isBoundaryBox) {
+        xml += `\t\t\t<packagedElement xmi:type="uml:Class" xmi:id="${eaId}" name="${XmiUtils.escapeXml(node.name)}" visibility="public"/>\n`;
       } else {
         xml += this.buildClassPackagedElement(node, eaId);
       }
@@ -387,6 +393,15 @@ export class XmiUmlModelBuilder {
         const labelName = conn.name || (stereo ? `«${stereo}»` : '');
         const depName = labelName ? ` name="${XmiUtils.escapeXml(labelName)}"` : '';
         xml += `\t\t\t<packagedElement xmi:type="uml:Dependency" xmi:id="${connEaId}"${depName} visibility="public" supplier="${targetEaId}" client="${sourceEaId}"/>\n`;
+        continue;
+      }
+
+      if (conn.type === 'assembly') {
+        const connGuid = connEaId.replace('EAID_', '');
+        xml += `\t\t\t<packagedElement xmi:type="uml:Connector" xmi:id="${connEaId}" visibility="public" kind="assembly">\n`;
+        xml += `\t\t\t\t<end xmi:type="uml:ConnectorEnd" xmi:id="EAID_SC_${connGuid}" role="${sourceEaId}"/>\n`;
+        xml += `\t\t\t\t<end xmi:type="uml:ConnectorEnd" xmi:id="EAID_DT_${connGuid}" role="${targetEaId}"/>\n`;
+        xml += `\t\t\t</packagedElement>\n`;
         continue;
       }
 

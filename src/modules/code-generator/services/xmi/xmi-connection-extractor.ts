@@ -619,6 +619,12 @@ export class XmiConnectionExtractor {
           type = 'trace';
           connName = '«trace»';
         }
+      } else if (
+        eaType === 'Assembly' ||
+        eaStereo === 'assembly' ||
+        eaSubtype === 'assembly'
+      ) {
+        type = 'assembly';
       }
 
       const srcType = source['type'] || {};
@@ -712,13 +718,16 @@ export class XmiConnectionExtractor {
     const t = endList[1]['@_role'];
     if (!s || !t || !nodeMap.has(s) || !nodeMap.has(t)) return null;
 
+    const kind = elem['@_kind'];
+    const type = kind === 'assembly' ? 'assembly' : 'association';
+
     return {
       id,
       sourceNodeId: s,
       targetNodeId: t,
       sourceId: `${s}_right`,
       targetId: `${t}_left`,
-      type: 'association',
+      type,
       lineStyle: 'segment',
     };
   }
