@@ -400,7 +400,13 @@ export class DiagramService {
       return null;
     }
 
-    // 4. Diagramas de clase / lógicos: no permitir estereotipo por defecto 'class'
+    // 4. Diagramas de clase / lógicos: no permitir estereotipo a las clases
+    if (dt === 'class' || dt === 'logical') {
+      if (nt === 'class') {
+        return null;
+      }
+    }
+
     let clean = rawStereotype && rawStereotype.trim() ? rawStereotype.trim() : null;
     if (clean && clean.toLowerCase() === 'class') {
       clean = null;

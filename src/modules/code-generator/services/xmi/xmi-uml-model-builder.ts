@@ -493,6 +493,10 @@ export class XmiUmlModelBuilder {
     if (isComm) {
       return '';
     }
+    const dt = (this.ctx.diagram.diagramType || '').toLowerCase().trim();
+    if ((dt === 'class' || dt === 'logical') && rawType === 'class') {
+      return '';
+    }
     if (node.stereotype) {
       const clean = node.stereotype.trim();
       if (clean.toLowerCase() === 'class') {

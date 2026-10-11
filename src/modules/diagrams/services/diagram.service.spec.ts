@@ -550,10 +550,12 @@ describe('DiagramService', () => {
       expect(service.normalizeNodeStereotype('class_analysis', 'class', 'class')).toBeNull();
     });
 
-    it('debe descartar estereotipo class en diagramas de clase estandar', () => {
+    it('no debe permitir ningun estereotipo a las clases en diagramas de clase estandar', () => {
       expect(service.normalizeNodeStereotype('class', 'class', 'class')).toBeNull();
-      expect(service.normalizeNodeStereotype('class', 'class', 'service')).toBe('service');
+      expect(service.normalizeNodeStereotype('class', 'class', 'service')).toBeNull();
+      expect(service.normalizeNodeStereotype('class', 'class', 'subsystem')).toBeNull();
       expect(service.normalizeNodeStereotype('class', 'class', null)).toBeNull();
+      expect(service.normalizeNodeStereotype('logical', 'class', 'service')).toBeNull();
     });
   });
 });
