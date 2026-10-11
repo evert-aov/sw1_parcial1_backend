@@ -7,6 +7,7 @@ import {
 } from 'typeorm';
 import type { Diagram } from './diagram.entity';
 import type { UmlNode } from './uml-node.entity';
+import { isSqliteFamily } from '../../../config/database.helper';
 
 export type UmlMessageType = 'sync' | 'async' | 'reply' | 'create';
 export type UmlMessageDirection = 'forward' | 'reverse';
@@ -64,8 +65,8 @@ export class UmlConnection {
   assocAnchorNodeId: string | null;
 
   @Column({
-    type: ['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? 'simple-json' : 'jsonb',
-    default: () => (['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? "('[]')" : "'[]'"),
+    type: isSqliteFamily() ? 'simple-json' : 'jsonb',
+    default: () => (isSqliteFamily() ? "('[]')" : "'[]'"),
     nullable: true,
   })
   messages: UmlMessage[];

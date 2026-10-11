@@ -29,11 +29,12 @@ export default registerAs(
   'database',
   (): TypeOrmModuleOptions => {
     const dbType = (process.env.DB_TYPE || 'postgres').toLowerCase().trim();
-    if (dbType === 'sqlite' || dbType === 'better-sqlite3') {
+    if (dbType === 'sqlite' || dbType === 'sqljs') {
       const dbPath = process.env.SQLITE_PATH || 'database.sqlite';
       return {
-        type: 'better-sqlite3',
-        database: dbPath,
+        type: 'sqljs',
+        location: dbPath,
+        autoSave: true,
         entities: ALL_ENTITIES,
         autoLoadEntities: true,
         synchronize: true,

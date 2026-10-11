@@ -70,8 +70,8 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
 
-  const port = process.env.PORT || 3000;
-  await app.listen(port);
+  const port = process.env.PORT || 4000;
+  await app.listen(port, '0.0.0.0');
   logger.log(`🚀 Servidor ejecutándose en: http://localhost:${port}/api`);
   logger.log(`📚 Documentación Swagger disponible en: http://localhost:${port}/api/docs`);
 }

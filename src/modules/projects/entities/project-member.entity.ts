@@ -10,6 +10,7 @@ import {
 import type { Project } from './project.entity';
 import type { User } from '../../auth/entities/user.entity';
 import { ProjectRole } from './project-role.enum';
+import { isSqliteFamily } from '../../../config/database.helper';
 
 @Entity('project_members')
 @Unique(['projectId', 'userId'])
@@ -24,7 +25,7 @@ export class ProjectMember {
   userId: string;
 
   @Column({
-    type: ['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? 'simple-enum' : 'enum',
+    type: isSqliteFamily() ? 'simple-enum' : 'enum',
     enum: ProjectRole,
     default: ProjectRole.EDITOR,
   })

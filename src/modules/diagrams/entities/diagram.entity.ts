@@ -12,6 +12,7 @@ import type { Project } from '../../projects/entities/project.entity';
 import type { UmlNode } from './uml-node.entity';
 import type { UmlConnection } from './uml-connection.entity';
 import type { CollaborationSession } from '../../projects/entities/collaboration-session.entity';
+import { isSqliteFamily } from '../../../config/database.helper';
 
 export enum DiagramType {
   CLASS = 'class',
@@ -47,7 +48,7 @@ export class Diagram {
 
   @Column({
     name: 'yjs_binary_state',
-    type: ['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? 'blob' : 'bytea',
+    type: isSqliteFamily() ? 'blob' : 'bytea',
     nullable: true,
   })
   yjsBinaryState: Buffer | null;

@@ -12,6 +12,7 @@ import type { UmlMethod } from './uml-method.entity';
 import type { UmlConnection } from './uml-connection.entity';
 import { UmlStereotype } from './uml-stereotype.enum';
 import { UmlNodeType } from './uml-node-type.enum';
+import { isSqliteFamily } from '../../../config/database.helper';
 
 export { UmlStereotype, UmlNodeType };
 
@@ -54,8 +55,8 @@ export class UmlNode {
   stereotype: UmlStereotype | string | null;
 
   @Column({
-    type: ['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? 'simple-json' : 'jsonb',
-    default: () => (['sqlite', 'better-sqlite3'].includes((process.env.DB_TYPE || '').toLowerCase()) ? "('[]')" : "'[]'"),
+    type: isSqliteFamily() ? 'simple-json' : 'jsonb',
+    default: () => (isSqliteFamily() ? "('[]')" : "'[]'"),
     nullable: true,
   })
   activations: any[];
