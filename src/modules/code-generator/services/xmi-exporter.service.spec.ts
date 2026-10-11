@@ -67,7 +67,7 @@ describe('XmiExporterService', () => {
 
     const xml = service.exportToXmi(mockDiagram);
 
-    expect(xml).toContain('<?xml version="1.0" encoding="utf-8"?>');
+    expect(xml).toContain('<?xml version="1.0" encoding="windows-1252"?>');
     expect(xml).toContain('<xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1"');
     expect(xml).toContain('<xmi:Documentation exporter="Enterprise Architect"');
     expect(xml).toContain('<uml:Model xmi:type="uml:Model"');
@@ -76,6 +76,8 @@ describe('XmiExporterService', () => {
     expect(xml).toContain('name="Pedido"');
     expect(xml).toContain('name="id"');
     expect(xml).toContain('name="total"');
+    expect(xml).toContain('name="email" visibility="private" isStatic="false" isReadOnly="false" isDerived="false" isOrdered="false" isUnique="true"');
+    expect(xml).not.toContain('isUnique="false"');
     expect(xml).toContain('<packagedElement xmi:type="uml:Association"');
     expect(xml).toContain('<xmi:Extension extender="Enterprise Architect"');
     expect(xml).toContain('<connectors>');
@@ -758,6 +760,32 @@ describe('XmiExporterService', () => {
       expect(result.connectors[0].appearance['@_linecolor']).toBe('-1');
       diagram.connections = [];
       expect(XMLValidator.validate(service.exportToXmi(diagram))).toBe(true);
+    });
+
+    it('exports Spanish accents correctly and encodes cleanly into Windows-1252', () => {
+      const diagram: DiagramAstData = {
+        name: 'Gestión de Proyectos',
+        nodes: [
+          {
+            id: 'actor_anfitrion',
+            name: 'Ingeniero Anfitrión',
+            nodeType: 'actor',
+            position: { x: 50, y: 100 },
+          },
+        ],
+        connections: [],
+      };
+      const xml = service.exportToXmi(diagram);
+      expect(xml).toContain('encoding="windows-1252"');
+      expect(xml).toContain('Ingeniero Anfitrión');
+      expect(xml).toContain('Gestión de Proyectos');
+
+      const encoded = XmiUtils.encodeWindows1252(xml);
+      // 'ó' in Windows-1252 must be 0xF3
+      const textDecoded = new TextDecoder('windows-1252').decode(encoded);
+      expect(textDecoded).toContain('Ingeniero Anfitrión');
+      expect(textDecoded).toContain('Gestión de Proyectos');
+      expect(textDecoded).not.toContain('AnfitriÃ³n');
     });
   });
 });

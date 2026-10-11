@@ -26,6 +26,7 @@ import { XmiInteropService } from '../services/xmi-interop.service';
 import {
   ImportXmiDto,
 } from '../dtos/xmi-interop.dto';
+import { XmiUtils } from '../services/xmi/xmi-utils';
 
 @ApiTags('XMI Interoperability')
 @ApiBearerAuth()
@@ -50,9 +51,9 @@ export class XmiController {
     @Res() res: Response,
   ) {
     const { filename, xmiContent } = await this.xmiService.exportDiagramToXmi(diagramId, user.id);
-    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Content-Type', 'application/xml; charset=windows-1252');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    return res.send(Buffer.from(xmiContent, 'utf8'));
+    return res.send(XmiUtils.encodeWindows1252(xmiContent));
   }
 
   @Post('import')

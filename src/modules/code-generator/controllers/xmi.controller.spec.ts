@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { XmiController } from './xmi.controller';
 import { XmiInteropService } from '../services/xmi-interop.service';
+import { XmiUtils } from '../services/xmi/xmi-utils';
 
 describe('XmiController', () => {
   let controller: XmiController;
@@ -42,8 +43,8 @@ describe('XmiController', () => {
 
     await controller.exportDiagram('11111111-1111-1111-1111-111111111111', { id: 'user-1' } as any, mockRes);
     expect(service.exportDiagramToXmi).toHaveBeenCalledWith('11111111-1111-1111-1111-111111111111', 'user-1');
-    expect(mockRes.setHeader).toHaveBeenCalledWith('Content-Type', 'application/xml; charset=utf-8');
-    expect(mockRes.send).toHaveBeenCalledWith(Buffer.from('<xmi:XMI></xmi:XMI>', 'utf8'));
+    expect(mockRes.setHeader).toHaveBeenCalledWith('Content-Type', 'application/xml; charset=windows-1252');
+    expect(mockRes.send).toHaveBeenCalledWith(XmiUtils.encodeWindows1252('<xmi:XMI></xmi:XMI>'));
   });
 
   it('should import XMI content', async () => {
