@@ -75,4 +75,8 @@ async function bootstrap() {
   logger.log(`🚀 Servidor ejecutándose en: http://localhost:${port}/api`);
   logger.log(`📚 Documentación Swagger disponible en: http://localhost:${port}/api/docs`);
 }
-bootstrap();
+bootstrap().catch((err) => {
+  const logger = new Logger('Bootstrap');
+  logger.error(`Error crítico iniciando el backend: ${err.message}`, err.stack);
+  process.exit(1);
+});
