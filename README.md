@@ -2,6 +2,8 @@
 
 Servicio backend de alto rendimiento desarrollado con **NestJS**, **TypeORM**, **PostgreSQL** y **Socket.io**. Proporciona la infraestructura REST y en tiempo real para el modelado colaborativo de **9 tipos de diagramas UML** (Clases, Casos de Uso, Secuencia, Comunicación, Paquetes, Análisis de Clases BCE, Capas Arquitectónicas, Componentes y Despliegue), soporte extensible para **estereotipos UML**, integración con modelos de lenguaje multimodal (**Google Gemini** y **Ollama**), interoperabilidad con suites CASE tradicionales (**Enterprise Architect XMI 2.1**) y compilación automática de diagramas a código fuente fullstack (**Spring Boot 3 + PostgreSQL** y **Flutter**).
 
+> 📘 **Documentación Oficial para Desarrolladores**: Para consultar la arquitectura técnica detallada, base de datos, websockets, persistencia AST y generación de código, revisa la [**Guía Integral del Desarrollador del Backend**](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/guia-desarrollador/README.md).
+
 ---
 
 ## 📌 Tabla de Contenidos
