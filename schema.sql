@@ -107,6 +107,7 @@ CREATE TABLE IF NOT EXISTS public.uml_nodes (
     is_anchor BOOLEAN DEFAULT FALSE NOT NULL,
     assoc_main_conn_id VARCHAR(100),
     node_type VARCHAR(30) DEFAULT 'class' NOT NULL,
+    stereotype VARCHAR(50) DEFAULT NULL,
     activations JSONB DEFAULT '[]' NOT NULL
 );
 

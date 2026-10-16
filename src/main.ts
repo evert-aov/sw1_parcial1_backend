@@ -6,7 +6,7 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
-import { getAllowedCorsOrigins } from './config/cors.config';
+import { getAllowedCorsOrigins, isOriginAllowed } from './config/cors.config';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -24,10 +24,10 @@ async function bootstrap() {
   logger.log(`🌐 Orígenes CORS habilitados: ${allowedOrigins.join(', ')}`);
   app.enableCors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      if (!origin || isOriginAllowed(origin)) {
         return callback(null, true);
       }
-      return callback(null, true);
+      return callback(new Error(`Bloqueado por CORS: Origen '${origin}' no autorizado`), false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

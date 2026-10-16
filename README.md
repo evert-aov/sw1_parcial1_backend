@@ -163,7 +163,7 @@ Crea un archivo `.env` en la raíz del directorio `backend/` con las siguientes 
 
 ```env
 # Puerto del Servidor HTTP
-PORT=3000
+PORT=4000
 
 # Configuración de CORS y Frontend para Producción
 FRONTEND_URL=https://evertrodriguez.dev
@@ -237,7 +237,7 @@ AWS_S3_PRESIGNED_EXPIRATION=3600
 
 Una vez iniciado el servidor, puedes acceder a la interfaz interactiva de Swagger UI con todos los endpoints documentados:
 
-🔗 **URL:** `http://localhost:3000/api/docs`
+🔗 **URL:** `http://localhost:4000/api/docs`
 
 ---
 
@@ -255,13 +255,17 @@ backend/
 │   │   └── interceptors/
 │   ├── config/                    # Configuraciones (database.config.ts, jwt.config.ts)
 │   └── modules/                   # Módulos del dominio
-│       ├── ai-assistant/          # Copilot Google Gemini (texto y visión artificial)
+│       ├── ai-assistant/          # Copilot Google Gemini & Ollama (texto y visión)
+│       │   ├── prompts/           # Prompts de sistema desacoplados y modularizados por diagrama
+│       │   │   └── uml-system-instructions.ts # Instrucciones semánticas para los 9 tipos de diagramas
+│       │   ├── controllers/
+│       │   └── services/          # AiAssistantService con selector dinámico de modelo
 │       ├── auth/                  # JWT auth, contraseñas BCrypt, soporte ID polimórfico
 │       ├── code-generator/        # Generador Spring Boot 3, Flutter móvil y XMI 2.1
 │       │   ├── templates/         # Plantillas Mustache para Java y Dart
 │       │   └── xmi/               # Conversor bidireccional Enterprise Architect
-│       ├── diagrams/              # AST del lienzo UML (clases, miembros, relaciones)
-│       └── projects/              # Proyectos, miembros y WebSocket CollaborationGateway
+│       ├── diagrams/              # AST del lienzo UML (clases, miembros, relaciones, estereotipos)
+│       └── projects/              # Proyectos, miembros y WebSocket CollaborationGateway con CORS seguro
 ├── test/                          # Tests e2e y configuraciones de prueba
 ├── tsconfig.json
 └── package.json

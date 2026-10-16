@@ -138,7 +138,7 @@ describe('XmiParserService', () => {
   it('should parse real Enterprise Architect analisis_clase.xml file correctly with Actor, BCE stereotypes and associations', () => {
     const fs = require('fs');
     const path = require('path');
-    const filePath = '/mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/docs/ea/ejemplos_xmi/analisis_clase.xml';
+    const filePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/analisis_clase.xml');
 
     if (fs.existsSync(filePath)) {
       const xml = fs.readFileSync(filePath, 'utf-8');
@@ -197,7 +197,8 @@ describe('XmiParserService', () => {
 
   it('should parse real Enterprise Architect caso_uso.xml file correctly with actors, use cases, and extend relationships', () => {
     const fs = require('fs');
-    const filePath = '/mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/docs/ea/ejemplos_xmi/caso_uso.xml';
+    const path = require('path');
+    const filePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/caso_uso.xml');
 
     if (fs.existsSync(filePath)) {
       const xml = fs.readFileSync(filePath);
@@ -244,7 +245,8 @@ describe('XmiParserService', () => {
 
   it('should parse real Enterprise Architect comunicacion.xml file correctly with actor, BCE objects, and communication messages', () => {
     const fs = require('fs');
-    const filePath = '/mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/docs/ea/ejemplos_xmi/comunicacion.xml';
+    const path = require('path');
+    const filePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/comunicacion.xml');
 
     if (fs.existsSync(filePath)) {
       const xml = fs.readFileSync(filePath);

@@ -10,7 +10,7 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Logger, Optional, Inject, forwardRef } from '@nestjs/common';
 import { YjsSyncService } from '../services/yjs-sync.service';
-import { getAllowedCorsOrigins } from '../../../config/cors.config';
+import { getAllowedCorsOrigins, isOriginAllowed } from '../../../config/cors.config';
 import { DiagramService } from '../../diagrams/services/diagram.service';
 
 interface ClientMetadata {
@@ -40,11 +40,10 @@ export interface NodeLockInfo {
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      const allowedOrigins = getAllowedCorsOrigins();
-      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      if (!origin || isOriginAllowed(origin)) {
         return callback(null, true);
       }
-      return callback(null, true);
+      return callback(new Error(`WebSocket CORS bloqueado para origen: ${origin}`), false);
     },
     credentials: true,
   },
