@@ -23,10 +23,7 @@ export class DiagramRepository {
     return this.repo.find({
       where: { projectId },
       relations: {
-        nodes: {
-          attributes: true,
-          methods: true,
-        },
+        nodes: true,
       },
       order: { createdAt: 'ASC' },
     });
