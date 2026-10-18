@@ -80,6 +80,40 @@ export class CollaborationGateway
     await this.processClientDeparture(client);
   }
 
+  /**
+   * Obtiene el target de difusión deduplicado para un socket cliente,
+   * evitando envíos dobles si el destinatario está suscrito tanto a diagramId como a roomCode.
+   */
+  private getBroadcastTarget(client: Socket, diagramId?: string, roomCode?: string) {
+    if (diagramId && roomCode) {
+      return client.to(`diagram_${diagramId}`).to(roomCode);
+    }
+    if (diagramId) {
+      return client.to(`diagram_${diagramId}`);
+    }
+    if (roomCode) {
+      return client.to(roomCode);
+    }
+    return client.broadcast;
+  }
+
+  /**
+   * Obtiene el target de difusión deduplicado a nivel de servidor (todos los clientes),
+   * evitando envíos dobles.
+   */
+  private getServerBroadcastTarget(diagramId?: string, roomCode?: string) {
+    if (diagramId && roomCode) {
+      return this.server.to(`diagram_${diagramId}`).to(roomCode);
+    }
+    if (diagramId) {
+      return this.server.to(`diagram_${diagramId}`);
+    }
+    if (roomCode) {
+      return this.server.to(roomCode);
+    }
+    return this.server;
+  }
+
   private async processClientDeparture(
     client: Socket,
     fallback?: { diagramId?: string; roomCode?: string; userId?: string; sessionId?: string },
@@ -123,12 +157,7 @@ export class CollaborationGateway
             nodeId: lockInfo.nodeId,
             userId,
           };
-          if (roomCode) {
-            this.server.to(roomCode).emit('node_unlocked', unlockPayload);
-          }
-          if (diagramId) {
-            this.server.to(`diagram_${diagramId}`).emit('node_unlocked', unlockPayload);
-          }
+          this.getServerBroadcastTarget(diagramId, roomCode).emit('node_unlocked', unlockPayload);
         }
       }
       for (const key of locksToRelease) {
@@ -182,14 +211,9 @@ export class CollaborationGateway
       participants: uniqueParticipants,
     };
 
-    if (roomCode) {
-      this.server.to(roomCode).emit('user_left', departurePayload);
-      this.server.to(roomCode).emit('room_participants_updated', participantsPayload);
-    }
-    if (diagramId) {
-      this.server.to(`diagram_${diagramId}`).emit('user_left', departurePayload);
-      this.server.to(`diagram_${diagramId}`).emit('room_participants_updated', participantsPayload);
-    }
+    const target = this.getServerBroadcastTarget(diagramId, roomCode);
+    target.emit('user_left', departurePayload);
+    target.emit('room_participants_updated', participantsPayload);
   }
 
   @SubscribeMessage('join_room')
@@ -350,12 +374,7 @@ export class CollaborationGateway
       color: lockInfo.color,
     };
 
-    if (data.diagramId) {
-      client.to(`diagram_${data.diagramId}`).emit('node_locked', broadcastPayload);
-    }
-    if (data.roomCode) {
-      client.to(data.roomCode).emit('node_locked', broadcastPayload);
-    }
+    this.getBroadcastTarget(client, data.diagramId, data.roomCode).emit('node_locked', broadcastPayload);
   }
 
   @SubscribeMessage('unlock_node')
@@ -379,12 +398,7 @@ export class CollaborationGateway
       userId: data.userId,
     };
 
-    if (data.diagramId) {
-      this.server.to(`diagram_${data.diagramId}`).emit('node_unlocked', broadcastPayload);
-    }
-    if (data.roomCode) {
-      this.server.to(data.roomCode).emit('node_unlocked', broadcastPayload);
-    }
+    this.getServerBroadcastTarget(data.diagramId, data.roomCode).emit('node_unlocked', broadcastPayload);
   }
 
   // --- MÉTODOS PÚBLICOS DE BLOQUEO PARA COPILOT IA ---
@@ -415,12 +429,7 @@ export class CollaborationGateway
         color,
       };
 
-      if (diagramId) {
-        this.server.to(`diagram_${diagramId}`).emit('node_locked', broadcastPayload);
-      }
-      if (roomCode) {
-        this.server.to(roomCode).emit('node_locked', broadcastPayload);
-      }
+      this.getServerBroadcastTarget(diagramId, roomCode).emit('node_locked', broadcastPayload);
     } catch (e) {
       this.logger.warn(`No se pudo bloquear nodo para IA: ${e}`);
     }
@@ -441,12 +450,7 @@ export class CollaborationGateway
         userId: 'ai_copilot_vertex',
       };
 
-      if (diagramId) {
-        this.server.to(`diagram_${diagramId}`).emit('node_unlocked', broadcastPayload);
-      }
-      if (roomCode) {
-        this.server.to(roomCode).emit('node_unlocked', broadcastPayload);
-      }
+      this.getServerBroadcastTarget(diagramId, roomCode).emit('node_unlocked', broadcastPayload);
     } catch (e) {
       this.logger.warn(`No se pudo desbloquear nodo para IA: ${e}`);
     }
@@ -484,12 +488,7 @@ export class CollaborationGateway
       color: data.color || '#007ACC',
     };
 
-    if (data.diagramId) {
-      client.to(`diagram_${data.diagramId}`).emit('cursor_moved', payload);
-    }
-    if (data.roomCode) {
-      client.to(data.roomCode).emit('cursor_moved', payload);
-    }
+    this.getBroadcastTarget(client, data.diagramId, data.roomCode).emit('cursor_moved', payload);
   }
 
   @SubscribeMessage('node_drag')
@@ -510,12 +509,7 @@ export class CollaborationGateway
       userId: data.userId,
     };
 
-    if (data.diagramId) {
-      client.to(`diagram_${data.diagramId}`).emit('node_dragged', payload);
-    }
-    if (data.roomCode) {
-      client.to(data.roomCode).emit('node_dragged', payload);
-    }
+    this.getBroadcastTarget(client, data.diagramId, data.roomCode).emit('node_dragged', payload);
   }
 
   @SubscribeMessage('diagram_sync')
@@ -542,12 +536,7 @@ export class CollaborationGateway
       diagramType: data.diagramType,
     };
 
-    if (data.diagramId) {
-      client.to(`diagram_${data.diagramId}`).emit('diagram_synced', payload);
-    }
-    if (data.roomCode) {
-      client.to(data.roomCode).emit('diagram_synced', payload);
-    }
+    this.getBroadcastTarget(client, data.diagramId, data.roomCode).emit('diagram_synced', payload);
 
     // Auto-guardado en base de datos en tiempo real (Google Docs style)
     if (data.diagramId && data.nodes) {
@@ -736,10 +725,7 @@ export class CollaborationGateway
         savedAt: new Date().toISOString(),
       };
 
-      if (pending.roomCode) {
-        this.server.to(pending.roomCode).emit('diagram_saved', savePayload);
-      }
-      this.server.to(`diagram_${diagramId}`).emit('diagram_saved', savePayload);
+      this.getServerBroadcastTarget(diagramId, pending.roomCode).emit('diagram_saved', savePayload);
     } catch (err) {
       this.logger.error(`[AutoSave] Error al auto-guardar diagrama ${diagramId}: ${err}`);
     }
@@ -792,12 +778,7 @@ export class CollaborationGateway
       timestamp: new Date().toISOString(),
     };
 
-    if (data.diagramId) {
-      this.server.to(`diagram_${data.diagramId}`).emit('chat_message_received', payload);
-    }
-    if (data.roomCode) {
-      this.server.to(data.roomCode).emit('chat_message_received', payload);
-    }
+    this.getServerBroadcastTarget(data.diagramId, data.roomCode).emit('chat_message_received', payload);
   }
 
   /**
