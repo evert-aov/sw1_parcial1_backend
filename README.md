@@ -44,9 +44,16 @@ Servicio backend de alto rendimiento desarrollado con **NestJS**, **TypeORM**, *
 
 * **Autenticación & Autorización Segura**: JWT con Bcrypt, guardias globales y decorador `@Public()` para rutas públicas. Soporte para IDs polimórficos (`Long`, `Integer`, `UUID`, `String`) en los tokens y claims.
 * **Persistencia Relacional Avanzada**: Esquema relacional en PostgreSQL mapeando el Abstract Syntax Tree (AST) de clases y nodos UML (nodos, atributos, métodos, tipos de datos, multiplicidades, estereotipos y relaciones).
-* **Colaboración en Tiempo Real (WebSockets)**: Sincronización multiusuario por salas con Socket.io (cursores remotos, arrastre de nodos, bloqueo concurrente `lock_node` y chat integrado en el módulo de proyectos).
+* **Colaboración en Tiempo Real de Alto Rendimiento (WebSockets)**:
+  * Sincronización multiusuario por salas con **Socket.io** (cursores remotos, arrastre de nodos en vivo, bloqueo concurrente `lock_node` y chat integrado).
+  * **Deduplicación de Broadcasts (`getBroadcastTarget` & `getServerBroadcastTarget`)**: Optimización de tráfico de red y consumo de memoria RAM/CPU en el servidor, encadenando selectores de destino para evitar envíos duplicados a clientes suscritos simultáneamente a la sala del proyecto y al canal del diagrama.
+  * Persistencia en tiempo real de propiedades cromáticas personalizadas de nodos (`color`, `backgroundColor`, `borderColor`).
 * **Asistente de Inteligencia Artificial Híbrido Multidiagrama (Local & Cloud)**:
-  * **Prompts de Sistema Especializados por Diagrama**:
+  * **Arquitectura Desacoplada de Servicios**:
+    * `AiAssistantService`: Orquestador central y selector dinámico de proveedor (`AI_PROVIDER`).
+    * `AiAstMutationService`: Deserialización, validación semántica transaccional y aplicación atómica de mutaciones al AST.
+    * `AiLayoutCalculatorService`: Cálculo algorítmico de distribución geométrica sin solapamiento para nuevos nodos.
+  * **Prompts de Sistema Especializados por Diagrama (`uml-system-instructions.ts`)**:
     * `UML_CLASS_SYSTEM_INSTRUCTION`: Generación y mutación de clases, herencias, interfaces y miembros tipados.
     * `UML_USE_CASE_SYSTEM_INSTRUCTION`: Modelado de actores y casos de uso con relaciones `«include»` y `«extend»`.
     * `UML_SEQUENCE_SYSTEM_INSTRUCTION`: Generación de interacciones temporales, participantes y mensajes numerados.
@@ -55,7 +62,6 @@ Servicio backend de alto rendimiento desarrollado con **NestJS**, **TypeORM**, *
     * `UML_DEPLOYMENT_SYSTEM_INSTRUCTION`: Generación de topologías de nube (AWS, GCP, on-premise), servidores, contenedores y bases de datos con nodos 3D y entornos de ejecución.
   * **Inferencia Local Soberana con Ollama (`qwen2.5:3b`)**: Ejecución de comandos de lenguaje natural para mutación estructural en caliente del diagrama mediante un servidor Ollama local (`http://localhost:11434`), garantizando privacidad absoluta sin salida de datos a la red externa.
   * **Cloud Multimodal de Respaldo con Google Gemini (`gemini-2.5-flash`)**: Análisis de visión artificial (Webcam / Bocetos) para digitalizar diagramas dibujados a mano y fallback cloud vía Google Cloud Vertex AI / Google AI Studio.
-  * Selector dinámico de proveedor mediante variable de entorno `AI_PROVIDER` (`ollama` o `vertex`).
 * **Generador de Código Fullstack Automatizado**:
   * **Spring Boot 3+ (Java 17/21)**: Arquitectura en capas limpia con servicios directos (`@Service`), entidades JPA con relaciones (`@OneToMany`, `@ManyToOne`, `@ManyToMany`), repositorios `JpaRepository`, DTOs y Mappers, controladores REST, scripts Flyway (`V1__create_tables.sql`) con soporte automático para claves primarias `BIGSERIAL` y `UUID` nativo (`pgcrypto`), configuración dual de Docker Compose (desarrollo local y despliegue autónomo con PostgreSQL 18).
   * **Flutter Móvil (Dart)**: Clean Architecture en capas (Data, Domain, Presentation), gestión de estado reactiva con **BLoC**, persistencia de sesión segura en `TokenStorageService`, pantalla de perfil con visualización del usuario conectado, y **Asistente IA On-Device Autónomo** que descarga automáticamente el modelo **Qwen 2.5 GGUF** (`qwen2.5-0.5b-instruct-q4_k_m.gguf` desde Hugging Face) ejecutando inferencia local vía `llama.cpp` en el propio dispositivo sin depender de servidores externos, complementado con un procesador semántico nativo para comandos CRUD y dictado por voz Speech-to-Text.
@@ -261,7 +267,7 @@ backend/
 │       │   ├── prompts/           # Prompts de sistema desacoplados y modularizados por diagrama
 │       │   │   └── uml-system-instructions.ts # Instrucciones semánticas para los 9 tipos de diagramas
 │       │   ├── controllers/
-│       │   └── services/          # AiAssistantService con selector dinámico de modelo
+│       │   └── services/          # AiAssistantService, AiAstMutationService y AiLayoutCalculatorService
 │       ├── auth/                  # JWT auth, contraseñas BCrypt, soporte ID polimórfico
 │       ├── code-generator/        # Generador Spring Boot 3, Flutter móvil y XMI 2.1
 │       │   ├── templates/         # Plantillas Mustache para Java y Dart
@@ -280,6 +286,6 @@ backend/
 * `npm run start:dev`: Inicia el servidor en modo desarrollo (`watch mode`).
 * `npm run build`: Compila la aplicación a JavaScript en `dist/`.
 * `npm run start:prod`: Ejecuta el build de producción desde `dist/main.js`.
-* `npm run test`: Ejecuta los tests unitarios con Jest.
+* `npm run test`: Ejecuta los tests unitarios con Jest (22 test suites, 191 tests pasando).
 * `npm run lint`: Ejecuta el linter ultrarrápido con Oxlint.
 * `npm run format`: Formatea el código con Prettier.

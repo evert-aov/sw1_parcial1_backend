@@ -67,3 +67,28 @@ Para prevenir que dos usuarios modifiquen el mismo nodo o clase simultáneamente
 Ubicado en [`backend/src/modules/projects/services/yjs-sync.service.ts`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/projects/services/yjs-sync.service.ts):
 - Proporciona soporte para estructuras de datos libres de conflictos (**CRDT - Conflict-free Replicated Data Types**) para diagramas de alta concurrencia.
 - Aplica actualizaciones delta incrementales (`Y.applyUpdate`) garantizando convergencia matemática eventual sin importar el orden de llegada de los paquetes de red.
+
+---
+
+## 6. Optimización de Tráfico y Deduplicación de Broadcasts
+
+Para mitigar consumos desproporcionados de CPU y memoria RAM con múltiples usuarios concurrentes conectados al mismo proyecto y diagrama:
+
+1. **Prevención de Envíos Duplicados**:
+   - Cuando un cliente se unía a la sala del proyecto (`roomCode`) y al canal del diagrama (`diagram_${diagramId}`), las emisiones emitían dos veces hacia el mismo socket destinatario (`cursor_moved`, `node_dragged`, `diagram_synced`, `node_locked`, `node_unlocked`, `chat_message_received`).
+   - Esto provocaba una avalancha de eventos duplicados ($2 \times N$ mensajes) ante movimientos rápidos de cursor o arrastre continuo de nodos.
+
+2. **Selectores de Emisión Deduplicados**:
+   - En [`CollaborationGateway`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/projects/gateways/collaboration.gateway.ts), se implementaron los métodos `getBroadcastTarget` y `getServerBroadcastTarget`:
+     ```typescript
+     private getBroadcastTarget(client: Socket, diagramId?: string, roomCode?: string) {
+       if (diagramId && roomCode) {
+         return client.to(`diagram_${diagramId}`).to(roomCode);
+       }
+       if (diagramId) return client.to(`diagram_${diagramId}`);
+       if (roomCode) return client.to(roomCode);
+       return client.broadcast;
+     }
+     ```
+   - Al encadenar `.to(diagram).to(roomCode)` en una única llamada de Socket.IO, el motor de transporte unifica internamente los sockets destinatarios deduplicando el set de entrega, asegurando que cada cliente reciba exactamente un mensaje por evento y liberando la carga en el bucle de eventos (*Event Loop*) del servidor.
+

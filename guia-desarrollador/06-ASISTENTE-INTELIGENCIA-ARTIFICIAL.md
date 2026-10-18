@@ -1,21 +1,31 @@
-# 06 - Asistente de Inteligencia Artificial (Google Gemini 2.0)
+# 06 - Asistente de Inteligencia Artificial Híbrido (Ollama & Google Gemini)
 
 ## 1. Visión General
-El módulo [`backend/src/modules/ai-assistant/`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/ai-assistant/) integra capacidades cognitivas avanzadas de modelado de software mediante la API oficial de **Google Gemini** (`@google/genai`).
+El módulo [`backend/src/modules/ai-assistant/`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/ai-assistant/) implementa un motor cognitivo híbrido para modelado visual de software, soportando tanto inferencia local soberana (**Ollama**) como procesamiento cloud multimodal (**Google Gemini / Vertex AI**).
 
-Soporta dos modalidades de interacción:
-1. **Generación por Lenguaje Natural (Texto)**: Describe requisitos de software o historias de usuario y el asistente genera la arquitectura y el diagrama UML completo.
-2. **Visión Computacional y Reconocimiento de Bocetos (Multimodal)**: Captura fotos de pizarras o diagramas dibujados a mano alzada en papel mediante la cámara web o subida de imagen, reconociendo clases, atributos, métodos y asociaciones para reconstruirlos en nodos digitales en el lienzo.
+Soporta dos modalidades de interacción principales:
+1. **Generación y Mutación en Lenguaje Natural (Texto)**: Procesa instrucciones para crear o modificar diagramas UML existentes (añadir entidades, atributos tipados, métodos y relaciones).
+2. **Visión Computacional y Reconocimiento de Bocetos (Multimodal)**: Captura fotos de pizarras o bocetos a mano alzada mediante cámara web o subida de imagen, abstrayendo clases, atributos, métodos y asociaciones en nodos digitales del lienzo.
 
 ---
 
-## 2. Configuración y Cliente Gemini
+## 2. Arquitectura de Servicios Especializados
 
-Implementado en [`AiAssistantService`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/ai-assistant/services/ai-assistant.service.ts):
-- Se inicializa con la variable de entorno `GEMINI_API_KEY`.
-- Utiliza los modelos de última generación:
-  - **`gemini-2.0-flash`**: Optimizado para baja latencia en respuestas conversacionales y sugerencias de atributos.
-  - **`gemini-1.5-pro`** (o equivalente): Usado para análisis arquitectónicos profundos y reconocimiento de visión computacional complejo.
+El subsistema está desacoplado en tres servicios de alta cohesión:
+
+1. **`AiAssistantService`**:
+   - Orquestador central. Gestiona el enrutamiento según la variable `AI_PROVIDER` (`ollama` o `vertex`), controla timeouts, logs de auditoría y fallback de contingencia.
+   - **Inferencia Local (Ollama)**: Conecta con un servidor Ollama (`http://localhost:11434`) ejecutando `qwen2.5:3b` para mutaciones estructurales sin salida de datos a la red externa.
+   - **Cloud Multimodal (Google Gemini / Vertex AI)**: Utiliza `gemini-2.5-flash` para visión computacional y análisis semántico de alta complejidad.
+
+2. **`AiAstMutationService`**:
+   - Responsable exclusivo de la deserialización, validación semántica de esquemas JSON y aplicación atómica de mutaciones sobre el AST (`UmlNodeAst[]` y `UmlConnectionAst[]`).
+   - Evita corrupciones en el diagrama asegurando que los identificadores de nodos y conexiones sean consistentes antes de persistir.
+
+3. **`AiLayoutCalculatorService`**:
+   - Motor geométrico de distribución espacial.
+   - Calcula coordenadas `(x, y)` inteligentes para nuevos nodos y clases creados por el asistente, evitando solapamientos y preservando la legibilidad visual del lienzo.
+
 
 ---
 
