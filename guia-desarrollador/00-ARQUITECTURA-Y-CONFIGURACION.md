@@ -5,7 +5,7 @@ El backend es una API RESTful y Gateway WebSocket en tiempo real construida con 
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                       CLIENTES (Angular 19 / Electron)                      │
+│                       CLIENTES (Angular 22 / Electron)                      │
 └───────────────────────┬─────────────────────────────┬───────────────────────┘
                         │ HTTP REST (JSON)            │ WebSockets (Socket.IO)
                         ▼                             ▼
