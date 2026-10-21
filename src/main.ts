@@ -27,7 +27,10 @@ async function bootstrap() {
       if (!origin || isOriginAllowed(origin)) {
         return callback(null, true);
       }
-      return callback(new Error(`Bloqueado por CORS: Origen '${origin}' no autorizado`), false);
+      return callback(
+        new Error(`Bloqueado por CORS: Origen '${origin}' no autorizado`),
+        false,
+      );
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -73,7 +76,9 @@ async function bootstrap() {
   const port = process.env.PORT || 4000;
   await app.listen(port, '0.0.0.0');
   logger.log(`🚀 Servidor ejecutándose en: http://localhost:${port}/api`);
-  logger.log(`📚 Documentación Swagger disponible en: http://localhost:${port}/api/docs`);
+  logger.log(
+    `📚 Documentación Swagger disponible en: http://localhost:${port}/api/docs`,
+  );
 }
 bootstrap().catch((err) => {
   const logger = new Logger('Bootstrap');

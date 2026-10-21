@@ -592,11 +592,16 @@ export class CollaborationGateway
         if (!nodeColor || (nodeColor === '#FFFDDD' && ['device', 'executionEnvironment', 'component', 'node', 'boundary_box', 'boundary', 'control', 'entity', 'lifeline'].includes(nodeType))) {
           nodeColor = defaultColor;
         }
+        const rawPosX = n.position?.x ?? n.positionX ?? 0;
+        const rawPosY = n.position?.y ?? n.positionY ?? 0;
+        const parsedX = Number(rawPosX);
+        const parsedY = Number(rawPosY);
+
         return {
           id: String(n.id),
           name: n.name && String(n.name).trim() ? String(n.name) : (n.isAnchor ? 'Anchor' : (diagramType === 'sequence' ? (nodeType === 'actor' ? 'actor_1' : 'lifeline_1') : 'ClassName')),
-          positionX: Number(n.position?.x ?? n.positionX ?? 0),
-          positionY: Number(n.position?.y ?? n.positionY ?? 0),
+          positionX: Number.isFinite(parsedX) ? Math.round(parsedX) : 0,
+          positionY: Number.isFinite(parsedY) ? Math.round(parsedY) : 0,
           width: Number(n.width ?? (n.isAnchor ? 0 : (nodeType === 'lifeline' ? 140 : 220))),
           height: n.height ? Number(n.height) : (nodeType === 'lifeline' ? 48 : null),
           color: nodeColor,

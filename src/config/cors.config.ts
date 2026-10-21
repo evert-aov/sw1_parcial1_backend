@@ -3,7 +3,11 @@
  */
 
 export function getAllowedCorsOrigins(): string[] {
-  const envOrigins = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || '')
+  const envOrigins = (
+    process.env.CORS_ORIGINS ||
+    process.env.FRONTEND_URL ||
+    ''
+  )
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
