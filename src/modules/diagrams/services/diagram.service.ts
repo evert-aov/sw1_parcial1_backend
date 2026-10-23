@@ -1,5 +1,7 @@
+import { DiagramProposalReceipt } from '../entities/diagram-proposal-receipt.entity';
 import {
   Injectable,
+  ConflictException,
   NotFoundException,
   ForbiddenException,
   Logger,
@@ -104,7 +106,8 @@ export class DiagramService {
     return DiagramResponseDto.fromEntity(updated!);
   }
 
-  async saveAst(id: string, astDto: SaveDiagramAstDto, userId?: string): Promise<DiagramResponseDto> {
+  /** Guarda el AST; las propuestas requieren revisión vigente y recibo atómico de aplicación. */
+  async saveAst(id: string, astDto: SaveDiagramAstDto, userId?: string, proposal?: { expectedRevision: string; proposalId: string }): Promise<DiagramResponseDto> {
     const diagram = await this.diagramRepository.findById(id);
     if (!diagram) {
       throw new NotFoundException('Diagrama no encontrado');
@@ -119,6 +122,21 @@ export class DiagramService {
       try {
         await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`diagram_${id}`]);
       } catch (_) {}
+
+      if (proposal) {
+        const receipt = await manager.findOneBy(DiagramProposalReceipt, { proposalId: proposal.proposalId });
+        if (receipt) {
+          if (receipt.diagramId !== id) throw new ConflictException('Proposal belongs to another diagram');
+          return;
+        }
+        const current = await manager.findOneBy(Diagram, { id });
+        if (!current || current.updatedAt.toISOString() !== proposal.expectedRevision) {
+          throw new ConflictException('Diagram has changed since this proposal was generated');
+        }
+        await manager.save(DiagramProposalReceipt, {
+          proposalId: proposal.proposalId, diagramId: id, userId, appliedAt: new Date(),
+        });
+      }
 
       // 1. Limpiar conexiones y nodos existentes del diagrama
       await manager.delete(UmlConnection, { diagramId: id });

@@ -401,59 +401,14 @@ export class CollaborationGateway
     this.getServerBroadcastTarget(data.diagramId, data.roomCode).emit('node_unlocked', broadcastPayload);
   }
 
-  // --- MÉTODOS PÚBLICOS DE BLOQUEO PARA COPILOT IA ---
-  lockNodeForAi(
-    diagramId: string,
-    roomCode: string | undefined,
-    nodeId: string,
-    userName = '✨ Copilot IA',
-    color = '#8B5CF6',
-  ): void {
-    try {
-      if (!this.server) return;
-      const lockKey = `${diagramId}_${nodeId}`;
-      const lockInfo: NodeLockInfo = {
-        nodeId,
-        userId: 'ai_copilot_vertex',
-        userName,
-        color,
-        diagramId,
-        lockedAt: Date.now(),
-      };
-      this.nodeLocks.set(lockKey, lockInfo);
-
-      const broadcastPayload = {
-        nodeId,
-        userId: 'ai_copilot_vertex',
-        userName,
-        color,
-      };
-
-      this.getServerBroadcastTarget(diagramId, roomCode).emit('node_locked', broadcastPayload);
-    } catch (e) {
-      this.logger.warn(`No se pudo bloquear nodo para IA: ${e}`);
-    }
+  /** Publica solo una invalidación; cada cliente recupera el AST con autorización HTTP. */
+  notifyDocumentChanged(diagramId: string): void {
+    this.server?.to(`diagram_${diagramId}`).emit('document_invalidated', { diagramId });
   }
 
-  unlockNodeForAi(
-    diagramId: string,
-    roomCode: string | undefined,
-    nodeId: string,
-  ): void {
-    try {
-      if (!this.server) return;
-      const lockKey = `${diagramId}_${nodeId}`;
-      this.nodeLocks.delete(lockKey);
-
-      const broadcastPayload = {
-        nodeId,
-        userId: 'ai_copilot_vertex',
-      };
-
-      this.getServerBroadcastTarget(diagramId, roomCode).emit('node_unlocked', broadcastPayload);
-    } catch (e) {
-      this.logger.warn(`No se pudo desbloquear nodo para IA: ${e}`);
-    }
+  /** Detecta ediciones activas ajenas antes de aceptar un reemplazo completo del documento. */
+  hasForeignNodeLocks(diagramId: string, userId: string): boolean {
+    return Array.from(this.nodeLocks.values()).some(lock => lock.diagramId === diagramId && lock.userId !== userId);
   }
 
   @SubscribeMessage('leave_room')
@@ -763,27 +718,6 @@ export class CollaborationGateway
     }, 1000);
 
     this.autoSaveTimers.set(diagramId, timer);
-  }
-
-  @SubscribeMessage('chat_message')
-  handleChatMessage(
-    @MessageBody()
-    data: {
-      diagramId?: string;
-      roomCode?: string;
-      userId: string;
-      userName: string;
-      message: string;
-    },
-  ): void {
-    const payload = {
-      userId: data.userId,
-      userName: data.userName,
-      message: data.message,
-      timestamp: new Date().toISOString(),
-    };
-
-    this.getServerBroadcastTarget(data.diagramId, data.roomCode).emit('chat_message_received', payload);
   }
 
   /**

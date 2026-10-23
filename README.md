@@ -1,8 +1,8 @@
 # 🚀 UML/ER Studio - Backend API
 
-Servicio backend de alto rendimiento desarrollado con **NestJS**, **TypeORM**, **PostgreSQL** y **Socket.io**. Proporciona la infraestructura REST y en tiempo real para el modelado colaborativo de **9 tipos de diagramas UML** (Clases, Casos de Uso, Secuencia, Comunicación, Paquetes, Análisis de Clases BCE, Capas Arquitectónicas, Componentes y Despliegue), soporte extensible para **estereotipos UML**, integración con modelos de lenguaje multimodal (**Google Gemini** y **Ollama**), interoperabilidad con suites CASE tradicionales (**Enterprise Architect XMI 2.1**) y compilación automática de diagramas a código fuente fullstack (**Spring Boot 3 + PostgreSQL** y **Flutter**).
+Servicio backend de alto rendimiento desarrollado con **NestJS 12**, **TypeORM**, **PostgreSQL** y **Socket.io**. Proporciona la infraestructura REST y en tiempo real para el modelado colaborativo de **9 tipos de diagramas UML** (Clases, Casos de Uso, Secuencia, Comunicación, Paquetes, Análisis de Clases BCE, Capas Arquitectónicas, Componentes y Despliegue), soporte extensible para **estereotipos UML**, puente HTTP al microservicio **FastAPI**, que concentra conversación y modelos (**Vertex/Gemini** y **Ollama Qwen2.5-Coder 14B**), interoperabilidad con suites CASE tradicionales (**Enterprise Architect XMI 2.1**) y compilación automática de diagramas a código fuente fullstack (**Spring Boot 3 + PostgreSQL** y **Flutter**).
 
-> 📘 **Documentación Oficial para Desarrolladores**: Para consultar la arquitectura técnica detallada, base de datos, websockets, persistencia AST y generación de código, revisa la [**Guía Integral del Desarrollador del Backend**](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/guia-desarrollador/README.md).
+> 📘 **Documentación Oficial para Desarrolladores**: Para consultar la arquitectura técnica detallada, base de datos, websockets, persistencia AST y generación de código, revisa la [**Guía Integral del Desarrollador del Backend**](guia-desarrollador/README.md).
 
 ---
 
@@ -42,26 +42,18 @@ Servicio backend de alto rendimiento desarrollado con **NestJS**, **TypeORM**, *
   * Catálogo de estereotipos estándar soportados: `class`, `entity`, `control`, `view`, `implementation`, `process`, `realization`, `service`, `specification`, `subsystem`, `node`, `device`, `executionEnvironment`, con soporte adicional para cualquier estereotipo personalizado del usuario (`«mi_estereotipo»`).
   * Sincronización en tiempo real vía WebSocket Gateway de los estereotipos de nodos y conexiones.
 
-* **Autenticación & Autorización Segura**: JWT con Bcrypt, guardias globales y decorador `@Public()` para rutas públicas. Soporte para IDs polimórficos (`Long`, `Integer`, `UUID`, `String`) en los tokens y claims.
+* **Autenticación & Autorización Segura**: JWT con Bcrypt, guardias globales y decorador `@Public()` para rutas públicas.
 * **Persistencia Relacional Avanzada**: Esquema relacional en PostgreSQL mapeando el Abstract Syntax Tree (AST) de clases y nodos UML (nodos, atributos, métodos, tipos de datos, multiplicidades, estereotipos y relaciones).
 * **Colaboración en Tiempo Real de Alto Rendimiento (WebSockets)**:
   * Sincronización multiusuario por salas con **Socket.io** (cursores remotos, arrastre de nodos en vivo, bloqueo concurrente `lock_node` y chat integrado).
   * **Deduplicación de Broadcasts (`getBroadcastTarget` & `getServerBroadcastTarget`)**: Optimización de tráfico de red y consumo de memoria RAM/CPU en el servidor, encadenando selectores de destino para evitar envíos duplicados a clientes suscritos simultáneamente a la sala del proyecto y al canal del diagrama.
   * Persistencia en tiempo real de propiedades cromáticas personalizadas de nodos (`color`, `backgroundColor`, `borderColor`).
-* **Asistente de Inteligencia Artificial Híbrido Multidiagrama (Local & Cloud)**:
-  * **Arquitectura Desacoplada de Servicios**:
-    * `AiAssistantService`: Orquestador central y selector dinámico de proveedor (`AI_PROVIDER`).
-    * `AiAstMutationService`: Deserialización, validación semántica transaccional y aplicación atómica de mutaciones al AST.
-    * `AiLayoutCalculatorService`: Cálculo algorítmico de distribución geométrica sin solapamiento para nuevos nodos.
-  * **Prompts de Sistema Especializados por Diagrama (`uml-system-instructions.ts`)**:
-    * `UML_CLASS_SYSTEM_INSTRUCTION`: Generación y mutación de clases, herencias, interfaces y miembros tipados.
-    * `UML_USE_CASE_SYSTEM_INSTRUCTION`: Modelado de actores y casos de uso con relaciones `«include»` y `«extend»`.
-    * `UML_SEQUENCE_SYSTEM_INSTRUCTION`: Generación de interacciones temporales, participantes y mensajes numerados.
-    * `UML_COMMUNICATION_SYSTEM_INSTRUCTION`: Creación de redes de comunicación entre objetos y mensajes secuenciales.
-    * `UML_COMPONENT_SYSTEM_INSTRUCTION`: Generación asistida de subsistemas, servicios y componentes con relaciones de ensamble y dependencias.
-    * `UML_DEPLOYMENT_SYSTEM_INSTRUCTION`: Generación de topologías de nube (AWS, GCP, on-premise), servidores, contenedores y bases de datos con nodos 3D y entornos de ejecución.
-  * **Inferencia Local Soberana con Ollama (`qwen2.5:3b`)**: Ejecución de comandos de lenguaje natural para mutación estructural en caliente del diagrama mediante un servidor Ollama local (`http://localhost:11434`), garantizando privacidad absoluta sin salida de datos a la red externa.
-  * **Cloud Multimodal de Respaldo con Google Gemini (`gemini-2.5-flash`)**: Análisis de visión artificial (Webcam / Bocetos) para digitalizar diagramas dibujados a mano y fallback cloud vía Google Cloud Vertex AI / Google AI Studio.
+* **Chat grupal con IA mediante FastAPI**:
+  * `ConversationService` valida identidad, permisos y propuestas; `AiServiceClient` comunica con FastAPI.
+  * FastAPI mantiene historial en MongoDB y ejecuta Qwen2.5-Coder 14B o Google Vertex/Gemini.
+  * Proveedores, modelos y credenciales pertenecen a `ia/.env`; NestJS solo configura el puente interno.
+  * Las propuestas se revisan y aplican explícitamente, con revisión y recibo transaccional.
+  * Ver [configuración y operación del chat](docs/CHAT-GRUPAL.md).
 * **Generador de Código Fullstack Automatizado**:
   * **Spring Boot 3+ (Java 17/21)**: Arquitectura en capas limpia con servicios directos (`@Service`), entidades JPA con relaciones (`@OneToMany`, `@ManyToOne`, `@ManyToMany`), repositorios `JpaRepository`, DTOs y Mappers, controladores REST, scripts Flyway (`V1__create_tables.sql`) con soporte automático para claves primarias `BIGSERIAL` y `UUID` nativo (`pgcrypto`), configuración dual de Docker Compose (desarrollo local y despliegue autónomo con PostgreSQL 18).
   * **Flutter Móvil (Dart)**: Clean Architecture en capas (Data, Domain, Presentation), gestión de estado reactiva con **BLoC**, persistencia de sesión segura en `TokenStorageService`, pantalla de perfil con visualización del usuario conectado, y **Asistente IA On-Device Autónomo** que descarga automáticamente el modelo **Qwen 2.5 GGUF** (`qwen2.5-0.5b-instruct-q4_k_m.gguf` desde Hugging Face) ejecutando inferencia local vía `llama.cpp` en el propio dispositivo sin depender de servidores externos, complementado con un procesador semántico nativo para comandos CRUD y dictado por voz Speech-to-Text.
@@ -115,31 +107,20 @@ Servicio backend de alto rendimiento desarrollado con **NestJS**, **TypeORM**, *
 
 ## 🏛 Arquitectura del Sistema
 
-El backend está diseñado bajo una arquitectura modular y limpia en 5 capas:
+El backend organiza controladores, servicios y persistencia por dominio. FastAPI ejecuta
+la IA y mantiene su propia base MongoDB; NestJS conserva permisos y escritura del documento.
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                    API Gateway & WebSockets                 │
-│         - REST Controllers (Pipes de Validación & Swagger)  │
-│         - Socket.io Gateways (Salas de Colaboración en vivo)│
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-┌──────────────────────────────▼──────────────────────────────┐
-│                      Capa de Servicios                      │
-│     - Lógica de Negocio      - Orquestador Gemini & Ollama  │
-│     - Parser AST / XMI 2.1   - Generadores Spring & Flutter │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-┌──────────────────────────────▼──────────────────────────────┐
-│                    Capa de Repositorios                     │
-│               - TypeORM Custom Repositories                 │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-┌──────────────────────────────▼──────────────────────────────┐
-│                   Persistencia & Base de Datos              │
-│               - PostgreSQL (Entidades Relacionales)         │
-└─────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+  Frontend[Angular 22] -->|REST y Socket.IO| Backend[NestJS 12]
+  Backend --> SQL[(PostgreSQL)]
+  Backend -->|HTTP interno| AI[FastAPI]
+  AI --> Mongo[(MongoDB)]
+  AI --> Models[Ollama / Vertex / Gemini]
 ```
+
+La autenticación REST no se extiende automáticamente a Socket.IO. Consultar las
+[limitaciones actuales del gateway](guia-desarrollador/03-PROYECTOS-Y-COLABORACION-TIEMPO-REAL.md).
 
 ---
 
@@ -149,17 +130,17 @@ Ubicados en `src/modules/`:
 
 | Módulo | Descripción |
 | :--- | :--- |
-| **`auth/`** | Registro, login, emisión de tokens JWT, hashing con Bcrypt, soporte para IDs polimórficos (`Long`, `UUID`, etc.) y gestión de perfiles. |
-| **`projects/`** | Administración de proyectos colaborativos, control de miembros y roles (`OWNER`, `EDITOR`, `VIEWER`), junto con el **WebSocket Gateway de Colaboración** (`/collaboration`) para cursores en vivo, bloqueo de nodos (`NodeLock`) y chat de sala. |
+| **`auth/`** | Registro, login, emisión de tokens JWT, hashing con Bcrypt y gestión de perfiles. |
+| **`projects/`** | Administración de proyectos colaborativos, control de miembros y roles (`OWNER`, `EDITOR`, `VIEWER`), junto con el **WebSocket Gateway de Colaboración** (`/collaboration`) para cursores en vivo, bloqueo de nodos (`NodeLock`) y sincronización del documento. El chat se integra mediante `conversations/`. |
 | **`diagrams/`** | CRUD optimizado y sincronización en tiempo real del AST para los **9 tipos de diagramas UML**, con soporte completo para estereotipos de nodos (`stereotype`), atributos tipados, operaciones, relaciones y multiplicidades. |
-| **`ai-assistant/`** | Orquestador de IA multimodal y conversacional con prompts especializados por tipo de diagrama (Clases, Secuencia, Componentes, Despliegue, etc.) para análisis de imágenes de bocetos y mutación semántica del AST en lenguaje natural. |
+| **`conversations/`** | Autorización del chat, puente HTTP FastAPI, validación y aplicación idempotente de propuestas UML. |
 | **`code-generator/`** | Generación de arquitecturas completas en Spring Boot 3 y Flutter Móvil, empaquetado en ZIP, almacenamiento en Amazon S3 (URLs prefirmadas) y conversión bidireccional XMI 2.1 con Enterprise Architect. |
 
 ---
 
 ## 📋 Requisitos Previos
 
-* **Node.js**: Versión `20.x` o `22.x` recomendada.
+* **Node.js**: Comprobar los engines instalados; TypeORM 1.1.0 exige `^20.19.0 || ^22.13.0 || >=24.11.0`. Si se comparte runtime con Angular 22, respetar también sus requisitos más restrictivos.
 * **npm**: Versión `10.x` o superior.
 * **PostgreSQL**: Versión `15` o `16+` en ejecución.
 
@@ -190,17 +171,7 @@ DB_LOGGING=false
 JWT_SECRET=super_secret_jwt_key_change_in_production
 JWT_EXPIRES_IN=7d
 
-# Proveedor de Inteligencia Artificial ('ollama' para Qwen local, 'vertex' para Google Cloud Gemini)
-AI_PROVIDER=ollama
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=qwen2.5:3b
-OLLAMA_TIMEOUT_MS=120000
 
-# Proveedor Cloud de Respaldo / Multimodal (Google Cloud Vertex AI)
-GCP_PROJECT_ID=tu_gcp_project_id
-GCP_LOCATION=us-central1
-GEMINI_MODEL=gemini-2.5-flash
-GEMINI_API_KEY=tu_api_key_de_google_ai_studio
 
 # Almacenamiento en la Nube (Amazon S3)
 AWS_REGION=us-east-1
@@ -263,12 +234,8 @@ backend/
 │   │   └── interceptors/
 │   ├── config/                    # Configuraciones (database.config.ts, jwt.config.ts)
 │   └── modules/                   # Módulos del dominio
-│       ├── ai-assistant/          # Copilot Google Gemini & Ollama (texto y visión)
-│       │   ├── prompts/           # Prompts de sistema desacoplados y modularizados por diagrama
-│       │   │   └── uml-system-instructions.ts # Instrucciones semánticas para los 9 tipos de diagramas
-│       │   ├── controllers/
-│       │   └── services/          # AiAssistantService, AiAstMutationService y AiLayoutCalculatorService
-│       ├── auth/                  # JWT auth, contraseñas BCrypt, soporte ID polimórfico
+│       ├── conversations/         # Puente FastAPI y aplicación de propuestas UML
+│       ├── auth/                  # JWT, contraseñas BCrypt y perfil
 │       ├── code-generator/        # Generador Spring Boot 3, Flutter móvil y XMI 2.1
 │       │   ├── templates/         # Plantillas Mustache para Java y Dart
 │       │   └── xmi/               # Conversor bidireccional Enterprise Architect
@@ -289,3 +256,15 @@ backend/
 * `npm run test`: Ejecuta los tests unitarios con Jest (22 test suites, 191 tests pasando).
 * `npm run lint`: Ejecuta el linter ultrarrápido con Oxlint.
 * `npm run format`: Formatea el código con Prettier.
+
+### Configuración del puente de conversación
+
+En `backend/.env`, definir `AI_SERVICE_URL` y `AI_SERVICE_TOKEN`. El token debe coincidir
+con el de FastAPI y no deriva de `JWT_SECRET`. Modelos, credenciales Google y conexión MongoDB
+se configuran exclusivamente en `ia/.env`; ver [README de FastAPI](../ia/README.md).
+
+## Guía del desarrollador
+
+La documentación vigente de arquitectura, persistencia, colaboración y puente FastAPI está en
+[guia-desarrollador/README.md](guia-desarrollador/README.md).
+Las reglas para agentes están en [AGENTS.md](AGENTS.md).

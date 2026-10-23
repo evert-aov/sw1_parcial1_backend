@@ -1,94 +1,74 @@
-# 03 - Proyectos y Colaboración en Tiempo Real
+# 03 — Proyectos y colaboración en tiempo real
 
-## 1. Visión General
-El subsistema de proyectos y colaboración está implementado en [`backend/src/modules/projects/`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/projects/). Combina dos canales de comunicación concurrentes:
-1. **API RESTful**: Para operaciones CRUD sobre proyectos, miembros e invitaciones.
-2. **Socket.IO Gateway (`CollaborationGateway`)**: Para sincronización en tiempo real, presencia multiusuario y exclusión mutua de elementos de diagramas.
+[Volver al índice](README.md)
 
----
+## Proyectos y participantes
 
-## 2. Gestión de Miembros y Roles
+`ProjectsModule` reúne proyecto, membresía, sesiones y gateway. Los controladores se encuentran en
+[src/modules/projects/controllers/](../src/modules/projects/controllers/).
 
-El acceso a proyectos utiliza un esquema de **Control de Acceso Basado en Roles (RBAC)** almacenado en la tabla `project_members`:
+| Recurso | Operaciones principales |
+| --- | --- |
+| `/api/projects` | Crear y listar proyectos accesibles. |
+| `/api/projects/:id` | Consultar, actualizar y eliminar según permisos. |
+| `/api/projects/:id/members` | Listar y agregar miembros. |
+| `/api/projects/:id/members/:userId` | Cambiar rol o retirar un miembro. |
+| `/api/collaboration/sessions/join` | Entrar o crear sesión de diagrama. |
+| `/api/collaboration/sessions/diagram/:diagramId` | Consultar sesión activa. |
 
-| Rol | Permisos |
-| :--- | :--- |
-| **`OWNER`** | Propietario del proyecto. Puede eliminar el proyecto, transferir la propiedad, invocar invitaciones, cambiar roles de miembros, crear/editar diagramas y generar código. |
-| **`EDITOR`** | Colaborador activo. Puede crear, editar y versionar diagramas, bloquear nodos y generar código fuente. No puede expulsar a otros miembros ni borrar el proyecto. |
-| **`VIEWER`** | Revisor en modo solo lectura. Puede visualizar diagramas en tiempo real y observar cursores/cambios de otros usuarios, pero no puede modificar nodos ni relaciones. |
+`YjsSyncService` gestiona sesiones y participantes persistidos. Su nombre no implica que
+todo el protocolo de edición sea una integración CRDT/Yjs: revisar el gateway y sus payloads
+antes de introducir formatos binarios o asumir resolución automática de conflictos.
 
----
+## Protocolo Socket.IO
 
-## 3. Arquitectura del Gateway de Colaboración (`CollaborationGateway`)
+[CollaborationGateway](../src/modules/projects/gateways/collaboration.gateway.ts) usa el namespace
+`/collaboration`. La sala principal es `diagram_${diagramId}`; puede existir además un código
+de sala. No usar salas `project_${projectId}` como contrato del editor.
 
-Ubicado en [`backend/src/modules/projects/gateways/collaboration.gateway.ts`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/projects/gateways/collaboration.gateway.ts).
+| Evento | Propósito |
+| --- | --- |
+| `join_room`, `leave_room` | Ciclo de participación en el diagrama. |
+| `cursor_move` | Posición del cursor compartida. |
+| `lock_node`, `unlock_node` | Exclusión de edición de nodos. |
+| `node_drag` | Movimiento colaborativo. |
+| `diagram_sync` | Entrada de cambios del documento. |
+| `diagram_synced` | Difusión del cambio aceptado. |
+| `diagram_saved` | Notificación de persistencia del autoguardado. |
+| `document_invalidated` | Solicitud de recarga tras aplicar una propuesta. |
 
-### 1. Sistema de Salas (Rooms)
-Cada proyecto conforma una sala aislada de Socket.IO identificada por `project_${projectId}`. Cuando un cliente se conecta, emite el evento `join_project`:
-- El Gateway verifica la validez del token JWT del cliente.
-- Consulta si el usuario es miembro del proyecto.
-- Si es válido, une el socket a la sala `project_${projectId}` y notifica a los demás colaboradores con `user_joined`.
+```mermaid
+sequenceDiagram
+  participant A as Editor A
+  participant G as Gateway
+  participant D as DiagramService
+  participant B as Editor B
+  A->>G: join_room con diagramId
+  G->>G: Crear o recuperar sesión
+  A->>G: lock_node / diagram_sync
+  G-->>B: Estado colaborativo
+  G->>D: Autoguardado del AST
+  G-->>A: diagram_saved
+  G-->>B: diagram_saved
+```
 
-### 2. Eventos WebSocket Bidireccionales
+El guard JWT de REST no autentica automáticamente el transporte Socket.IO. En el gateway
+actual, `join_room` valida el formato del diagrama, pero toma `userId` y `userName` del payload;
+no verifica un JWT en el handshake ni comprueba membresía al entrar. Los controladores REST de
+sesiones tienen guard JWT, pero delegan a un servicio que tampoco valida pertenencia al proyecto.
+Estas son limitaciones vigentes, no garantías de autorización. Vincular identidad autenticada y
+acceso por recurso en ambos caminos es trabajo pendiente; esta actualización documental no lo implementa.
 
-| Evento Cliente -> Servidor | Payload | Acción del Gateway | Evento Servidor -> Sala |
-| :--- | :--- | :--- | :--- |
-| `join_project` | `{ projectId, userId }` | Autentica, une a la sala y envía lista de usuarios activos | `user_joined` (notifica a los demás) |
-| `leave_project` | `{ projectId }` | Remueve el socket de la sala y libera bloqueos activos | `user_left` |
-| `cursor_move` | `{ projectId, x, y, userName, color }` | Retransmite la posición del puntero del usuario | `cursor_moved` (a los otros clientes) |
-| `node_moved` | `{ projectId, diagramId, nodeId, position }` | Actualiza temporalmente la posición del nodo en memoria y retransmite | `remote_node_moved` |
-| `node_lock` | `{ projectId, diagramId, nodeId }` | Intenta adquirir el bloqueo exclusivo en la base de datos | `node_locked` o `lock_rejected` |
-| `node_unlock` | `{ projectId, diagramId, nodeId }` | Libera el bloqueo del elemento | `node_unlocked` |
-| `diagram_operation`| `{ projectId, diagramId, operation }` | Retransmite creación, edición o eliminación de elementos | `remote_diagram_operation` |
+Los permisos del guardado del AST se comprueban en `DiagramService` cuando se proporciona
+usuario; la identidad declarada por un socket no equivale a identidad autenticada.
+Antes de capturar contexto o aplicar IA, `flushAutoSave(diagramId)` completa cambios pendientes.
+La aplicación se rechaza si existen bloqueos de otros usuarios.
 
----
+## Límites operativos
 
-## 4. Algoritmo de Exclusión Mutua (Node Locking)
+Los mapas de conexiones, bloqueos y autoguardados son estado del proceso. No asumir que
+varias instancias NestJS coordinan esos mapas por disponer de Socket.IO. Un despliegue horizontal
+necesita una estrategia explícita de coordinación y pruebas de concurrencia.
 
-Para prevenir que dos usuarios modifiquen el mismo nodo o clase simultáneamente (produciendo condiciones de carrera destructivas), el backend implementa **Exclusión Mutua Distribuida**:
-
-1. **Solicitud de Bloqueo (`lock_node`)**:
-   - El cliente envía la solicitud antes de abrir el modal de edición o arrastrar un nodo.
-   - El Gateway realiza una consulta atómica sobre la tabla `diagram_locks`:
-     ```sql
-     SELECT * FROM diagram_locks
-     WHERE diagram_id = $1 AND node_id = $2 AND expires_at > NOW();
-     ```
-   - Si no está bloqueado (o el bloqueo previo expiró), inserta el nuevo bloqueo con un TTL de **30 segundos** y emite `node_locked` con el nombre y color del usuario que posee el candado.
-   - Si ya está bloqueado por otro usuario, emite `lock_rejected` impidiendo la edición concurrente.
-
-2. **Liberación del Bloqueo (`unlock_node` / Desconexión)**:
-   - Cuando el usuario finaliza la edición o cierra el modal, se libera el bloqueo y se notifica con `node_unlocked`.
-   - Si la conexión WebSocket se cae inesperadamente, el hook `handleDisconnect()` del Gateway limpia automáticamente todos los bloqueos registrados para ese socket.
-
----
-
-## 5. Sincronización Yjs (`YjsSyncService`)
-Ubicado en [`backend/src/modules/projects/services/yjs-sync.service.ts`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/projects/services/yjs-sync.service.ts):
-- Proporciona soporte para estructuras de datos libres de conflictos (**CRDT - Conflict-free Replicated Data Types**) para diagramas de alta concurrencia.
-- Aplica actualizaciones delta incrementales (`Y.applyUpdate`) garantizando convergencia matemática eventual sin importar el orden de llegada de los paquetes de red.
-
----
-
-## 6. Optimización de Tráfico y Deduplicación de Broadcasts
-
-Para mitigar consumos desproporcionados de CPU y memoria RAM con múltiples usuarios concurrentes conectados al mismo proyecto y diagrama:
-
-1. **Prevención de Envíos Duplicados**:
-   - Cuando un cliente se unía a la sala del proyecto (`roomCode`) y al canal del diagrama (`diagram_${diagramId}`), las emisiones emitían dos veces hacia el mismo socket destinatario (`cursor_moved`, `node_dragged`, `diagram_synced`, `node_locked`, `node_unlocked`, `chat_message_received`).
-   - Esto provocaba una avalancha de eventos duplicados ($2 \times N$ mensajes) ante movimientos rápidos de cursor o arrastre continuo de nodos.
-
-2. **Selectores de Emisión Deduplicados**:
-   - En [`CollaborationGateway`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/projects/gateways/collaboration.gateway.ts), se implementaron los métodos `getBroadcastTarget` y `getServerBroadcastTarget`:
-     ```typescript
-     private getBroadcastTarget(client: Socket, diagramId?: string, roomCode?: string) {
-       if (diagramId && roomCode) {
-         return client.to(`diagram_${diagramId}`).to(roomCode);
-       }
-       if (diagramId) return client.to(`diagram_${diagramId}`);
-       if (roomCode) return client.to(roomCode);
-       return client.broadcast;
-     }
-     ```
-   - Al encadenar `.to(diagram).to(roomCode)` en una única llamada de Socket.IO, el motor de transporte unifica internamente los sockets destinatarios deduplicando el set de entrega, asegurando que cada cliente reciba exactamente un mensaje por evento y liberando la carga en el bucle de eventos (*Event Loop*) del servidor.
-
+El chat grupal actual se sincroniza mediante HTTP paginado hacia FastAPI. No añadir un segundo
+historial de chat a este gateway ni confundir la edición colaborativa con llamadas de audio.

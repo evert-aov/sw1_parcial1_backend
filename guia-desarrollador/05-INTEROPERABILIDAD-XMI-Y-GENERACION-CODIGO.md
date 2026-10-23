@@ -1,79 +1,66 @@
-# 05 - Interoperabilidad XMI y Generación de Código
+# 05 — Interoperabilidad XMI y generación de código
 
-## 1. Visión General
-El módulo [`backend/src/modules/code-generator/`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/code-generator/) es el motor de ingeniería de software del sistema. Cumple dos funciones fundamentales:
-1. **Interoperabilidad XMI 2.1 / UML 2.5**: Compatibilidad bidireccional estricta con herramientas CASE como **Enterprise Architect (Sparx Systems)**.
-2. **Generación Automática de Código**: Transformación del AST de diagramas de clases a proyectos ejecutables completos de **Spring Boot 3 (Java 17/21)** y aplicaciones **Flutter (Dart 3)**.
+[Volver al índice](README.md)
 
----
+`CodeGeneratorModule` transforma documentos autorizados en XMI y artefactos de código.
+Estas herramientas del backend se consumen desde capacidades del frontend; no requieren
+importar implementaciones de plug-ins Angular en NestJS.
 
-## 2. Subsistema XMI (XML Metadata Interchange)
+## XMI
 
-Implementado en:
-- [`XmiParserService`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/code-generator/services/xmi-parser.service.ts)
-- [`XmiExporterService`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/code-generator/services/xmi-exporter.service.ts)
-- [`XmiInteropService`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/code-generator/services/xmi-interop.service.ts)
+| Ruta | Operación |
+| --- | --- |
+| `GET /api/xmi/export/:diagramId` | Exportar el documento autorizado. |
+| `POST /api/xmi/import` | Interpretar y procesar el archivo según el DTO de importación. |
 
-### 1. Parser XMI 2.1
-- Analiza archivos XML exportados desde Enterprise Architect y otras herramientas UML.
-- Utiliza `fast-xml-parser` para procesar etiquetas jerárquicas:
-  - `<uml:Model>` y `<packagedElement xmi:type="uml:Class">`.
-  - Atributos (`<ownedAttribute>`), visibilidad (`public`, `private`, `protected`), tipos de datos y multiplicidades.
-  - Métodos y operaciones (`<ownedOperation>`) con parámetros de entrada y retorno.
-  - Relaciones: Generalización (`<generalization>`), Asociación (`<ownedAttribute association="...">`), Dependencia y Realización.
-- Convierte el árbol XML al AST canónico JSON del sistema (`DiagramAst`).
+Consultar [XmiController](../src/modules/code-generator/controllers/xmi.controller.ts),
+[XmiInteropService](../src/modules/code-generator/services/xmi-interop.service.ts),
+el parser y el exportador del mismo módulo.
+Los auxiliares de [services/xmi/](../src/modules/code-generator/services/xmi/) separan extracción,
+normalización, metadatos y geometría. Preservar IDs y relaciones al modificar el intercambio;
+verificar tanto el formato estándar como las extensiones existentes de Enterprise Architect.
 
-### 2. Exporter XMI 2.1
-- Convierte el AST JSON a un documento XML conforme a la especificación OMG XMI 2.1 con extensiones `xmi:Extension extender="Enterprise Architect"` para asegurar que al importar el archivo en Enterprise Architect, el diagrama se renderice con sus coordenadas espaciales, colores y estilos de líneas exactos.
+La exportación actual produce XMI 2.1 compatible con Enterprise Architect y bytes Windows-1252.
+La importación puede devolver el AST o persistirlo cuando se indica diagrama/proyecto según el DTO.
+`XmiInteropService` rechaza operaciones sobre un diagrama con dos o más participantes conectados;
+un `409` puede corresponder a esa restricción y no a un error de XML.
 
----
+## Código y artefactos
 
-## 3. Motor de Generación de Código con Mustache
+| Ruta | Operación |
+| --- | --- |
+| `POST /api/codegen/preview/:diagramId` | Obtener vista previa de la generación. |
+| `POST /api/codegen/download/:diagramId` | Descargar artefactos ZIP. |
+| `POST /api/codegen/s3-upload/:diagramId` | Publicar artefactos en almacenamiento configurado. |
+| `GET /api/codegen/s3-status` | Consultar disponibilidad de almacenamiento. |
 
-El sistema desacopla la lógica de negocio de la sintaxis del lenguaje destino mediante plantillas declarativas **Mustache**:
+[GenerateCodeRequestDto](../src/modules/code-generator/dtos/generate-code-request.dto.ts)
+contiene opciones del proyecto y plataforma: `spring-boot`, `flutter` o `all`.
+No confundir opciones del código generado con configuración del propio backend.
 
-```
-┌──────────────────┐
-│   AST Diagrama   │
-│ (Clases y Rels)  │
-└────────┬─────────┘
-         │
-         ▼
-┌──────────────────┐       ┌────────────────────────┐
-│ Context Builder  │──────>│ Plantillas Mustache    │
-│  (Data mapping)  │       │ (.mustache)            │
-└──────────────────┘       └───────────┬────────────┘
-                                       │
-                                       ▼
-                           ┌────────────────────────┐
-                           │ Generador de Proyecto  │
-                           │   (ZIP compresor)      │
-                           └────────────────────────┘
+```mermaid
+flowchart LR
+  API[Controlador y DTO] --> Service[CodeGeneratorService]
+  Service --> AST[Documento autorizado]
+  Service --> Spring[Motor Spring Boot]
+  Service --> Flutter[Motor Flutter]
+  Spring --> Templates[Plantillas Mustache]
+  Flutter --> Templates
+  Templates --> Output[Vista previa / ZIP / S3]
 ```
 
-### 1. Generador Spring Boot 3 (`SpringTemplateEngineService`)
-Genera una arquitectura limpia por capas:
-- **`Entity`**: Clases `@Entity` `@Table` con anotaciones JPA de Jakarta (`@Id`, `@GeneratedValue`, `@Column`, `@ManyToOne`, `@OneToMany`).
-- **`Repository`**: Interfaces que extienden `JpaRepository<T, ID>`.
-- **`Service`**: Servicios con lógica de negocio y `@Transactional`.
-- **`Controller`**: Controladores REST con `@RestController`, `@RequestMapping`, `@GetMapping`, `@PostMapping`, etc.
-- **`DTOs`**: Clases Request y Response inmutables.
-- **`pom.xml`**: Archivo de configuración Maven con dependencias de Spring Data JPA, PostgreSQL Driver, Lombok y Spring Web.
+Las plantillas viven en [templates/spring_boot/](../src/modules/code-generator/templates/spring_boot/)
+y [templates/flutter/](../src/modules/code-generator/templates/flutter/).
+Los motores preparan datos y los renderizadores producen archivos; mantener esa separación
+al agregar una plantilla. Las plantillas que generan integración IA para una aplicación Flutter
+no implementan el servicio de conversación de UML Studio.
 
-### 2. Generador Flutter (`FlutterTemplateEngineService`)
-Genera la arquitectura de cliente para móviles y escritorio:
-- **`Models`**: Clases Dart con métodos de serialización `fromJson()` y `toJson()`.
-- **`Services`**: Clientes HTTP asíncronos con manejo de estados.
-- **`Views / Pages`**: Pantallas con widgets de listado, formularios y detalle.
-- **`pubspec.yaml`**: Archivo de configuración de dependencias de Flutter.
+S3 es opcional y se configura mediante las variables AWS del backend.
+[S3StorageService](../src/modules/code-generator/services/s3-storage.service.ts) centraliza esa integración.
+No incluir credenciales reales en ejemplos, plantillas o ZIP de prueba.
 
----
+## Verificación
 
-## 4. Endpoints REST de Generación de Código
-
-| Método | Endpoint | Entrada | Salida |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/code-generator/xmi/parse` | Archivo XML (`multipart/form-data`) | AST en JSON listo para el lienzo |
-| `POST` | `/api/code-generator/xmi/export` | AST en JSON | Archivo XML XMI 2.1 descargable |
-| `POST` | `/api/code-generator/preview` | AST en JSON + opciones (`target: 'spring' \| 'flutter'`) | Árbol de archivos y vista previa de código en tiempo real |
-| `POST` | `/api/code-generator/download-zip` | AST en JSON + opciones | Archivo binario ZIP (`application/zip`) con el proyecto completo |
+Ejecutar los specs de controladores, motores, XMI y servicio, además de la suite completa.
+Probar preservación de relaciones e IDs y contenido relevante de archivos generados;
+una compilación exitosa del backend no demuestra que cada proyecto generado compile.

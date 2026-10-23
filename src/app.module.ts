@@ -1,3 +1,4 @@
+import { ConversationsModule } from './modules/conversations/conversations.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -8,7 +9,6 @@ import jwtConfig from './config/jwt.config';
 import { AuthModule } from './modules/auth/auth.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { DiagramsModule } from './modules/diagrams/diagrams.module';
-import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { CodeGeneratorModule } from './modules/code-generator/code-generator.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -28,7 +28,7 @@ import { AppService } from './app.service';
     AuthModule,
     ProjectsModule,
     DiagramsModule,
-    AiAssistantModule,
+    ConversationsModule,
     CodeGeneratorModule,
   ],
   controllers: [AppController],

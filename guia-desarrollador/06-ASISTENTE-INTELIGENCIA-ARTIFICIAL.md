@@ -1,56 +1,79 @@
-# 06 - Asistente de Inteligencia Artificial Híbrido (Ollama & Google Gemini)
+# 06 — Chat grupal y puente de inteligencia artificial
 
-## 1. Visión General
-El módulo [`backend/src/modules/ai-assistant/`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/ai-assistant/) implementa un motor cognitivo híbrido para modelado visual de software, soportando tanto inferencia local soberana (**Ollama**) como procesamiento cloud multimodal (**Google Gemini / Vertex AI**).
+[Volver al índice](README.md)
 
-Soporta dos modalidades de interacción principales:
-1. **Generación y Mutación en Lenguaje Natural (Texto)**: Procesa instrucciones para crear o modificar diagramas UML existentes (añadir entidades, atributos tipados, métodos y relaciones).
-2. **Visión Computacional y Reconocimiento de Bocetos (Multimodal)**: Captura fotos de pizarras o bocetos a mano alzada mediante cámara web o subida de imagen, abstrayendo clases, atributos, métodos y asociaciones en nodos digitales del lienzo.
+## Propiedad de cada responsabilidad
 
----
+NestJS autoriza usuarios y documentos; FastAPI conserva conversación, turnos, contexto,
+medios y proveedores. El panel Angular muestra el historial compartido y permite revisar
+propuestas antes de aplicarlas. Se admiten texto, imágenes y clips de voz. Las llamadas
+continuas, WebRTC y edge-tts están fuera de la implementación actual.
 
-## 2. Arquitectura de Servicios Especializados
+| Archivo en `src/modules/conversations/` | Responsabilidad |
+| --- | --- |
+| `conversation.controller.ts` | Rutas públicas autenticadas. |
+| `conversation.dto.ts` | Entrada del navegador y contratos de conversación. |
+| `conversation.service.ts` | Autorización, snapshot, aplicación y confirmación. |
+| `ai-service.client.ts` | Transporte interno con token y timeout. |
+| `proposal-ast.adapter.ts` | Conversión limitada y validación canónica del AST. |
+| `conversations.module.ts` | Composición de dependencias. |
 
-El subsistema está desacoplado en tres servicios de alta cohesión:
+## Rutas públicas
 
-1. **`AiAssistantService`**:
-   - Orquestador central. Gestiona el enrutamiento según la variable `AI_PROVIDER` (`ollama` o `vertex`), controla timeouts, logs de auditoría y fallback de contingencia.
-   - **Inferencia Local (Ollama)**: Conecta con un servidor Ollama (`http://localhost:11434`) ejecutando `qwen2.5:3b` para mutaciones estructurales sin salida de datos a la red externa.
-   - **Cloud Multimodal (Google Gemini / Vertex AI)**: Utiliza `gemini-2.5-flash` para visión computacional y análisis semántico de alta complejidad.
+Todas requieren JWT. Las rutas de sala revalidan acceso al diagrama.
 
-2. **`AiAstMutationService`**:
-   - Responsable exclusivo de la deserialización, validación semántica de esquemas JSON y aplicación atómica de mutaciones sobre el AST (`UmlNodeAst[]` y `UmlConnectionAst[]`).
-   - Evita corrupciones en el diagrama asegurando que los identificadores de nodos y conexiones sean consistentes antes de persistir.
+| Método y ruta, bajo `/api/conversations` | Operación |
+| --- | --- |
+| `GET /models` | Catálogo de proveedores/capacidades. |
+| `GET /:diagramId/messages?before=...` | Página de historial, hasta 100 mensajes. |
+| `POST /:diagramId/messages` | Publicar y, si corresponde, solicitar IA. |
+| `POST /:diagramId/messages/:messageId/retry` | Reintentar el turno original del autor. |
+| `GET /:diagramId/messages/:messageId/attachment` | Descargar medio privado. |
+| `POST /:diagramId/proposals/:proposalId/apply` | Aplicar propuesta revisada. |
 
-3. **`AiLayoutCalculatorService`**:
-   - Motor geométrico de distribución espacial.
-   - Calcula coordenadas `(x, y)` inteligentes para nuevos nodos y clases creados por el asistente, evitando solapamientos y preservando la legibilidad visual del lienzo.
+El navegador envía contenido, proveedor, intención de consultar y adjunto opcional.
+`ConversationService.submit` obtiene identidad del JWT, completa autoguardados y lee el
+AST persistido con su revisión. El cliente no decide el historial ni la identidad del remitente
+que FastAPI usará como contexto autorizado.
 
+`AiServiceClient` usa `AI_SERVICE_URL`, `x-ai-service-token` y un timeout de 15 segundos.
+No reintenta mutaciones automáticamente. La inferencia se ejecuta después en el worker FastAPI;
+el timeout HTTP del puente no es el timeout del modelo.
 
----
+## Aplicación idempotente de una propuesta
 
-## 3. Prompts de Sistema e Ingeniería Inversa
+```mermaid
+sequenceDiagram
+  participant UI as Panel Angular
+  participant N as NestJS
+  participant F as FastAPI
+  participant SQL as PostgreSQL
+  UI->>N: Aplicar proposalId
+  N->>F: Obtener propuesta
+  N->>N: Autorizar y validar AST
+  N->>N: Completar autoguardado y revisar bloqueos
+  N->>SQL: Guardar AST y recibo en transacción
+  SQL-->>N: Documento aplicado o recibo existente
+  N-->>UI: document_invalidated por Socket.IO
+  N->>F: Confirmar applied
+  N-->>UI: Resultado HTTP
+```
 
-Ubicados en [`backend/src/modules/ai-assistant/prompts/`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/ai-assistant/prompts/).
+No hay transacción distribuida PostgreSQL–MongoDB. Si falla la confirmación después de guardar
+el documento, reintentar reconoce el recibo SQL y vuelve a confirmar sin duplicar la aplicación.
+No marcar la propuesta aplicada antes de persistir el AST.
 
-El modelo está instruido estrictamente como un **Arquitecto de Software Senior**:
-1. **Reglas de Normalización**: Aplica 3FN en modelos relacionales y buenas prácticas de POO (Alta cohesión, bajo acoplamiento, encapsulamiento).
-2. **Esquema de Salida Estricto (JSON Schema)**: El LLM tiene prohibido responder con texto libre o explicaciones superfluas en las llamadas de generación; devuelve un JSON estructurado que mapea directamente a `UmlNodeAst[]` y `UmlConnectionAst[]`.
-3. **Distribución Espacial Automática**: Calcula posiciones `(x, y)` inteligentes para que los nodos no queden superpuestos en el lienzo al generarse.
+## Diagnóstico
 
----
+| Resultado | Interpretación y acción |
+| --- | --- |
+| `400 / INVALID_PROPOSAL_AST` | Revisar `error.issues`; la salida no cumple el contrato. |
+| `403` | Comprobar permisos de escritura actuales. |
+| `409` | Revisar cambios posteriores o bloqueos ajenos; no forzar sobrescritura. |
+| `503` del puente | Comprobar proceso, URL, token y conectividad FastAPI; no implica por sí solo un fallo de Vertex. |
+| Muchas peticiones de catálogo | Revisar ciclo reactivo y temporizadores del frontend; abrir el panel no debe generar un bucle de peticiones. |
 
-## 4. Endpoints REST del Asistente IA
-
-| Método | Endpoint | Payload | Descripción |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/ai-assistant/generate-diagram` | `{ prompt, diagramType }` | Genera un diagrama UML completo a partir de una descripción en lenguaje natural |
-| `POST` | `/api/ai-assistant/analyze-sketch` | `{ imageBase64, diagramType }` | Procesa una imagen o captura de cámara web y extrae el AST del diagrama |
-| `POST` | `/api/ai-assistant/suggest-attributes` | `{ className, context }` | Sugiere atributos y métodos idiomáticos para una clase específica |
-| `POST` | `/api/ai-assistant/chat` | `{ message, conversationHistory }` | Chat conversacional interactivo para dudas metodológicas y de ingeniería de software |
-
----
-
-## 5. Manejo de Errores y Degradación Elegante
-- Si la cuota de la API de Gemini se agota o la clave no está configurada, el servicio responde con mensajes claros y sugerencias estructuradas sin provocar caídas en el servidor.
-- Los payloads de imágenes se validan para rechazar formatos no soportados y limitar el tamaño a un máximo de 10 MB.
+FastAPI valida estructura mínima y normaliza los alias de multiplicidad; NestJS mantiene
+la validación autoritativa del DTO. La especificación operativa está en la
+[guía de IA](../../ia/guia-desarrollador/README.md) y el
+[reporte del chat](../../frontend/docs/chat-grupal/README.md).

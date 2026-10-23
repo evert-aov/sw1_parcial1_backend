@@ -1,107 +1,56 @@
-# 04 - Diagramas y Persistencia AST
+# 04 — Diagramas y persistencia del AST
 
-## 1. Visión General
-El módulo de diagramas en [`backend/src/modules/diagrams/`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/diagrams/) gestiona el ciclo de vida y almacenamiento de los modelos UML mediante un **Árbol de Sintaxis Abstracta (AST)** normalizado en formato JSON serializado (`jsonb`).
+[Volver al índice](README.md)
 
----
+## API del documento
 
-## 2. Tipos de Diagramas Soportados
+El [controlador](../src/modules/diagrams/controllers/diagram.controller.ts) ofrece:
 
-El backend da soporte canónico a 7 categorías de diagramas:
+| Método y ruta | Responsabilidad |
+| --- | --- |
+| `POST /api/diagrams` | Crear diagrama. |
+| `GET /api/diagrams/project/:projectId` | Listar diagramas autorizados. |
+| `GET /api/diagrams/:id` | Recuperar documento. |
+| `PUT /api/diagrams/:id/ast` | Guardar nodos y conexiones. |
+| `PATCH /api/diagrams/:id` | Actualizar metadatos. |
+| `DELETE /api/diagrams/:id` | Eliminar con autorización. |
 
-1. **`CLASS` / `CLASS_ANALYSIS`**: Diagrama de Clases UML y Análisis de Clases (Estereotipos BCE: `<<boundary>>`, `<<control>>`, `<<entity>>`).
-2. **`USE_CASE`**: Diagrama de Casos de Uso (Actores, Casos de Uso, `<<include>>`, `<<extend>>`, generalizaciones y asociaciones).
-3. **`SEQUENCE`**: Diagrama de Secuencia (Líneas de vida, mensajes síncronos, asíncronos, retornos y fragmentos combinados).
-4. **`COMMUNICATION`**: Diagrama de Comunicación (Objetos de colaboración, mensajes numerados direccionales).
-5. **`PACKAGE`**: Diagrama de Paquetes (Agrupadores jerárquicos y dependencias).
-6. **`LAYERED`**: Diagrama de Capas (Capa Específica, General, Middleware, Software Base conforme a PUDS).
-7. **`COMPONENT`**: Diagrama de Componentes (Componentes, interfaces provistas y requeridas, puertos).
-8. **`DEPLOYMENT`**: Diagrama de Despliegue (Nodos, dispositivos físicos, entornos de ejecución y artefactos).
+La respuesta se construye con DTO de documento; no usar directamente entidades ORM como
+contrato del frontend. El modelo de persistencia contiene detalles que el cliente no necesita.
 
----
+## Contrato canónico
 
-## 3. Estructura del Árbol de Sintaxis Abstracta (AST)
+[SaveDiagramAstDto](../src/modules/diagrams/dtos/save-diagram-ast.dto.ts) define el formato de
+nodos, atributos, métodos, conexiones y opciones de línea. Conservar IDs y referencias
+`sourceNodeId`/`targetNodeId`. Las multiplicidades usan `sourceMultiplicity` y
+`targetMultiplicity` como cadenas, por ejemplo `"1"` y `"0..*"`.
 
-El contenido de un diagrama se valida mediante el DTO [`SaveDiagramAstDto`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/diagrams/dtos/save-diagram-ast.dto.ts):
+El backend soporta normalización específica de diagramas; la regla de core sin ramas por
+node type es un límite del microkernel Angular, no una prohibición de validar semántica en el servidor.
+No mover reglas de dominio al renderer para evitar validación del backend.
 
-```typescript
-export interface DiagramAst {
-  nodes: UmlNodeAst[];
-  connections: UmlConnectionAst[];
-  viewport?: {
-    zoom: number;
-    x: number;
-    y: number;
-  };
-  metadata?: Record<string, any>;
-}
-```
+## Guardado transaccional
 
-### 1. Definición de Nodo (`UmlNodeAst`)
-```json
-{
-  "id": "node_usr_1",
-  "type": "class",
-  "name": "Usuario",
-  "stereotype": "entity",
-  "position": { "x": 250, "y": 140 },
-  "size": { "width": 220, "height": 180 },
-  "attributes": [
-    { "id": "attr_1", "name": "id", "type": "UUID", "visibility": "private", "isPrimaryKey": true },
-    { "id": "attr_2", "name": "email", "type": "String", "visibility": "private" }
-  ],
-  "methods": [
-    { "id": "meth_1", "name": "validarPassword", "returnType": "Boolean", "visibility": "public", "parameters": [{ "name": "pass", "type": "String" }] }
-  ],
-  "parentId": null,
-  "style": { "fill": "#ffffff", "stroke": "#2563eb" }
-}
-```
+`DiagramService.saveAst` valida acceso de escritura, serializa modificaciones del diagrama y
+reemplaza su grafo dentro de una transacción. También resuelve colisiones de IDs persistidos
+entre diagramas según la implementación existente. Mantener orden de atributos y métodos y
+no alterar IDs para ocultar errores de referencias.
 
-### 2. Definición de Conexión (`UmlConnectionAst`)
-```json
-{
-  "id": "conn_1_2",
-  "source": "node_usr_1",
-  "target": "node_ped_2",
-  "type": "association",
-  "name": "posee",
-  "sourceMultiplicity": "1",
-  "targetMultiplicity": "0..*",
-  "lineStyle": "adaptive-curve",
-  "points": [
-    { "x": 470, "y": 200 },
-    { "x": 620, "y": 200 }
-  ]
-}
-```
+Al aplicar una propuesta se proporcionan `expectedRevision` y `proposalId`. Un documento
+modificado desde la generación produce conflicto `409`; no forzar su sobreescritura automáticamente.
+El recibo SQL se guarda en la misma transacción que el AST y permite reintentar la confirmación.
 
----
+## Entrada de propuestas
 
-## 4. Versionado Incremental de Diagramas
+[parseProposalAst](../src/modules/conversations/proposal-ast.adapter.ts) es el adaptador de
+salida de IA hacia el DTO canónico. Admite únicamente los alias conocidos
+`sourceCardinality` y `targetCardinality`; rechaza valores incompatibles o alias contradictorios.
+No elimina silenciosamente propiedades desconocidas para hacer pasar una propuesta.
 
-Cada vez que el usuario guarda cambios en el editor, el servicio ejecuta una operación transaccional:
+Verifica hasta 500 nodos y 2000 conexiones, unicidad de identificadores, referencias y DTO anidados.
+Un rechazo devuelve `400`, código `INVALID_PROPOSAL_AST` y rutas/reglas de validación acotadas,
+sin publicar el contenido privado de la propuesta. Este adaptador también permite aplicar
+propuestas históricas que contienen los alias sin reescribir primero MongoDB.
 
-1. **Incremento Correlativo**: Lee la versión actual del diagrama e incrementa `version = version + 1`.
-2. **Actualización de la Tabla `diagrams`**: Actualiza el campo `content` (JSONB) y `updated_at`.
-3. **Snapshot en `diagram_versions`**: Inserta una fila inmutable con:
-   ```sql
-   INSERT INTO diagram_versions (id, diagram_id, version_number, content, change_description, created_by)
-   VALUES (gen_random_uuid(), $1, $2, $3, $4, $5);
-   ```
-4. **Reversión de Versiones (`POST /api/diagrams/:id/revert/:versionNumber`)**:
-   - Permite recuperar cualquier versión anterior sin perder el histórico acumulado.
-
----
-
-## 5. Endpoints REST de Diagramas
-
-| Método | Endpoint | Descripción |
-| :--- | :--- | :--- |
-| `GET` | `/api/diagrams/project/:projectId` | Lista todos los diagramas de un proyecto |
-| `POST` | `/api/diagrams` | Crea un nuevo diagrama en blanco |
-| `GET` | `/api/diagrams/:id` | Obtiene el AST completo y metadatos de un diagrama |
-| `PUT` | `/api/diagrams/:id` | Guarda cambios en el AST y crea una nueva versión |
-| `DELETE` | `/api/diagrams/:id` | Elimina un diagrama (con eliminación en cascada de versiones) |
-| `GET` | `/api/diagrams/:id/versions` | Lista el historial de versiones inmutables |
-| `POST` | `/api/diagrams/:id/revert/:versionNumber` | Restaura el AST a una versión histórica previa |
+Para extender el contrato, actualizar juntos DTO, adaptadores, pruebas y consumidores Angular/FastAPI;
+ver [flujo completo de IA](06-ASISTENTE-INTELIGENCIA-ARTIFICIAL.md).

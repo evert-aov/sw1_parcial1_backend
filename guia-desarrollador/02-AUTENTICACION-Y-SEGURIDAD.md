@@ -1,93 +1,56 @@
-# 02 - Autenticación y Seguridad
+# 02 — Autenticación, autorización y contratos HTTP
 
-## 1. Arquitectura de Autenticación
-El subsistema de autenticación está implementado en [`backend/src/modules/auth/`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/auth/) y utiliza **JSON Web Tokens (JWT)** con estrategia **Bearer Token** conforme al estándar RFC 7519.
+[Volver al índice](README.md)
 
-```
-┌──────────────┐                  ┌────────────────────┐                  ┌────────────────────┐
-│   Cliente    │                  │   AuthController   │                  │    AuthService     │
-└──────┬───────┘                  └─────────┬──────────┘                  └─────────┬──────────┘
-       │                                    │                                       │
-       │ POST /api/auth/login {email, pass} │                                       │
-       │───────────────────────────────────>│                                       │
-       │                                    │ login(loginDto)                       │
-       │                                    │──────────────────────────────────────>│
-       │                                    │                                       │ 1. Buscar usuario por email
-       │                                    │                                       │ 2. Comparar bcrypt(password, hash)
-       │                                    │                                       │ 3. Firmar JWT con payload
-       │                                    │<──────────────────────────────────────│
-       │                                    │  { accessToken, user }                │
-       │<───────────────────────────────────│                                       │
-       │  HTTP 200 { success: true, data }  │                                       │
-```
+## Identidad
 
----
+El [controlador de autenticación](../src/modules/auth/controllers/auth.controller.ts) expone:
 
-## 2. Componentes Clave
+| Método y ruta | Acceso |
+| --- | --- |
+| `POST /api/auth/register` | Público; registro validado. |
+| `POST /api/auth/login` | Público; devuelve la sesión JWT. |
+| `GET /api/auth/me` | Usuario autenticado. |
+| `PATCH /api/auth/me` | Actualización del perfil autenticado. |
 
-### 1. `JwtAuthGuard` (`src/common/guards/jwt-auth.guard.ts`)
-- Registrado como un **Guard Global** (`APP_GUARD`) en `app.module.ts`.
-- **Estrategia Zero-Trust**: Todas las rutas en la aplicación requieren autenticación a menos que se anoten explícitamente con el decorador `@Public()`.
-- Extrae el token de la cabecera HTTP:
-  ```http
-  Authorization: Bearer <token_jwt>
-  ```
-- Si el token es válido y no ha expirado, monta la información en `request.user`. Si no es válido, rechaza de inmediato con `401 Unauthorized`.
+La estrategia Passport valida el bearer token y resuelve al usuario. Las contraseñas se
+procesan con bcrypt; los DTO de respuesta no deben exponer su hash.
+El guard global permite excepciones declaradas con `@Public()`; los controladores obtienen
+identidad con `@CurrentUser()`. Un ID enviado en el cuerpo no reemplaza al usuario del JWT.
 
-### 2. Decorador `@Public()` (`src/common/decorators/public.decorator.ts`)
-- Utiliza `SetMetadata('isPublic', true)`.
-- Usado en los endpoints de login y registro para eximirlos de la verificación de token:
-  ```typescript
-  @Public()
-  @Post('login')
-  async login(@Body() dto: LoginDto) { ... }
-  ```
+## Permisos
 
-### 3. Decorador `@CurrentUser()` (`src/common/decorators/current-user.decorator.ts`)
-- Inyecta directamente el objeto del usuario autenticado en los métodos de los controladores:
-  ```typescript
-  @Get('profile')
-  async getProfile(@CurrentUser() user: UserPayload) {
-    return this.authService.getProfile(user.id);
-  }
-  ```
+Los roles de membresía son `OWNER`, `EDITOR` y `VIEWER`, definidos en
+[project-role.enum.ts](../src/modules/projects/entities/project-role.enum.ts).
+La propiedad del proyecto y los permisos de escritura se resuelven en servicios de dominio.
+Autenticación válida no implica acceso a cualquier `diagramId`.
 
-### 4. Hashing Criptográfico con `Bcrypt`
-- Las contraseñas nunca se almacenan en texto plano.
-- En el registro (`register`), la contraseña se procesa con:
-  ```typescript
-  const salt = await bcrypt.genSalt(10);
-  const passwordHash = await bcrypt.hash(dto.password, salt);
-  ```
-- En el inicio de sesión (`login`), se valida con:
-  ```typescript
-  const isValid = await bcrypt.compare(dto.password, user.password_hash);
-  if (!isValid) throw new UnauthorizedException('Credenciales inválidas');
-  ```
+Revalidar acceso antes de historial, adjuntos y operaciones de chat. Una propuesta requiere
+además permiso de escritura, ausencia de bloqueos ajenos y revisión vigente del documento.
+El servicio interno FastAPI confía en NestJS para esa autorización; no recibe el JWT del navegador.
 
----
+## Validación y respuestas
 
-## 3. Endpoints REST de Autenticación
+La `ValidationPipe` global transforma DTO, aplica whitelist y rechaza propiedades desconocidas.
+Para entradas externas usar DTO explícitos; no ampliar usos heredados de `any`.
 
-| Método | Endpoint | Acceso | DTO Entrada | Respuesta Exitosa |
-| :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | `@Public()` | [`RegisterDto`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/auth/dtos/register.dto.ts) | `{ accessToken, user }` (HTTP 201) |
-| `POST` | `/api/auth/login` | `@Public()` | [`LoginDto`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/auth/dtos/login.dto.ts) | `{ accessToken, user }` (HTTP 200) |
-| `GET` | `/api/auth/profile` | Protegido | Ninguno (usa token) | Perfil completo del usuario (HTTP 200) |
-| `PUT` | `/api/auth/profile` | Protegido | [`UpdateProfileDto`](file:///mnt/datos/uagrm/8vo_semestre/sw1/parcial_1/backend/src/modules/auth/dtos/update-profile.dto.ts) | Perfil actualizado (HTTP 200) |
+Las respuestas JSON ordinarias usan
+[TransformInterceptor](../src/common/interceptors/transform.interceptor.ts):
 
----
-
-## 4. Estructura del Payload JWT
-El token JWT firmado contiene las siguientes claims estándar:
 ```json
-{
-  "sub": "b2f6b8c9-7d34-4b58-96f3-1cf098a87261",
-  "email": "desarrollador@uagrm.edu.bo",
-  "fullName": "Kanon de Géminis",
-  "iat": 1773600000,
-  "exp": 1774204800
-}
+{"statusCode": 200, "data": {}, "timestamp": "2026-10-22T00:00:00.000Z"}
 ```
-- Tiempo de vida por defecto: **7 días** (`7d`).
-- Puede configurarse mediante la variable de entorno `JWT_EXPIRATION`.
+
+Los errores usan [HttpExceptionFilter](../src/common/filters/http-exception.filter.ts), con
+`statusCode`, `timestamp`, `path`, `method` y `error`. Los detalles estructurados de una propuesta
+inválida están en `error.code` y `error.issues`; no asumir que llegan en la raíz.
+Las descargas que escriben directamente la respuesta HTTP entregan bytes, no esta envoltura JSON.
+
+## Separación de secretos
+
+- `JWT_SECRET`: solo NestJS, autentica usuarios.
+- `AI_SERVICE_TOKEN`: compartido con FastAPI, autentica el puente interno.
+- Credenciales Google/Ollama y MongoDB: configuración del microservicio de IA.
+
+No registrar tokens, adjuntos ni respuestas privadas de proveedores al diagnosticar errores.
+CORS se comparte entre HTTP y Socket.IO; una lista de orígenes no sustituye autenticación ni permisos.

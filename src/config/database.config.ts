@@ -1,3 +1,4 @@
+import { DiagramProposalReceipt } from '../modules/diagrams/entities/diagram-proposal-receipt.entity';
 import { registerAs } from '@nestjs/config';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 
@@ -13,6 +14,7 @@ import { CollaborationSession } from '../modules/projects/entities/collaboration
 import { SessionParticipant } from '../modules/projects/entities/session-participant.entity';
 
 export const ALL_ENTITIES = [
+  DiagramProposalReceipt,
   User,
   Project,
   ProjectMember,
