@@ -4,7 +4,7 @@ import { User } from '../auth/entities/user.entity';
 import { CollaborationGateway } from '../projects/gateways/collaboration.gateway';
 import { ProjectMemberRepository } from '../projects/repositories/project-member.repository';
 import { AiServiceClient } from './ai-service.client';
-import { ChatProposal, ChatSubmissionDto } from './conversation.dto';
+import { ChatProposal, ChatSpeechDto, ChatSubmissionDto } from './conversation.dto';
 import { parseProposalAst } from './proposal-ast.adapter';
 
 /** Casos de uso autorizados; FastAPI es dueño del historial y NestJS del documento. */
@@ -53,6 +53,12 @@ export class ConversationService {
   async attachment(diagramId: string, messageId: string, user: User) {
     await this.authorize(diagramId, user);
     return this.ai.attachment(`/internal/conversations/${diagramId}/messages/${messageId}/attachment`);
+  }
+
+  /** Revalida acceso antes de sintetizar una respuesta de la sala; no modifica mensajes ni el AST. */
+  async speech(diagramId: string, messageId: string, user: User, input: ChatSpeechDto) {
+    await this.authorize(diagramId, user);
+    return this.ai.attachment(`/internal/conversations/${diagramId}/messages/${messageId}/speech`, 'POST', input, 40000);
   }
 
   /** Valida una propuesta y la aplica con revisión y recibo transaccional de idempotencia. */

@@ -70,5 +70,6 @@ Los mapas de conexiones, bloqueos y autoguardados son estado del proceso. No asu
 varias instancias NestJS coordinan esos mapas por disponer de Socket.IO. Un despliegue horizontal
 necesita una estrategia explícita de coordinación y pruebas de concurrencia.
 
-El chat grupal actual se sincroniza mediante HTTP paginado hacia FastAPI. No añadir un segundo
-historial de chat a este gateway ni confundir la edición colaborativa con llamadas de audio.
+El chat grupal usa avisos del namespace autenticado `/conversations` y recupera los mensajes
+mediante HTTP paginado hacia FastAPI. No añade historial a `CollaborationGateway`; el nuevo
+canal autoriza sus propias suscripciones. Ver [puente IA](06-ASISTENTE-INTELIGENCIA-ARTIFICIAL.md).

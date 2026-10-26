@@ -1,10 +1,10 @@
-import { Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { User } from '../auth/entities/user.entity';
 import { ConversationService } from './conversation.service';
-import { ChatSubmissionDto } from './conversation.dto';
+import { ChatSpeechDto, ChatSubmissionDto } from './conversation.dto';
 
 /** API pública autenticada del chat grupal, independiente del transporte de inferencia. */
 @Controller('conversations')
@@ -42,6 +42,18 @@ export class ConversationController {
     @CurrentUser() user: User, @Res() response: Response) {
     const asset = await this.conversations.attachment(id, messageId, user);
     response.setHeader('Content-Type', asset.mimeType);
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.send(asset.data);
+  }
+
+  /** Sirve la voz de una respuesta a miembros autorizados con reproducción opcional por usuario. */
+  @Post(':diagramId/messages/:messageId/speech')
+  @HttpCode(200)
+  async speech(@Param('diagramId', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string,
+    @CurrentUser() user: User, @Body() input: ChatSpeechDto, @Res() response: Response) {
+    const asset = await this.conversations.speech(id, messageId, user, input);
+    response.setHeader('Content-Type', 'audio/mpeg');
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.send(asset.data);

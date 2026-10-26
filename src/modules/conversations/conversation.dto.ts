@@ -25,3 +25,8 @@ export interface ChatProposal {
   ast: Record<string, unknown>;
   summary: string;
 }
+
+/** Solicita voz de una respuesta existente sin aceptar texto arbitrario ni identidad del cliente. */
+export class ChatSpeechDto {
+  @IsIn(['sofia', 'marcelo']) voice: 'sofia' | 'marcelo';
+}

@@ -268,3 +268,14 @@ se configuran exclusivamente en `ia/.env`; ver [README de FastAPI](../ia/README.
 La documentación vigente de arquitectura, persistencia, colaboración y puente FastAPI está en
 [guia-desarrollador/README.md](guia-desarrollador/README.md).
 Las reglas para agentes están en [AGENTS.md](AGENTS.md).
+
+## Modo voz del chat
+
+Respuestas habladas opcionales con Sofía y Marcelo (Bolivia), manteniendo un solo historial.
+Consultar [arquitectura, uso y verificación](../ia/docs/voice-mode/README.md).
+
+## Sincronización optimizada del chat
+
+El chat usa avisos Socket.IO autorizados, alimentados por un flujo SSE interno desde FastAPI.
+El panel recupera historial ante cambios y mantiene una comprobación de respaldo de 30 segundos
+mientras la pestaña está visible. Consultar [contratos, operación y verificación](../ia/docs/chat-notifications/README.md).

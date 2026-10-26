@@ -21,8 +21,17 @@ describe('Authorized group conversations', () => {
     diagrams.findOne.mockRejectedValue(new ForbiddenException());
     await expect(service.history('diagram', user)).rejects.toThrow(ForbiddenException);
     await expect(service.attachment('diagram', 'message', user)).rejects.toThrow(ForbiddenException);
+    await expect(service.speech('diagram', 'message', user, { voice: 'sofia' })).rejects.toThrow(ForbiddenException);
     expect(ai.request).not.toHaveBeenCalled();
     expect(ai.attachment).not.toHaveBeenCalled();
+  });
+
+  it('authorizes synthesized audio and forwards only the selected voice', async () => {
+    const audio = { data: Buffer.from('audio'), mimeType: 'audio/mpeg' };
+    ai.attachment.mockResolvedValue(audio);
+    expect(await service.speech('diagram', 'message', user, { voice: 'marcelo' })).toBe(audio);
+    expect(ai.attachment).toHaveBeenCalledWith('/internal/conversations/diagram/messages/message/speech', 'POST', { voice: 'marcelo' }, 40000);
+    expect(diagrams.saveAst).not.toHaveBeenCalled();
   });
 
   it('builds the author and snapshot from trusted server state', async () => {
