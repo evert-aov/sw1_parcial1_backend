@@ -436,4 +436,66 @@ describe('SpringTemplateEngineService', () => {
     expect(empleadoService.content).toContain('entity.setPuesto(dto.getPuesto())');
     expect(empleadoService.content).toContain('entity.setSalario(dto.getSalario())');
   });
+
+  it('debe excluir completamente las notas flotantes (nodeType = note) y sus conexiones al generar código', () => {
+    const dto: GenerateCodeRequestDto = {
+      packageName: 'com.uagrm.notas',
+      artifactId: 'notas-api',
+      projectName: 'Proyecto Con Notas',
+      javaVersion: '21',
+      databaseName: 'notas_db',
+    };
+
+    const mockNodes = [
+      {
+        id: 'node-cliente',
+        name: 'Cliente',
+        nodeType: 'class',
+        attributes: [
+          { name: 'id', type: 'UUID', isNullable: false },
+          { name: 'nombre', type: 'String', isNullable: false },
+        ],
+        methods: [],
+      },
+      {
+        id: 'note-1',
+        name: 'Revisar con el cliente si el NIT debe validarse contra impuestos',
+        nodeType: 'note',
+        attributes: [],
+        methods: [],
+      },
+    ];
+
+    const mockConnections = [
+      {
+        id: 'conn-note-1',
+        sourceNodeId: 'note-1',
+        targetNodeId: 'node-cliente',
+        sourceId: 'note-1_right',
+        targetId: 'node-cliente_left',
+        type: 'dependency',
+      },
+      {
+        id: 'conn-note-gen',
+        sourceNodeId: 'node-cliente',
+        targetNodeId: 'note-1',
+        type: 'generalization',
+      },
+    ];
+
+    const result = service.generateProjectFiles(dto, mockNodes, mockConnections);
+
+    expect(result.context.classes).toHaveLength(1);
+    expect(result.context.classes[0].className).toBe('Cliente');
+    expect(result.context.classes[0].isInheritanceChild).toBe(false);
+    expect(result.context.classes[0].relationships).toHaveLength(0);
+
+    const entityFiles = result.files.filter((f) => f.layer === 'entity');
+    expect(entityFiles).toHaveLength(1);
+    expect(entityFiles[0].filename).toBe('Cliente.java');
+
+    const flywayV1 = result.files.find((f) => f.filename === 'V1__create_tables.sql')!;
+    expect(flywayV1.content).toContain('CREATE TABLE IF NOT EXISTS "cliente"');
+    expect(flywayV1.content.toLowerCase()).not.toContain('revisar_con_el_cliente');
+  });
 });

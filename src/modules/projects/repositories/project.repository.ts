@@ -31,6 +31,11 @@ export class ProjectRepository {
       .getMany();
   }
 
+  /** Lee la identidad del proyecto y su creador sin cargar miembros ni diagramas. */
+  async findAccessById(id: string): Promise<Pick<Project, 'id' | 'createdBy'> | null> {
+    return this.repo.findOne({ where: { id }, select: { id: true, createdBy: true } });
+  }
+
   async findById(id: string): Promise<Project | null> {
     return this.repo.findOne({
       where: { id },

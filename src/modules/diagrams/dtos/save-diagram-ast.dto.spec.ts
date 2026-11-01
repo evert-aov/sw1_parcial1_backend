@@ -2,6 +2,7 @@ import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { UmlNodeDto, SaveDiagramAstDto } from './save-diagram-ast.dto';
 import { UmlStereotype } from '../entities/uml-stereotype.enum';
+import { UmlNodeType } from '../entities/uml-node-type.enum';
 
 describe('UmlNodeDto Stereotype Validation', () => {
   it('should accept valid UmlStereotype enum values like UI, boundary, control, entity', async () => {
@@ -91,5 +92,20 @@ describe('UmlNodeDto Stereotype Validation', () => {
     const stereoError = errors.find((e) => e.property === 'stereotype');
     expect(stereoError).toBeDefined();
     expect(stereoError?.constraints?.isEnum).toBeDefined();
+  });
+
+  it('should accept and normalize floating note nodeType aliases (note, sticky_note, nota)', async () => {
+    for (const alias of ['note', 'sticky_note', 'nota', 'NOTE']) {
+      const dto = plainToInstance(UmlNodeDto, {
+        id: `note-${alias}`,
+        name: 'Recordatorio para el equipo sobre pasarela de pagos',
+        positionX: 80,
+        positionY: 120,
+        nodeType: alias,
+      });
+      const errors = await validate(dto);
+      expect(errors).toHaveLength(0);
+      expect(dto.nodeType).toBe(UmlNodeType.NOTE);
+    }
   });
 });

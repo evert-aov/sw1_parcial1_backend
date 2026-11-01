@@ -24,7 +24,7 @@ export class UmlNode {
   @Column({ name: 'diagram_id', type: 'uuid' })
   diagramId: string;
 
-  @Column({ type: 'varchar', length: 150, default: 'ClassName' })
+  @Column({ type: 'varchar', length: 2000, default: 'ClassName' })
   name: string;
 
   @Column({ name: 'position_x', type: 'float', default: 0 })

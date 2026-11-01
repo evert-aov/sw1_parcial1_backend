@@ -184,6 +184,8 @@ export class UmlNodeDto {
         return UmlNodeType.EXECUTION_ENVIRONMENT;
       if (lower === 'boundary_box' || lower === 'layer' || lower === 'boundarybox')
         return UmlNodeType.BOUNDARY_BOX;
+      if (lower === 'note' || lower === 'sticky_note' || lower === 'nota')
+        return UmlNodeType.NOTE;
       const match = Object.values(UmlNodeType).find(
         (v) => (v as string).toLowerCase() === lower,
       );

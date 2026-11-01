@@ -29,6 +29,11 @@ export class DiagramRepository {
     });
   }
 
+  /** Obtiene solo la pertenencia del diagrama, sin cargar nodos ni conexiones. */
+  async findAccessById(id: string): Promise<Pick<Diagram, 'id' | 'projectId'> | null> {
+    return this.repo.findOne({ where: { id }, select: { id: true, projectId: true } });
+  }
+
   async findById(id: string): Promise<Diagram | null> {
     return this.repo.findOne({
       where: { id },

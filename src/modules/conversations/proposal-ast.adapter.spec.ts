@@ -67,4 +67,84 @@ describe('AI proposal AST adapter', () => {
       expect(JSON.stringify(response)).not.toContain('Customer');
     }
   });
+
+  it('normalizes method signatures separating function name and parameters', async () => {
+    const input = {
+      type: 'class',
+      nodes: [
+        {
+          id: 'product',
+          name: 'Product',
+          nodeType: 'class',
+          positionX: 100,
+          positionY: 100,
+          methods: [
+            { name: 'actualizarStock(cantidad)' },
+            { name: 'calcularDescuento(pct: double): BigDecimal' },
+            { name: 'obtenerCodigo()', parameters: '', returnType: 'String' },
+          ],
+        },
+      ],
+      connections: [],
+    };
+    const ast = await parseProposalAst(input);
+    const methods = ast.nodes[0].methods!;
+    expect(methods[0].name).toBe('actualizarStock');
+    expect(methods[0].parameters).toBe('cantidad');
+    expect(methods[0].returnType).toBe('void');
+
+    expect(methods[1].name).toBe('calcularDescuento');
+    expect(methods[1].parameters).toBe('pct: double');
+    expect(methods[1].returnType).toBe('BigDecimal');
+
+    expect(methods[2].name).toBe('obtenerCodigo');
+    expect(methods[2].parameters).toBe('');
+    expect(methods[2].returnType).toBe('String');
+  });
+
+  it('expands direct association_class connection into canonical 4-element structure', async () => {
+    const input = {
+      type: 'class',
+      nodes: [
+        { id: 'estudiante', name: 'Estudiante', nodeType: 'class', positionX: 100, positionY: 100 },
+        { id: 'curso', name: 'Curso', nodeType: 'class', positionX: 500, positionY: 100 },
+      ],
+      connections: [
+        {
+          id: 'conn_inscripcion',
+          sourceNodeId: 'estudiante',
+          targetNodeId: 'curso',
+          sourceId: 'estudiante_right',
+          targetId: 'curso_left',
+          type: 'association_class',
+          name: 'Inscripcion',
+          sourceMultiplicity: '*',
+          targetMultiplicity: '*',
+        },
+      ],
+    };
+    const ast = await parseProposalAst(input);
+    expect(ast.nodes.length).toBe(4);
+    const anchor = ast.nodes.find((n) => n.isAnchor);
+    const assoc = ast.nodes.find((n) => n.id === 'node_conn_inscripcion_assoc');
+    expect(anchor).toBeDefined();
+    expect(anchor!.id).toBe('anchor_conn_inscripcion');
+    expect(assoc).toBeDefined();
+    expect(assoc!.name).toBe('Inscripcion');
+    expect(assoc!.attributes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'estudianteId', type: 'UUID' }),
+        expect.objectContaining({ name: 'cursoId', type: 'UUID' }),
+      ]),
+    );
+
+    expect(ast.connections.length).toBe(2);
+    const mainConn = ast.connections.find((c) => c.id === 'conn_inscripcion');
+    const dashedConn = ast.connections.find((c) => c.id === 'conn_inscripcion_dashed');
+    expect(mainConn!.type).toBe('association');
+    expect(mainConn!.assocAnchorNodeId).toBe(anchor!.id);
+    expect(dashedConn!.type).toBe('association_class');
+    expect(dashedConn!.sourceNodeId).toBe(anchor!.id);
+    expect(dashedConn!.targetNodeId).toBe(assoc!.id);
+  });
 });

@@ -32,8 +32,9 @@ export class DiagramService {
     private readonly dataSource: DataSource,
   ) {}
 
+  /** Aplica la política de propietario, miembro y escritura usando solo metadatos de acceso. */
   private async checkProjectAccess(projectId: string, userId: string, requireWrite = false): Promise<void> {
-    const project = await this.projectRepository.findById(projectId);
+    const project = await this.projectRepository.findAccessById(projectId);
     if (!project) {
       throw new NotFoundException('El proyecto asociado no existe');
     }
@@ -49,6 +50,13 @@ export class DiagramService {
     if (requireWrite && !isOwnerOrCreator && !isEditor) {
       throw new ForbiddenException('Solo los editores y propietarios pueden modificar diagramas');
     }
+  }
+
+  /** Revalida acceso de lectura al proyecto sin materializar el AST del lienzo. */
+  async authorizeRead(id: string, userId: string): Promise<void> {
+    const diagram = await this.diagramRepository.findAccessById(id);
+    if (!diagram?.projectId) throw new NotFoundException('Conversation requires a project diagram');
+    await this.checkProjectAccess(diagram.projectId, userId);
   }
 
   async create(dto: CreateDiagramDto, userId: string): Promise<DiagramResponseDto> {
@@ -396,8 +404,8 @@ export class DiagramService {
     const nt = (nodeType || '').toLowerCase().trim();
     const dt = (diagramType || '').toLowerCase().trim();
 
-    // 1. Nodos {actor, use_case, lifeline} no permiten estereotipo
-    if (nt === 'actor' || nt === 'use_case' || nt === 'lifeline') {
+    // 1. Nodos {actor, use_case, lifeline, note} no permiten estereotipo
+    if (nt === 'actor' || nt === 'use_case' || nt === 'lifeline' || nt === 'note') {
       return null;
     }
 

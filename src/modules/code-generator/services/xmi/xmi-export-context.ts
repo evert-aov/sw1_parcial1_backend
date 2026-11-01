@@ -62,7 +62,9 @@ export class XmiExportContext {
     this.now = new Date().toISOString().replace('T', ' ').substring(0, 19);
 
     this.resolveAssociationClasses();
-    this.visibleNodes = (diagram.nodes || []).filter((n) => !n.isAnchor);
+    this.visibleNodes = (diagram.nodes || []).filter(
+      (n) => !n.isAnchor && (n.nodeType || '').toLowerCase().trim() !== 'note',
+    );
     this.initNodeMappings();
     this.validConnections = this.resolveValidConnections();
     this.initConnectionMappings();

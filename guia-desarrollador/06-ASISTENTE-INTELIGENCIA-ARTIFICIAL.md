@@ -5,34 +5,38 @@
 ## Propiedad de cada responsabilidad
 
 NestJS autoriza usuarios y documentos; FastAPI conserva conversación, turnos, contexto,
-medios y proveedores. El panel Angular muestra el historial compartido y permite revisar
-propuestas antes de aplicarlas. Se admiten texto, imágenes y clips de voz. Las llamadas
-continuas y WebRTC están fuera de la implementación actual. Las respuestas habladas opcionales
-se sintetizan con Edge TTS en FastAPI.
+medios y proveedores bajo la identidad **Kanon**. Por cada diagrama existen dos ámbitos:
+**Grupal** (`roomId = diagramId`) y **Personal** (UUIDv5 determinista derivado en servidor desde
+`personal:${diagramId}:${userId}` en `conversation-room.util.ts`). El namespace `/conversations`
+coordina además la señalización WebRTC P2P en malla para la llamada grupal con permiso individual
+de escucha hacia Kanon. Las respuestas habladas selectivas se sintetizan con Edge TTS en FastAPI.
 
 | Archivo en `src/modules/conversations/` | Responsabilidad |
 | --- | --- |
-| `conversation.controller.ts` | Rutas públicas autenticadas. |
-| `conversation.dto.ts` | Entrada del navegador y contratos de conversación. |
-| `conversation.service.ts` | Autorización, snapshot, aplicación y confirmación. |
+| `conversation.controller.ts` | Rutas públicas autenticadas (`scope=group\|personal`, sugerencias y audio). |
+| `conversation.dto.ts` | Entrada del navegador y contratos de conversación y sugerencias. |
+| `conversation-room.util.ts` | Derivación determinista RFC 4122 UUIDv5 para salas privadas por usuario y diagrama. |
+| `conversation.service.ts` | Autorización, resolución de sala, snapshot sin notas flotantes, aplicación y confirmación. |
 | `ai-service.client.ts` | Transporte interno con token y timeout. |
 | `proposal-ast.adapter.ts` | Conversión limitada y validación canónica del AST. |
 | `conversations.module.ts` | Composición de dependencias. |
 | `conversation-events.service.ts` | Conexión SSE interna única, reconexión y distribución de avisos. |
-| `conversation.gateway.ts` | Suscripciones Socket.IO con JWT, permiso de sala y revalidación antes de avisar. |
+| `conversation.gateway.ts` | Suscripciones Socket.IO con JWT, avisos por ámbito y señalización WebRTC (`call_join`, `call_update_state`, `call_leave`, `call_signal`). |
 
 ## Rutas públicas
 
-Todas requieren JWT. Las rutas de sala revalidan acceso al diagrama.
+Todas requieren JWT. Las rutas de sala revalidan acceso al diagrama y aceptan `?scope=personal` cuando se opera sobre el chat privado con Kanon.
 
 | Método y ruta, bajo `/api/conversations` | Operación |
 | --- | --- |
 | `GET /models` | Catálogo de proveedores/capacidades. |
-| `GET /:diagramId/messages?before=...` | Página de historial, hasta 100 mensajes. |
-| `POST /:diagramId/messages` | Publicar y, si corresponde, solicitar IA. |
-| `POST /:diagramId/messages/:messageId/retry` | Reintentar el turno original del autor. |
-| `GET /:diagramId/messages/:messageId/attachment` | Descargar medio privado. |
-| `POST /:diagramId/proposals/:proposalId/apply` | Aplicar propuesta revisada. |
+| `GET /:diagramId/messages?before=...&scope=...` | Página de historial grupal o personal, hasta 100 mensajes. |
+| `POST /:diagramId/messages` | Publicar en ámbito grupal o personal, incluyendo turnos de voz o llamada. |
+| `POST /:diagramId/messages/:messageId/retry?scope=...` | Reintentar el turno original del autor. |
+| `GET /:diagramId/messages/:messageId/attachment?scope=...` | Descargar medio privado. |
+| `POST /:diagramId/proposals/:proposalId/apply?scope=...` | Aplicar propuesta revisada. |
+| `POST /:diagramId/suggestions` | Solicitar evaluación proactiva de Kanon sobre hallazgos estructurales. |
+| `POST /:diagramId/suggestions/accept` | Sembrar sugerencia aceptada en el chat personal del usuario. |
 
 El navegador envía contenido, proveedor, intención de consultar y adjunto opcional.
 `ConversationService.submit` obtiene identidad del JWT, completa autoguardados y lee el
@@ -84,7 +88,7 @@ la validación autoritativa del DTO. La especificación operativa está en la
 ## Voz opcional de una respuesta
 
 `POST /api/conversations/:diagramId/messages/:messageId/speech`, con cuerpo
-`{"voice":"sofia"}` o `{"voice":"marcelo"}`, revalida acceso al diagrama antes de contactar a
+`{"voice":"marcelo"}` o `{}`, revalida acceso al diagrama antes de contactar a
 FastAPI. El DTO rechaza voces desconocidas y campos adicionales como `text`, `sender` o URLs.
 La respuesta es binaria `audio/mpeg` (HTTP 200) sin envoltura JSON ni caché HTTP pública.
 
@@ -108,13 +112,58 @@ servicio. No hay consultas de historial por panel dentro de ese flujo. `Conversa
 reconecta con espera de 1 a 30 segundos. `AiServiceClient.events` limita el búfer a 64 KiB y
 aborta tras 45 segundos sin recibir datos; los latidos de FastAPI son de 15 segundos.
 
-Los avisos se revalidan contra la cuenta activa, expiración JWT y permisos vigentes antes de
-emitir `conversation_changed` con `{diagramId, revision}`. Un `reset` del flujo interno emite
-el mismo aviso sin revisión, para recuperar posibles pérdidas. Las ráfagas se agrupan durante
-la autorización. Si el acceso deja de ser válido se retira la suscripción y se emite
-`conversation_unavailable`. Los avisos nunca incluyen mensajes, adjuntos, AST ni secretos.
+Los avisos revalidan cuenta activa, expiración JWT y permisos. `DiagramService.authorizeRead`
+consulta solo metadatos de diagrama/proyecto, conservando la política de acceso sin materializar
+nodos, métodos, atributos ni conexiones. Una lectura interna de historial por evento se comparte
+entre sus destinatarios; `conversation_changed` incluye `{diagramId, scope, revision, snapshot}`.
+Los cambios privados solo se entregan a conexiones del usuario cuya sala derivada coincide.
 
-El frontend consulta REST al recibir avisos y mantiene un respaldo cada 30 segundos. No existe
-entrega exactamente una vez ni cola durable de eventos; MongoDB sigue siendo la fuente del
-historial. Para despliegues con varios procesos FastAPI, leer los
-[límites de distribución y operación](../../ia/docs/chat-notifications/README.md).
+Un `reset` emite un aviso sin revisión para recuperar pérdidas. Si falla la lectura de snapshot,
+se conserva el aviso de revisión. Las ráfagas se agrupan durante autorización; permisos revocados
+retiran la suscripción y emiten `conversation_unavailable`. El snapshot sí contiene mensajes y
+propuestas de la sala autorizada, nunca binarios de adjuntos ni credenciales.
+
+El frontend aplica push inmediatamente y conserva REST como recuperación/respaldo cada 30 segundos.
+Los eventos siguen siendo efímeros y locales al proceso FastAPI; varios workers requieren un bus.
+No existe garantía de entrega exactamente una vez ni sincronización de relojes de dispositivos.
+
+`POST :diagramId/messages/:messageId/speech-playback` autoriza el ámbito y reenvía el paquete de
+audio Base64 más marcas temporales. La voz admitida es únicamente `marcelo`; la ruta binaria
+`/speech` se conserva. Ambas tienen espera de 40 segundos, `no-store` y token interno independiente
+del JWT. NestJS sigue sin credenciales de proveedores ni MongoDB.
+
+La señalización de llamada conserva `type: offer | answer | ice` y `data`; los pares deben usar
+el mismo contrato. Ver [reporte de Kanon](../../ia/docs/kanon-realtime/README.md).
+
+## Puente Gemini Live
+
+`LiveSessionClient` abre un WebSocket interno a FastAPI mediante `ws`. Solo lee `AI_SERVICE_URL`
+y `AI_SERVICE_TOKEN`; no recibe ni almacena una clave Google. `ConversationGateway` conserva
+autenticación, permisos y distribución por sala.
+
+| Evento `/conversations` | Contrato y efecto |
+| --- | --- |
+| `live_start` | `{diagramId, language}`; requiere pertenecer a la llamada y consentimiento `aiConsent`. |
+| `live_audio` | `{data}`; PCM mono 16 kHz, 16 bits little-endian en Base64. |
+| `live_stop` | Cierra únicamente la sesión del emisor. |
+| `live_event` | `{type, diagramId, sourceSocketId, ...}`; tipos `ready`, `message`, `audio`, `interrupted`, `turn_complete`, `error`, `closed`. |
+
+Al iniciar, NestJS obtiene identidad, permisos y snapshot autorizado; el navegador no proporciona
+`sender`, revisión ni AST al puente Live. Cada socket tiene como máximo una sesión. Al revocar
+consentimiento, salir o desconectar se libera el puente. Silenciar impide nuevos frames y envía
+fin de entrada a Gemini. Se revalidan permisos del emisor cada 5 segundos; su autorización vence
+como máximo a los 10 segundos si la verificación no completa. La expiración JWT nunca se extiende.
+
+El texto incremental se distribuye a observadores autorizados del chat grupal. PCM e interrupciones
+solo se envían a participantes de la llamada. La autorización de destinatarios se comparte y
+cachea durante 5 segundos para evitar una consulta SQL por fragmento. Por ello una revocación de
+lectura puede tardar hasta ese intervalo en reflejarse; colgar y retirar consentimiento son inmediatos.
+
+Los frames entrantes admiten hasta 16000 bytes PCM y 96000 bytes/segundo por sesión. El puente
+acota el buffer de envío a 128000 bytes, los paquetes recibidos a 262144 bytes, conexión a 10 s
+y espera de `ready` a 20 s. Si el transporte del destinatario está bloqueado se descarta audio,
+sin acumular una cola sin límite. No se promete sincronía exacta entre dispositivos.
+
+Live no permite editar el AST ni eludir revisión/aplicación de propuestas. El estado de sockets
+es local al proceso; varios servidores requieren afinidad y un diseño de distribución adicional.
+Ver [arquitectura y validación real](../../ia/docs/gemini-live/README.md).

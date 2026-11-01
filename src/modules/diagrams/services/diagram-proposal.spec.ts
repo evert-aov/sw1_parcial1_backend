@@ -17,7 +17,7 @@ describe('Transactional proposal application', () => {
     manager.findOneBy.mockImplementation(async (entity) => entity === DiagramProposalReceipt ? receipt : { updatedAt: currentRevision });
     manager.save.mockImplementation(async (entity, value) => { if (entity === DiagramProposalReceipt) receipt = value; });
     service = new DiagramService({ findById: jest.fn().mockResolvedValue(diagram) } as never,
-      { findById: jest.fn().mockResolvedValue({ createdBy: 'user' }) } as never,
+      { findAccessById: jest.fn().mockResolvedValue({ createdBy: 'user' }) } as never,
       { findRole: jest.fn().mockResolvedValue('EDITOR') } as never,
       { transaction: async (callback: (value: unknown) => unknown) => callback(manager) } as never);
   });

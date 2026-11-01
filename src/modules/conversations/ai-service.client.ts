@@ -11,8 +11,8 @@ export class AiServiceClient {
   constructor(private readonly config: ConfigService) {}
 
   /** Ejecuta una petición acotada y transforma errores sin filtrar respuestas internas. */
-  async request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-    const response = await this.fetch(path, method, body);
+  async request<T>(path: string, method = 'GET', body?: unknown, timeoutMs = 15000): Promise<T> {
+    const response = await this.fetch(path, method, body, timeoutMs);
     return response.json() as Promise<T>;
   }
 

@@ -61,3 +61,6 @@ No fijar un número histórico de pruebas como requisito. Informar errores y adv
 Ver también las guías del [frontend](../../frontend/guia-desarrollador/README.md) y de
 [FastAPI](../../ia/guia-desarrollador/README.md). Esta guía describe la implementación vigente;
 los documentos históricos de `docs/modules/` deben contrastarse con el código antes de reutilizar ejemplos.
+
+La entrega inmediata del chat, la voz fija de Kanon y los subtítulos alineados se describen en
+[Kanon: sincronización y reporte](../../ia/docs/kanon-realtime/README.md).

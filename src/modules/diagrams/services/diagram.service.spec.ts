@@ -107,6 +107,7 @@ describe('DiagramService', () => {
 
   beforeEach(async () => {
     diagramRepo = {
+      findAccessById: jest.fn(),
       create: jest.fn().mockImplementation((data) => ({ ...data, id: mockDiagramId } as Diagram)),
       save: jest.fn().mockResolvedValue(mockDiagram),
       findAllByProjectId: jest.fn(),
@@ -145,7 +146,7 @@ describe('DiagramService', () => {
     };
 
     projectRepo = {
-      findById: jest.fn(),
+      findAccessById: jest.fn(),
     };
 
     memberRepo = {
@@ -193,9 +194,28 @@ describe('DiagramService', () => {
     expect(service).toBeDefined();
   });
 
+  describe('lightweight read authorization', () => {
+    it('checks current membership without loading the AST', async () => {
+      diagramRepo.findAccessById!.mockResolvedValue({ id: mockDiagramId, projectId: mockProjectId });
+      projectRepo.findAccessById!.mockResolvedValue(mockProject);
+      memberRepo.findRole!.mockResolvedValue(ProjectRole.VIEWER);
+      await expect(service.authorizeRead(mockDiagramId, mockUserId)).resolves.toBeUndefined();
+      expect(diagramRepo.findById).not.toHaveBeenCalled();
+    });
+
+    it('rejects missing diagrams and revoked membership', async () => {
+      diagramRepo.findAccessById!.mockResolvedValue(null);
+      await expect(service.authorizeRead(mockDiagramId, mockUserId)).rejects.toThrow(NotFoundException);
+      diagramRepo.findAccessById!.mockResolvedValue({ id: mockDiagramId, projectId: mockProjectId });
+      projectRepo.findAccessById!.mockResolvedValue({ ...mockProject, createdBy: 'another-user' });
+      memberRepo.findRole!.mockResolvedValue(null);
+      await expect(service.authorizeRead(mockDiagramId, mockUserId)).rejects.toThrow(ForbiddenException);
+    });
+  });
+
   describe('create', () => {
     it('debe crear un nuevo diagrama si el usuario tiene rol OWNER/EDITOR', async () => {
-      projectRepo.findById!.mockResolvedValue(mockProject);
+      projectRepo.findAccessById!.mockResolvedValue(mockProject);
       memberRepo.findRole!.mockResolvedValue(ProjectRole.OWNER);
       diagramRepo.findById!.mockResolvedValue(mockDiagram);
 
@@ -215,7 +235,7 @@ describe('DiagramService', () => {
     });
 
     it('debe lanzar ForbiddenException si el usuario es VIEWER al crear', async () => {
-      projectRepo.findById!.mockResolvedValue(mockProject);
+      projectRepo.findAccessById!.mockResolvedValue(mockProject);
       memberRepo.findRole!.mockResolvedValue(ProjectRole.VIEWER);
 
       await expect(
@@ -233,7 +253,7 @@ describe('DiagramService', () => {
   describe('findOne', () => {
     it('debe retornar el diagrama completo con su AST', async () => {
       diagramRepo.findById!.mockResolvedValue(mockDiagram);
-      projectRepo.findById!.mockResolvedValue(mockProject);
+      projectRepo.findAccessById!.mockResolvedValue(mockProject);
       memberRepo.findRole!.mockResolvedValue(ProjectRole.VIEWER);
 
       const result = await service.findOne(mockDiagramId, mockUserId);
@@ -399,7 +419,7 @@ describe('DiagramService', () => {
 
     it('debe persistir el AST del diagrama con nodos y conexiones', async () => {
       diagramRepo.findById!.mockResolvedValue(mockDiagram);
-      projectRepo.findById!.mockResolvedValue(mockProject);
+      projectRepo.findAccessById!.mockResolvedValue(mockProject);
       memberRepo.findRole!.mockResolvedValue(ProjectRole.EDITOR);
 
       const result = await service.saveAst(
@@ -427,7 +447,7 @@ describe('DiagramService', () => {
 
     it('debe persistir el AST que contiene nodos ancla con nombre vacío (isAnchor: true)', async () => {
       diagramRepo.findById!.mockResolvedValue(mockDiagram);
-      projectRepo.findById!.mockResolvedValue(mockProject);
+      projectRepo.findAccessById!.mockResolvedValue(mockProject);
       memberRepo.findRole!.mockResolvedValue(ProjectRole.EDITOR);
 
       const result = await service.saveAst(

@@ -57,12 +57,13 @@ export class SpringTemplateEngineService {
     nodes: any[],
     connections: any[],
   ): { context: ProjectContext; files: GeneratedFileDto[] } {
-    // 1. Filtrar nodos válidos y construir grafos de relaciones y herencia
+    // 1. Filtrar nodos válidos (excluyendo notas flotantes de comunicación) y sus conexiones
     const validNodes = this.filterValidNodes(nodes);
-    const inheritanceMaps = this.buildInheritanceMaps(connections);
+    const validConnections = this.filterCodegenConnections(nodes, connections);
+    const inheritanceMaps = this.buildInheritanceMaps(validConnections);
     const classes = this.buildClassMetadataList(
       validNodes,
-      connections,
+      validConnections,
       inheritanceMaps,
       dto.packageName || 'com.app.studio',
     );
@@ -90,8 +91,29 @@ export class SpringTemplateEngineService {
   // FASE 1: FILTRADO Y EXTRACCIÓN DE GRAFOS
   // ===========================================================================
 
+  /** Determina si un nodo representa únicamente una nota flotante de comunicación. */
+  private isNoteNode(node: any): boolean {
+    return (node?.nodeType || '').toLowerCase().trim() === 'note';
+  }
+
+  /** Filtra nodos generables descartando anclas auxiliares, vacíos y notas flotantes. */
   private filterValidNodes(nodes: any[]): any[] {
-    return (nodes || []).filter((n) => !n.isAnchor && n.name && n.name.trim().length > 0);
+    return (nodes || []).filter(
+      (n) => !n.isAnchor && !this.isNoteNode(n) && n.name && n.name.trim().length > 0,
+    );
+  }
+
+  /** Excluye conexiones incidentes sobre notas flotantes para no generar FKs ni herencia artificial. */
+  private filterCodegenConnections(nodes: any[], connections: any[]): any[] {
+    const noteIds = new Set(
+      (nodes || []).filter((n) => this.isNoteNode(n)).map((n) => n.id),
+    );
+    if (noteIds.size === 0) return connections || [];
+    return (connections || []).filter((conn) => {
+      const sId = conn.sourceNodeId || conn.sourceId?.replace(/_(top|bottom|left|right)$/, '');
+      const tId = conn.targetNodeId || conn.targetId?.replace(/_(top|bottom|left|right)$/, '');
+      return !noteIds.has(sId) && !noteIds.has(tId);
+    });
   }
 
   private buildInheritanceMaps(connections: any[]): InheritanceMaps {
