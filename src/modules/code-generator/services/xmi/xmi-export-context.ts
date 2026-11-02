@@ -1,3 +1,4 @@
+import { XmiCommunicationLayout } from './xmi-communication-layout';
 import { DiagramAstData, UmlConnectionData, UmlNodeData, ProfileApplication, PackageTextNote } from './xmi-shared.types';
 import { XmiUtils } from './xmi-utils';
 
@@ -192,6 +193,11 @@ export class XmiExportContext {
     );
   }
 
+  /** Conserva los tipos físicos UML al intercambiar despliegues con EA. */
+  deploymentType(node: UmlNodeData): string | undefined {
+    return ({ node: 'Node', device: 'Device', executionEnvironment: 'ExecutionEnvironment' } as Record<string, string>)[node.nodeType || ''];
+  }
+
   isComponent(node: UmlNodeData): boolean {
     return (
       node.nodeType === 'component' ||
@@ -271,6 +277,10 @@ export class XmiExportContext {
     );
 
     // 3. Track visual stacking indices per connection (forward and reverse)
+    const forwardTotals = new Map<string, number>();
+    for (const item of rawItems) {
+      if (!item.isRev) forwardTotals.set(item.conn.id, (forwardTotals.get(item.conn.id) || 0) + 1);
+    }
     const connForwardCount = new Map<string, number>();
     const connReverseCount = new Map<string, number>();
 
@@ -299,6 +309,15 @@ export class XmiExportContext {
         const sx = 30;
         const ex = 30;
         geometry = `SX=${sx};SY=${sy};EX=${ex};EY=${ey};EDGE=4;`;
+      }
+
+      const { tree } = XmiUtils.mapLineStyleToEaMode(item.conn.lineStyle || this.diagram.defaultLineStyle);
+      const source = this.visibleNodes.find(node => node.id === item.sNodeId);
+      const target = this.visibleNodes.find(node => node.id === item.tNodeId);
+      if (source && target && (tree === 'LH' || tree === 'LV')) {
+        const count = (item.isRev ? connReverseCount : connForwardCount).get(connId)! - 1;
+        const forwardCount = forwardTotals.get(connId) || 0;
+        geometry = XmiCommunicationLayout.message(source, target, item.isRev, count, forwardCount);
       }
 
       const msgEaId = `EAID_${XmiUtils.generateGuid()}`;

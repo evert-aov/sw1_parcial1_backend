@@ -6,7 +6,8 @@ import {
   ForbiddenException,
   Logger,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
+import { randomUUID } from 'node:crypto';
 import { DiagramRepository } from '../repositories/diagram.repository';
 import { ProjectRepository } from '../../projects/repositories/project.repository';
 import { ProjectMemberRepository } from '../../projects/repositories/project-member.repository';
@@ -125,7 +126,16 @@ export class DiagramService {
       await this.checkProjectAccess(diagram.projectId, userId, true);
     }
 
-    await this.dataSource.transaction(async (manager) => {
+    await this.dataSource.transaction(manager => this.persistAst(manager, diagram, astDto, userId, proposal));
+
+    const updatedDiagram = await this.diagramRepository.findById(id);
+    return DiagramResponseDto.fromEntity(updatedDiagram!);
+  }
+
+  /** Escribe el grafo usando la transacción del guardado o de una importación completa. */
+  private async persistAst(manager: EntityManager, diagram: Diagram, astDto: SaveDiagramAstDto, userId?: string, proposal?: { expectedRevision: string; proposalId: string }): Promise<void> {
+    const id = diagram.id;
+
       // Bloquear concurrent saves sobre este diagrama para evitar condiciones de carrera (PK duplicada)
       try {
         await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`diagram_${id}`]);
@@ -346,10 +356,41 @@ export class DiagramService {
         ...(astDto.defaultLineStyle && { defaultLineStyle: astDto.defaultLineStyle }),
         updatedAt: new Date(),
       });
-    });
+  }
 
-    const updatedDiagram = await this.diagramRepository.findById(id);
-    return DiagramResponseDto.fromEntity(updatedDiagram!);
+  /** Comprueba permiso de escritura antes de procesar un archivo de importación. */
+  async assertProjectWriteAccess(projectId: string, userId: string): Promise<void> {
+    await this.checkProjectAccess(projectId, userId, true);
+  }
+
+  /** Crea copias independientes y guarda todo el lote en una única transacción. */
+  async importDiagrams(projectId: string, userId: string, documents: { name: string; ast: SaveDiagramAstDto }[]): Promise<{ id: string; name: string }[]> {
+    await this.checkProjectAccess(projectId, userId, true);
+    return this.dataSource.transaction(async manager => {
+      const result: { id: string; name: string }[] = [];
+      for (const document of documents) {
+        const id = randomUUID();
+        const ast = structuredClone(document.ast);
+        // Una nueva copia requiere identidades propias: el sufijo conserva la identidad de EA.
+        const scoped = (value: string) => `${id}:${value}`;
+        for (const node of ast.nodes) {
+          node.id = scoped(node.id);
+          if (node.assocMainConnId) node.assocMainConnId = scoped(node.assocMainConnId);
+        }
+        for (const connection of ast.connections) {
+          connection.id = scoped(connection.id);
+          connection.sourceId = scoped(connection.sourceId);
+          connection.targetId = scoped(connection.targetId);
+          connection.sourceNodeId = scoped(connection.sourceNodeId);
+          connection.targetNodeId = scoped(connection.targetNodeId);
+          if (connection.assocAnchorNodeId) connection.assocAnchorNodeId = scoped(connection.assocAnchorNodeId);
+        }
+        const diagram = await manager.save(manager.create(Diagram, { id, projectId, name: document.name, type: ast.type, defaultLineStyle: ast.defaultLineStyle, version: '1.0.0' }));
+        await this.persistAst(manager, diagram, ast, userId);
+        result.push({ id, name: document.name });
+      }
+      return result;
+    });
   }
 
   private normalizeSequenceMessages(connections: UmlConnectionDto[], nodes: UmlNodeDto[]): UmlConnectionDto[] {

@@ -90,6 +90,19 @@ export class XmiInteropService {
     return { filename, xmiContent };
   }
 
+  /** Obtiene documentos de un proyecto autorizado sin exponer repositorios al escritor QEA. */
+  async exportProjectDocuments(projectId: string, userId: string): Promise<{ name: string; documents: string[] }> {
+    await this.validateProjectAccess(projectId, userId);
+    const project = await this.projectRepo.findById(projectId);
+    if (!project) throw new NotFoundException('Project not found');
+    const diagrams = await this.diagramRepo.findAllByProjectId(projectId);
+    const documents: string[] = [];
+    for (const diagram of diagrams) {
+      documents.push((await this.exportDiagramToXmi(diagram.id, userId)).xmiContent);
+    }
+    return { name: project.name, documents };
+  }
+
   /**
    * Parsea un archivo XMI 2.1 e inserta/actualiza el diagrama en BD si se solicitó.
    */
@@ -205,7 +218,7 @@ export class XmiInteropService {
   /**
    * Mapea un DiagramAstData resultante de parseXmi a SaveDiagramAstDto para persistencia en BD.
    */
-  private mapAstToSaveDto(ast: DiagramAstData): SaveDiagramAstDto {
+  mapAstToSaveDto(ast: DiagramAstData): SaveDiagramAstDto {
     return {
       defaultLineStyle: ast.defaultLineStyle || 'segment',
       type: (ast.diagramType as any) || undefined,

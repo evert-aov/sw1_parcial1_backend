@@ -1,3 +1,6 @@
+import { QeaImporterService } from './services/qea-importer.service';
+import { QeaController } from './controllers/qea.controller';
+import { QeaExporterService } from './services/qea-exporter.service';
 import { Module } from '@nestjs/common';
 import { CodeGeneratorController } from './controllers/code-generator.controller';
 import { XmiController } from './controllers/xmi.controller';
@@ -14,8 +17,10 @@ import { ProjectsModule } from '../projects/projects.module';
 
 @Module({
   imports: [DiagramsModule, ProjectsModule],
-  controllers: [CodeGeneratorController, XmiController],
+  controllers: [QeaController, CodeGeneratorController, XmiController],
   providers: [
+    QeaExporterService,
+    QeaImporterService,
     CodeGeneratorService,
     SpringTemplateEngineService,
     FlutterTemplateEngineService,

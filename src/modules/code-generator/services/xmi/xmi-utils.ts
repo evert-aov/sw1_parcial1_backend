@@ -54,25 +54,26 @@ export class XmiUtils {
     return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
   }
 
-  static mapLineStyleToEaMode(lineStyle?: string): { linemode: string; eaStyleName: string } {
-    switch (lineStyle) {
+  /** Codifica el estilo visual de EA; los modos en árbol requieren Mode=3 y TREE. */
+  static mapLineStyleToEaMode(lineStyle?: string): { linemode: string; eaStyleName: string; tree?: string } {
+    switch (lineStyle?.replace(/_/g, '-')) {
       case 'straight':
         return { linemode: '1', eaStyleName: 'Direct' };
       case 'bezier':
         return { linemode: '4', eaStyleName: 'Bezier' };
       case 'adaptive-curve':
       case 'orthogonal-rounded':
-        return { linemode: '10', eaStyleName: 'Orthogonal - Rounded' };
+        return { linemode: '3', eaStyleName: 'Orthogonal - Rounded', tree: 'OR' };
       case 'orthogonal-square':
-        return { linemode: '9', eaStyleName: 'Orthogonal - Square' };
+        return { linemode: '3', eaStyleName: 'Orthogonal - Square', tree: 'OS' };
       case 'tree-vertical':
-        return { linemode: '5', eaStyleName: 'Tree Style - Vertical' };
+        return { linemode: '3', eaStyleName: 'Tree Style - Vertical', tree: 'V' };
       case 'tree-horizontal':
-        return { linemode: '6', eaStyleName: 'Tree Style - Horizontal' };
+        return { linemode: '3', eaStyleName: 'Tree Style - Horizontal', tree: 'H' };
       case 'lateral-vertical':
-        return { linemode: '7', eaStyleName: 'Lateral - Vertical' };
+        return { linemode: '3', eaStyleName: 'Lateral - Vertical', tree: 'LV' };
       case 'lateral-horizontal':
-        return { linemode: '8', eaStyleName: 'Lateral - Horizontal' };
+        return { linemode: '3', eaStyleName: 'Lateral - Horizontal', tree: 'LH' };
       case 'auto-routing':
         return { linemode: '2', eaStyleName: 'Auto Routing' };
       case 'custom':

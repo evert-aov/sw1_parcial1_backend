@@ -1,3 +1,4 @@
+import { XmiCommunicationLayout } from './xmi-communication-layout';
 import { XmiExportContext } from './xmi-export-context';
 import { XmiUtils } from './xmi-utils';
 
@@ -22,7 +23,11 @@ export class XmiDiagramBuilder {
 
     const explicitType = this.ctx.diagram.diagramType;
     const diagType =
-      explicitType === 'sequence'
+      explicitType === 'deployment'
+        ? 'Deployment'
+        : explicitType === 'class' || explicitType === 'class_analysis' || explicitType === 'layered'
+        ? 'Logical'
+        : explicitType === 'sequence'
         ? 'Sequence'
         : explicitType === 'communication' || explicitType === 'collaboration'
         ? 'Collaboration'
@@ -197,6 +202,11 @@ export class XmiDiagramBuilder {
         const pkgBcolStr = eaPkgColor !== -1 ? `BCol=${eaPkgColor};` : 'BCol=-1;';
 
         xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${right};Bottom=${bottom};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};${pkgBcolStr}"/>\n`;
+      } else if (this.ctx.deploymentType(node)) {
+        const width = Math.max(20, Math.round(node.width || 230));
+        const height = Math.max(20, Math.round(node.height || 140));
+        const color = XmiUtils.hexToEaColor(node.color || '#F3FAF7');
+        xml += `\t\t\t\t\t<element geometry="Left=${left};Top=${top};Right=${left + width};Bottom=${top + height};" subject="${eaId}" seqno="${seqno}" style="DUID=${duid};BCol=${color};"/>\n`;
       } else if (isComponent) {
         const width = Math.max(120, Math.round(node.width || 190));
         const height = Math.max(50, Math.round(node.height || 70));
@@ -257,9 +267,15 @@ export class XmiDiagramBuilder {
       const targetDuid = this.ctx.nodeDuidMap.get(targetId!)!;
 
       const styleToUse = conn.lineStyle || this.ctx.diagram.defaultLineStyle || 'custom';
-      const { linemode } = XmiUtils.mapLineStyleToEaMode(styleToUse);
+      const { linemode, tree } = XmiUtils.mapLineStyleToEaMode(styleToUse);
+      const source = this.ctx.visibleNodes.find(node => node.id === sourceId);
+      const target = this.ctx.visibleNodes.find(node => node.id === targetId);
+      const route = isCommunicationDiagram && source && target && (tree === 'LH' || tree === 'LV')
+        ? XmiCommunicationLayout.route(source, target, tree)
+        : { ends: 'SX=0;SY=0;EX=0;EY=0;EDGE=2;', path: '' };
 
-      xml += `\t\t\t\t\t<element geometry="SX=0;SY=0;EX=0;EY=0;EDGE=2;$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;Path=;" subject="${connEaId}" style="Mode=${linemode};EOID=${targetDuid};SOID=${sourceDuid};Color=-1;LWidth=0;Hidden=0;"/>\n`;
+
+      xml += `\t\t\t\t\t<element geometry="${route.ends}$LLB=;LLT=;LMT=;LMB=;LRT=;LRB=;IRHS=;ILHS=;Path=${route.path};" subject="${connEaId}" style="Mode=${linemode};${tree ? `TREE=${tree};` : ''}EOID=${targetDuid};SOID=${sourceDuid};Color=-1;LWidth=0;Hidden=0;"/>\n`;
     }
 
     // Elementos de mensajes de comunicación en el diagrama

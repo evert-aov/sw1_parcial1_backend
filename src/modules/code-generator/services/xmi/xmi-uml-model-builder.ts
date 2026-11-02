@@ -262,7 +262,7 @@ export class XmiUmlModelBuilder {
 
   private buildClassPackagedElement(node: UmlNodeData, eaId: string): string {
     const isAssocClass = this.ctx.assocNodeToMainConn.has(node.id);
-    const pkgType = isAssocClass ? 'uml:AssociationClass' : 'uml:Class';
+    const pkgType = this.ctx.deploymentType(node) ? `uml:${this.ctx.deploymentType(node)}` : isAssocClass ? 'uml:AssociationClass' : 'uml:Class';
     const eaStereotype = this.resolveStereotype(node);
 
     if (eaStereotype) {

@@ -4,6 +4,9 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
-    "assets": ["**/*.mustache"]
+    "assets": [
+      "**/*.mustache",
+      "**/*.qea"
+    ]
   }
 }

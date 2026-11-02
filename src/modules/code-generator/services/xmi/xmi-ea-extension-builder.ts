@@ -303,8 +303,8 @@ export class XmiEaExtensionBuilder {
     const isComm =
       this.ctx.diagram.diagramType === 'communication' ||
       this.ctx.diagram.diagramType === 'collaboration';
-    const elemType = isComm ? 'uml:Object' : 'uml:Class';
-    const sType = isComm ? 'Object' : 'Class';
+    const sType = this.ctx.deploymentType(node) || (isComm ? 'Object' : 'Class');
+    const elemType = `uml:${sType}`;
     let xrefsXml = '\t\t\t\t<xrefs/>\n';
     if (isComm && eaStereotype) {
       const guid = eaId.replace('EAID_', '');

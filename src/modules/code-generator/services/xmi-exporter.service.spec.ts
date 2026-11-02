@@ -16,6 +16,58 @@ describe('XmiExporterService', () => {
     service = module.get<XmiExporterService>(XmiExporterService);
   });
 
+  it.each([
+    ['straight', '1', undefined], ['bezier', '4', undefined],
+    ['segment', '3', undefined], ['orthogonal_square', '3', 'OS'],
+    ['orthogonal_rounded', '3', 'OR'], ['tree_vertical', '3', 'V'],
+    ['tree_horizontal', '3', 'H'], ['lateral_vertical', '3', 'LV'],
+    ['lateral_horizontal', '3', 'LH'], ['adaptive-curve', '3', 'OR'],
+  ])('exports EA routing for %s and inherits the diagram default', (lineStyle, mode, tree) => {
+    const diagram: DiagramAstData = {
+      name: 'Routing', defaultLineStyle: lineStyle,
+      nodes: ['a', 'b'].map((id, index) => ({
+        id, name: id, position: { x: index * 300, y: 100 }, attributes: [], methods: [],
+      })),
+      connections: [{ id: 'link', sourceId: 'a', targetId: 'b', type: 'association' }],
+    };
+    const expected = `Mode=${mode};${tree ? `TREE=${tree};` : ''}EOID=`;
+    expect(service.exportToXmi(diagram)).toContain(expected);
+    diagram.defaultLineStyle = 'segment';
+    diagram.connections[0].lineStyle = lineStyle;
+    expect(service.exportToXmi(diagram)).toContain(expected);
+    expect(XmiUtils.mapLineStyleToEaMode(lineStyle?.replace(/_/g, '-')))
+      .toEqual(XmiUtils.mapLineStyleToEaMode(lineStyle));
+  });
+
+  it.each([[174, '484:-205$', 'EDGE=3'], [11, '484:-51$', 'EDGE=1']])(
+    'exports explicit lateral elbows matching the EA reference at y=%s', (y, path, edge) => {
+      const xml = service.exportToXmi({
+        name: 'EA communication reference', diagramType: 'communication',
+        nodes: [
+          { id: 'source', name: 'Controller', position: { x: 459, y: 73 } },
+          { id: 'target', name: 'Repository', position: { x: 706, y: Number(y) } },
+        ],
+        connections: [{ id: 'link', sourceNodeId: 'source', targetNodeId: 'target',
+          type: 'association', lineStyle: 'lateral_horizontal', messages: [
+            { sequenceNumber: '1', functionName: 'create', direction: 'forward' },
+            { sequenceNumber: '2', functionName: 'update', direction: 'forward' },
+            { sequenceNumber: '3', functionName: 'result', direction: 'reverse' },
+          ] }],
+      });
+      expect(XMLValidator.validate(xml)).toBe(true);
+      expect(xml).toContain(`Path=${path};`);
+      expect(xml).toContain(`${edge};$LLB=`);
+      const geometries = [...xml.matchAll(/privatedata5="([^"]+)"/g)].map(match => match[1]);
+      expect(new Set(geometries).size).toBe(3);
+      for (const geometry of geometries) {
+        expect(xml).toContain(`geometry="${geometry}$LLB=`);
+        const fields = Object.fromEntries(geometry.split(';').filter(Boolean).map(field => field.split('=')));
+        expect(Math.abs(Number(fields.EX) - Number(fields.SX))).toBe(30);
+        expect(fields.SY).toBe(fields.EY);
+      }
+    },
+  );
+
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
