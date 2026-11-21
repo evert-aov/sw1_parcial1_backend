@@ -186,6 +186,25 @@ export class UmlNodeDto {
         return UmlNodeType.BOUNDARY_BOX;
       if (lower === 'note' || lower === 'sticky_note' || lower === 'nota')
         return UmlNodeType.NOTE;
+      if (
+        lower === 'combined_fragment' ||
+        lower === 'combinedfragment' ||
+        lower === 'fragment' ||
+        lower === 'alt' ||
+        lower === 'opt' ||
+        lower === 'loop' ||
+        lower === 'break' ||
+        lower === 'par' ||
+        lower === 'critical' ||
+        lower === 'neg' ||
+        lower === 'ref' ||
+        lower === 'seq' ||
+        lower === 'strict' ||
+        lower === 'assert' ||
+        lower === 'ignore' ||
+        lower === 'consider'
+      )
+        return UmlNodeType.COMBINED_FRAGMENT;
       const match = Object.values(UmlNodeType).find(
         (v) => (v as string).toLowerCase() === lower,
       );

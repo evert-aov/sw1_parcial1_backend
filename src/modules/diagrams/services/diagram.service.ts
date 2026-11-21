@@ -445,8 +445,14 @@ export class DiagramService {
     const nt = (nodeType || '').toLowerCase().trim();
     const dt = (diagramType || '').toLowerCase().trim();
 
-    // 1. Nodos {actor, use_case, lifeline, note} no permiten estereotipo
-    if (nt === 'actor' || nt === 'use_case' || nt === 'lifeline' || nt === 'note') {
+    // 1. Nodos {actor, use_case, lifeline, note, combined_fragment} no permiten estereotipo
+    if (
+      nt === 'actor' ||
+      nt === 'use_case' ||
+      nt === 'lifeline' ||
+      nt === 'note' ||
+      nt === 'combined_fragment'
+    ) {
       return null;
     }
 
@@ -481,7 +487,7 @@ export class DiagramService {
     return clean;
   }
 
-  async remove(id: string, userId: string): Promise<{ success: boolean; message: string }> {
+  async remove(id: string, userId: string): Promise<{ success: boolean; message: string; projectId?: string }> {
     const diagram = await this.diagramRepository.findById(id);
     if (!diagram) {
       throw new NotFoundException('Diagrama no encontrado');
@@ -492,6 +498,6 @@ export class DiagramService {
     }
 
     await this.diagramRepository.delete(id);
-    return { success: true, message: 'Diagrama eliminado exitosamente' };
+    return { success: true, message: 'Diagrama eliminado exitosamente', projectId: diagram.projectId };
   }
 }

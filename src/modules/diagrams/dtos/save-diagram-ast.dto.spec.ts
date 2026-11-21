@@ -108,4 +108,19 @@ describe('UmlNodeDto Stereotype Validation', () => {
       expect(dto.nodeType).toBe(UmlNodeType.NOTE);
     }
   });
+
+  it('should accept and normalize combined_fragment nodeType aliases (combined_fragment, alt, opt, loop, fragment)', async () => {
+    for (const alias of ['combined_fragment', 'combinedFragment', 'fragment', 'alt', 'opt', 'loop']) {
+      const dto = plainToInstance(UmlNodeDto, {
+        id: `frag-${alias}`,
+        name: 'alt\n[usuario existe]\n---\n[else]',
+        positionX: 140,
+        positionY: 180,
+        nodeType: alias,
+      });
+      const errors = await validate(dto);
+      expect(errors).toHaveLength(0);
+      expect(dto.nodeType).toBe(UmlNodeType.COMBINED_FRAGMENT);
+    }
+  });
 });

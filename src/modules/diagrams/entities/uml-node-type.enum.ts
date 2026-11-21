@@ -13,6 +13,7 @@ export enum UmlNodeType {
   EXECUTION_ENVIRONMENT = 'executionEnvironment',
   BOUNDARY_BOX = 'boundary_box',
   NOTE = 'note',
+  COMBINED_FRAGMENT = 'combined_fragment',
 }
 
 export const UML_NODE_DEFAULT_COLORS: Record<UmlNodeType, string> = {
@@ -30,4 +31,5 @@ export const UML_NODE_DEFAULT_COLORS: Record<UmlNodeType, string> = {
   [UmlNodeType.NODE]: '#F3FAF7',
   [UmlNodeType.EXECUTION_ENVIRONMENT]: '#CDE5F5',
   [UmlNodeType.NOTE]: '#FEF9C3',
+  [UmlNodeType.COMBINED_FRAGMENT]: '#FFFFFF',
 };
