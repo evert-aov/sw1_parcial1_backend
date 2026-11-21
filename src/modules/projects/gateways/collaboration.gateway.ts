@@ -402,8 +402,54 @@ export class CollaborationGateway
   }
 
   /** Publica solo una invalidación; cada cliente recupera el AST con autorización HTTP. */
-  notifyDocumentChanged(diagramId: string): void {
-    this.server?.to(`diagram_${diagramId}`).emit('document_invalidated', { diagramId });
+  notifyDocumentChanged(diagramId: string, excludeSocketId?: string): void {
+    const room = this.server?.to(`diagram_${diagramId}`);
+    if (!room) return;
+    if (excludeSocketId) {
+      room.except(excludeSocketId).emit('document_invalidated', { diagramId });
+    } else {
+      room.emit('document_invalidated', { diagramId });
+    }
+  }
+
+  /** Publica una invalidación del catálogo de diagramas del proyecto; cada cliente recarga con autorización HTTP. */
+  notifyProjectDiagramsChanged(
+    projectId: string,
+    action: 'created' | 'deleted',
+    diagramId: string,
+  ): void {
+    if (!projectId) return;
+    this.server?.to(`project_${projectId}`).emit('project_diagrams_invalidated', {
+      projectId,
+      action,
+      diagramId,
+    });
+  }
+
+  @SubscribeMessage('join_project')
+  async handleJoinProject(
+    @MessageBody() data: { projectId: string },
+    @ConnectedSocket() client: Socket,
+  ): Promise<{ success: boolean }> {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!data?.projectId || !uuidRegex.test(data.projectId)) {
+      return { success: false };
+    }
+    await client.join(`project_${data.projectId}`);
+    return { success: true };
+  }
+
+  @SubscribeMessage('leave_project')
+  async handleLeaveProject(
+    @MessageBody() data: { projectId: string },
+    @ConnectedSocket() client: Socket,
+  ): Promise<{ success: boolean }> {
+    if (data?.projectId) {
+      try {
+        await client.leave(`project_${data.projectId}`);
+      } catch (_) {}
+    }
+    return { success: true };
   }
 
   /** Detecta ediciones activas ajenas antes de aceptar un reemplazo completo del documento. */

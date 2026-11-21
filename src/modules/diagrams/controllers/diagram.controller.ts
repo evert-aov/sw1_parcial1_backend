@@ -7,10 +7,14 @@ import {
   Delete,
   Body,
   Param,
+  Headers,
   UseGuards,
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  Optional,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { DiagramService } from '../services/diagram.service';
@@ -21,13 +25,19 @@ import { DiagramResponseDto } from '../dtos/diagram-response.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { User } from '../../auth/entities/user.entity';
+import { CollaborationGateway } from '../../projects/gateways/collaboration.gateway';
 
 @ApiTags('diagrams')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('diagrams')
 export class DiagramController {
-  constructor(private readonly diagramService: DiagramService) {}
+  constructor(
+    private readonly diagramService: DiagramService,
+    @Optional()
+    @Inject(forwardRef(() => CollaborationGateway))
+    private readonly collaborationGateway?: CollaborationGateway,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -37,7 +47,9 @@ export class DiagramController {
     @Body() dto: CreateDiagramDto,
     @CurrentUser() user: User,
   ): Promise<DiagramResponseDto> {
-    return this.diagramService.create(dto, user.id);
+    const diagram = await this.diagramService.create(dto, user.id);
+    this.collaborationGateway?.notifyProjectDiagramsChanged(diagram.projectId, 'created', diagram.id);
+    return diagram;
   }
 
   @Get('project/:projectId')
@@ -68,8 +80,11 @@ export class DiagramController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() astDto: SaveDiagramAstDto,
     @CurrentUser() user: User,
+    @Headers('x-collaboration-socket-id') socketId?: string,
   ): Promise<DiagramResponseDto> {
-    return this.diagramService.saveAst(id, astDto, user.id);
+    const diagram = await this.diagramService.saveAst(id, astDto, user.id);
+    this.collaborationGateway?.notifyDocumentChanged(id, socketId?.trim() || undefined);
+    return diagram;
   }
 
   @Patch(':id')
@@ -90,6 +105,10 @@ export class DiagramController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: User,
   ): Promise<{ success: boolean; message: string }> {
-    return this.diagramService.remove(id, user.id);
+    const result = await this.diagramService.remove(id, user.id);
+    if (result.projectId) {
+      this.collaborationGateway?.notifyProjectDiagramsChanged(result.projectId, 'deleted', id);
+    }
+    return { success: result.success, message: result.message };
   }
 }

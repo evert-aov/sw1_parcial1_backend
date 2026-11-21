@@ -37,6 +37,12 @@ de sala. No usar salas `project_${projectId}` como contrato del editor.
 | `diagram_saved` | Notificación de persistencia del autoguardado. |
 | `document_invalidated` | Solicitud de recarga tras aplicar una propuesta. |
 
+El guardado REST `PUT /api/diagrams/:id/ast` también publica `document_invalidated` después
+de persistir. Esto permite que herramientas autorizadas, incluido el MCP de
+[`mcp/`](../../mcp/README.md), actualicen el AST mediante el contrato REST y refresquen los
+editores que ya tienen abierto el diagrama. Cada escritura conserva la autorización JWT de
+`DiagramController`; los cambios sin guardar del cliente no se sustituyen automáticamente.
+
 ```mermaid
 sequenceDiagram
   participant A as Editor A
