@@ -12,6 +12,9 @@ import { UmlMethod } from '../modules/diagrams/entities/uml-method.entity';
 import { UmlConnection } from '../modules/diagrams/entities/uml-connection.entity';
 import { CollaborationSession } from '../modules/projects/entities/collaboration-session.entity';
 import { SessionParticipant } from '../modules/projects/entities/session-participant.entity';
+import { ProjectBaseline } from '../modules/case-engineering/entities/project-baseline.entity';
+import { ProjectRuleConfig } from '../modules/case-engineering/entities/project-rule-config.entity';
+import { ProjectModelElement } from '../modules/case-engineering/entities/project-model-element.entity';
 
 export const ALL_ENTITIES = [
   DiagramProposalReceipt,
@@ -25,6 +28,9 @@ export const ALL_ENTITIES = [
   UmlConnection,
   CollaborationSession,
   SessionParticipant,
+  ProjectBaseline,
+  ProjectRuleConfig,
+  ProjectModelElement,
 ];
 
 export default registerAs(

@@ -10,6 +10,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { DiagramsModule } from './modules/diagrams/diagrams.module';
 import { CodeGeneratorModule } from './modules/code-generator/code-generator.module';
+import { CaseEngineeringModule } from './modules/case-engineering/case-engineering.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -30,6 +31,7 @@ import { AppService } from './app.service';
     DiagramsModule,
     ConversationsModule,
     CodeGeneratorModule,
+    CaseEngineeringModule,
   ],
   controllers: [AppController],
   providers: [AppService],

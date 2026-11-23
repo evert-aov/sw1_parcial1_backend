@@ -54,7 +54,7 @@ export class XmiUtils {
     return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
   }
 
-  /** Codifica el estilo visual de EA; los modos en árbol requieren Mode=3 y TREE. */
+  /** Codifica el estilo visual de XMI/QEA; los modos en árbol requieren Mode=3 y TREE. */
   static mapLineStyleToEaMode(lineStyle?: string): { linemode: string; eaStyleName: string; tree?: string } {
     switch (lineStyle?.replace(/_/g, '-')) {
       case 'straight':
@@ -274,7 +274,7 @@ export class XmiUtils {
   static fixUtf8Mojibake(str: string): string {
     if (!str || typeof str !== 'string') return str || '';
 
-    // Decodificar entidades numéricas y HTML generadas por Enterprise Architect (ej. &#243;, &#237;, &aacute;, etc.)
+    // Decodificar entidades numéricas y HTML generadas por herramientas CASE (XMI 2.1) (ej. &#243;, &#237;, &aacute;, etc.)
     if (str.includes('&')) {
       str = str
         .replace(/&#(\d+);/g, (_, code) => {

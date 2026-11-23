@@ -22,7 +22,7 @@ describe('XmiParserService', () => {
     expect(service).toBeDefined();
   });
 
-  it('should parse real Enterprise Architect v17 prueba.xml file correctly with positions and classes', () => {
+  it('should parse real estándar XMI 2.1 prueba.xml file correctly with positions and classes', () => {
     const filePath = '/home/evert/uagrm/8voSemestre/inf422/General project/prueba.xml';
     if (fs.existsSync(filePath)) {
       const xmlContent = fs.readFileSync(filePath, 'utf-8');
@@ -135,7 +135,7 @@ describe('XmiParserService', () => {
     expect(dashedLink?.name).toBe('«link»');
   });
 
-  it('should parse real Enterprise Architect analisis_clase.xml file correctly with Actor, BCE stereotypes and associations', () => {
+  it('should parse real herramientas CASE (XMI 2.1) analisis_clase.xml file correctly with Actor, BCE stereotypes and associations', () => {
     const fs = require('fs');
     const path = require('path');
     const filePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/analisis_clase.xml');
@@ -195,7 +195,7 @@ describe('XmiParserService', () => {
     }
   });
 
-  it('should parse real Enterprise Architect caso_uso.xml file correctly with actors, use cases, and extend relationships', () => {
+  it('should parse real herramientas CASE (XMI 2.1) caso_uso.xml file correctly with actors, use cases, and extend relationships', () => {
     const fs = require('fs');
     const path = require('path');
     const filePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/caso_uso.xml');
@@ -243,7 +243,7 @@ describe('XmiParserService', () => {
     }
   });
 
-  it('should parse real Enterprise Architect comunicacion.xml file correctly with actor, BCE objects, and communication messages', () => {
+  it('should parse real herramientas CASE (XMI 2.1) comunicacion.xml file correctly with actor, BCE objects, and communication messages', () => {
     const fs = require('fs');
     const path = require('path');
     const filePath = path.resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/comunicacion.xml');

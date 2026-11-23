@@ -72,7 +72,7 @@ describe('XmiExporterService', () => {
     expect(service).toBeDefined();
   });
 
-  it('should export a UML diagram to complete XMI 2.1 with Enterprise Architect diagrams section', () => {
+  it('should export a UML diagram to complete XMI 2.1 with herramientas CASE (XMI 2.1) diagrams section', () => {
     const mockDiagram: DiagramAstData = {
       name: 'SistemaVentas',
       defaultLineStyle: 'segment',
@@ -303,6 +303,10 @@ describe('XmiExporterService', () => {
     expect(xml).toContain('stereotype="Controller."');
     expect(xml).toContain('stereotype="Entity."');
 
+    const tree = new XMLParser({ ignoreAttributes: false }).parse(xml)['xmi:XMI'];
+    expect(tree['uml:Model'].packagedElement.profileApplication['@_appliedProfile'])
+      .toBe(tree['uml:Profile']['@_xmi:id']);
+    expect(tree['thecustomprofile:UI']['@_base_Class']).toBeTruthy();
     // Custom profile application and declaration
     expect(xml).toContain('xmlns:thecustomprofile="http://www.sparxsystems.com/profiles/thecustomprofile/1.0"');
     expect(xml).toContain('<thecustomprofile:UI base_Class="');

@@ -48,7 +48,7 @@ const NODE_TYPES: Record<string, UmlNodeType> = {
 function text(row: Row, key: string): string {
   return String(row[key] ?? '');
 }
-/** Conserva el GUID de EA; utiliza la identidad local solo si el repositorio carece de GUID. */
+/** Conserva el GUID de XMI/QEA; utiliza la identidad local solo si el repositorio carece de GUID. */
 function identity(row: Row, key: string, prefix: string): string {
   const guid = text(row, 'ea_guid').replace(/[{}]/g, '');
   if (guid && !/^[\da-f-]{36}$/i.test(guid))

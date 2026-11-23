@@ -193,7 +193,7 @@ export class XmiExportContext {
     );
   }
 
-  /** Conserva los tipos físicos UML al intercambiar despliegues con EA. */
+  /** Conserva los tipos físicos UML al intercambiar despliegues con XMI 2.1. */
   deploymentType(node: UmlNodeData): string | undefined {
     return ({ node: 'Node', device: 'Device', executionEnvironment: 'ExecutionEnvironment' } as Record<string, string>)[node.nodeType || ''];
   }

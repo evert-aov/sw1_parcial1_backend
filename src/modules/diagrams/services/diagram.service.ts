@@ -1,21 +1,27 @@
+import { validateDiagramNotation } from './diagram-notation';
 import { DiagramProposalReceipt } from '../entities/diagram-proposal-receipt.entity';
 import {
   Injectable,
   ConflictException,
+  BadRequestException,
   NotFoundException,
   ForbiddenException,
   Logger,
+  Optional,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { DiagramRepository } from '../repositories/diagram.repository';
 import { ProjectRepository } from '../../projects/repositories/project.repository';
 import { ProjectMemberRepository } from '../../projects/repositories/project-member.repository';
+import { ModelRepositoryService } from '../../case-engineering/services/model-repository.service';
 import { Diagram, DiagramType } from '../entities/diagram.entity';
 import { UmlNode } from '../entities/uml-node.entity';
 import { UmlAttribute } from '../entities/uml-attribute.entity';
 import { UmlMethod } from '../entities/uml-method.entity';
-import { UmlConnection } from '../entities/uml-connection.entity';
+import { endMultiplicities, UmlConnection } from '../entities/uml-connection.entity';
 import { CreateDiagramDto } from '../dtos/create-diagram.dto';
 import { UpdateDiagramDto } from '../dtos/update-diagram.dto';
 import { SaveDiagramAstDto, UmlConnectionDto, UmlNodeDto } from '../dtos/save-diagram-ast.dto';
@@ -25,12 +31,22 @@ import { ProjectRole } from '../../projects/entities/project-role.enum';
 @Injectable()
 export class DiagramService {
   private readonly logger = new Logger(DiagramService.name);
+  private readonly lastPropagatedByDiagram = new Map<string, string[]>();
+
+  consumeLastPropagatedDiagramIds(diagramId: string): string[] {
+    const ids = this.lastPropagatedByDiagram.get(diagramId) || [];
+    this.lastPropagatedByDiagram.delete(diagramId);
+    return ids;
+  }
 
   constructor(
     private readonly diagramRepository: DiagramRepository,
     private readonly projectRepository: ProjectRepository,
     private readonly projectMemberRepository: ProjectMemberRepository,
     private readonly dataSource: DataSource,
+    @Optional()
+    @Inject(forwardRef(() => ModelRepositoryService))
+    private readonly modelRepositoryService?: ModelRepositoryService,
   ) {}
 
   /** Aplica la política de propietario, miembro y escritura usando solo metadatos de acceso. */
@@ -128,6 +144,22 @@ export class DiagramService {
 
     await this.dataSource.transaction(manager => this.persistAst(manager, diagram, astDto, userId, proposal));
 
+    if (diagram.projectId && this.modelRepositoryService) {
+      try {
+        const propagatedIds = await this.modelRepositoryService.reconcileDiagramViews(
+          diagram.projectId,
+          id,
+        );
+        if (propagatedIds.length > 0) {
+          this.lastPropagatedByDiagram.set(id, propagatedIds);
+        }
+      } catch (err) {
+        this.logger.warn(
+          `[DiagramService.saveAst] Reconciliación OMS omitida: ${(err as Error).message}`,
+        );
+      }
+    }
+
     const updatedDiagram = await this.diagramRepository.findById(id);
     return DiagramResponseDto.fromEntity(updatedDiagram!);
   }
@@ -156,10 +188,15 @@ export class DiagramService {
         });
       }
 
+      validateDiagramNotation(astDto.type ?? diagram.type, astDto);
+
       // 1. Limpiar conexiones y nodos existentes del diagrama
       await manager.delete(UmlConnection, { diagramId: id });
 
       const existingNodes = await manager.find(UmlNode, { where: { diagramId: id } });
+      const previousModelElementByNodeId = new Map(
+        existingNodes.filter((n) => n.modelElementId).map((n) => [n.id, n.modelElementId!]),
+      );
       const nodeIds = existingNodes.map((n) => n.id);
 
       if (nodeIds.length > 0) {
@@ -211,6 +248,7 @@ export class DiagramService {
         } catch (_) {}
       }
 
+      const isSequence = (astDto.type || diagram.type) === DiagramType.SEQUENCE;
       for (const nodeDto of dedupedNodeDtos) {
         const effectiveId = idRemap.get(nodeDto.id) || nodeDto.id;
         const normalizedStereotype = this.normalizeNodeStereotype(
@@ -221,13 +259,19 @@ export class DiagramService {
         const node = manager.create(UmlNode, {
           id: effectiveId,
           diagramId: id,
+          modelElementId:
+            nodeDto.modelElementId || previousModelElementByNodeId.get(effectiveId) || null,
           name: nodeDto.name !== undefined && nodeDto.name !== null ? nodeDto.name : (nodeDto.isAnchor ? '' : 'ClassName'),
           positionX: nodeDto.positionX,
           positionY: nodeDto.positionY,
           width: nodeDto.width !== undefined ? nodeDto.width : (nodeDto.isAnchor ? 0 : 220),
-          height: nodeDto.nodeType === 'lifeline' ? 60 : nodeDto.height || null,
+          height: nodeDto.nodeType === 'lifeline'
+            ? (isSequence && nodeDto.height && nodeDto.height > 0 ? nodeDto.height : 60)
+            : nodeDto.height || null,
           color: nodeDto.color || null,
           isAnchor: nodeDto.isAnchor || false,
+          properties: nodeDto.properties ?? undefined,
+          extensionPoints: nodeDto.extensionPoints ?? undefined,
           assocMainConnId: nodeDto.assocMainConnId || null,
           nodeType: nodeDto.nodeType || 'class',
           stereotype: normalizedStereotype,
@@ -309,11 +353,18 @@ export class DiagramService {
           } catch (_) {}
         }
 
-        const connectionDtos = (astDto.type || diagram.type) === DiagramType.SEQUENCE
+        const connectionDtos = isSequence
           ? this.normalizeSequenceMessages(dedupedConnDtos, dedupedNodeDtos)
           : dedupedConnDtos;
 
+        const pointsByTarget = new Map(dedupedNodeDtos.map(node => [
+          node.id, new Set((node.extensionPoints || []).map(point => point.id)),
+        ]));
         const connections = connectionDtos.map((connDto) => {
+          if (connDto.extensionLocationIds?.some(point =>
+            connDto.type !== 'extend' || !pointsByTarget.get(connDto.targetNodeId)?.has(point))) {
+            throw new BadRequestException('Punto de extensión ajeno al caso de uso destino');
+          }
           const effectiveConnId = connIdRemap.get(connDto.id) || connDto.id;
           let sNodeId = connDto.sourceNodeId;
           let tNodeId = connDto.targetNodeId;
@@ -341,8 +392,11 @@ export class DiagramService {
             type: connDto.type,
             lineStyle: connDto.lineStyle || 'segment',
             name: connDto.name || null,
-            sourceMultiplicity: connDto.sourceMultiplicity !== undefined ? connDto.sourceMultiplicity : '',
-            targetMultiplicity: connDto.targetMultiplicity !== undefined ? connDto.targetMultiplicity : '',
+            timing: ['timing_message', 'general_ordering'].includes(connDto.type) ? connDto.timing : undefined,
+            sourceQualifiers: connDto.sourceQualifiers ?? undefined,
+            targetQualifiers: connDto.targetQualifiers ?? undefined,
+            extensionLocationIds: connDto.extensionLocationIds ?? undefined,
+            ...endMultiplicities(connDto),
             assocAnchorNodeId: connDto.assocAnchorNodeId || null,
             messages: connDto.messages || [],
           });
@@ -371,7 +425,7 @@ export class DiagramService {
       for (const document of documents) {
         const id = randomUUID();
         const ast = structuredClone(document.ast);
-        // Una nueva copia requiere identidades propias: el sufijo conserva la identidad de EA.
+        // Una nueva copia requiere identidades propias: el sufijo conserva la identidad de XMI/QEA.
         const scoped = (value: string) => `${id}:${value}`;
         for (const node of ast.nodes) {
           node.id = scoped(node.id);

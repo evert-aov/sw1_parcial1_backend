@@ -322,7 +322,7 @@ export class XmiEaExtensionBuilder {
     xml += xrefsXml;
     xml += `\t\t\t\t<extendedProperties tagged="0" package_name="${XmiUtils.escapeXml(this.ctx.packageName)}"${conIdAttr}/>\n`;
 
-    // Atributos en EA
+    // Atributos en XMI/QEA
     if (node.attributes && node.attributes.length > 0) {
       xml += `\t\t\t\t<attributes>\n`;
       for (let i = 0; i < node.attributes.length; i++) {
@@ -338,7 +338,7 @@ export class XmiEaExtensionBuilder {
       xml += `\t\t\t\t</attributes>\n`;
     }
 
-    // Operaciones en EA
+    // Operaciones en XMI/QEA
     if (node.methods && node.methods.length > 0) {
       xml += `\t\t\t\t<operations>\n`;
       for (let i = 0; i < node.methods.length; i++) {
@@ -353,7 +353,7 @@ export class XmiEaExtensionBuilder {
       xml += `\t\t\t\t</operations>\n`;
     }
 
-    // Links EA (OJO: en EA las association classes no llevan <links>)
+    // Links EA (OJO: en XMI/QEA las association classes no llevan <links>)
     if (!isAssocClass) {
       const classConns = this.ctx.validConnections.filter((c) => {
         const s = c.sourceNodeId || c.sourceId?.replace(/_(top|bottom|left|right)$/, '');
@@ -740,13 +740,13 @@ export class XmiEaExtensionBuilder {
     );
   }
 
-  buildProfilesXml(): string {
+  buildProfilesXml(wrapInEaExtension = true): string {
     if (this.ctx.profileApplications.length === 0) {
       return `\t\t<profiles/>\n`;
     }
 
-    let xml = `\t\t<profiles>\n`;
-    xml += `\t\t\t<uml:Profile xmlns:uml="http://schema.omg.org/spec/UML/2.1/" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmi:version="2.1" xmi:id="thecustomprofile" nsPrefix="thecustomprofile" name="thecustomprofile" metamodelReference="mmref01">\n`;
+    let xml = wrapInEaExtension ? `\t\t<profiles>\n` : '';
+    xml += `\t\t\t<uml:Profile xmlns:uml="http://schema.omg.org/spec/UML/2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmi:version="2.1" xmi:id="thecustomprofile" nsPrefix="thecustomprofile" name="thecustomprofile" metamodelReference="mmref01">\n`;
     xml += `\t\t\t\t<ownedComment xmi:type="uml:Comment" xmi:id="comment01" annotatedElement="thecustomprofile">\n`;
     xml += `\t\t\t\t\t<body> Version:1.0</body>\n`;
     xml += `\t\t\t\t</ownedComment>\n`;
@@ -796,7 +796,7 @@ export class XmiEaExtensionBuilder {
       }
     }
     xml += `\t\t\t</uml:Profile>\n`;
-    xml += `\t\t</profiles>\n`;
+    if (wrapInEaExtension) xml += `\t\t</profiles>\n`;
     return xml;
   }
 }

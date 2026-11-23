@@ -27,7 +27,7 @@ export class XmiCommunicationLayout {
   static message(source: UmlNodeData, target: UmlNodeData, reverse: boolean, index: number, forwardCount: number): string {
     const right = this.center(target).x >= this.center(source).x;
     const direction = (right ? 1 : -1) * (reverse ? -1 : 1);
-    // El ejemplo de EA utiliza flechas horizontales de 30 unidades en las rutas laterales.
+    // El ejemplo de XMI/QEA utiliza flechas horizontales de 30 unidades en las rutas laterales.
     // El bloque de ida queda centrado; los retornos se separan del bloque completo.
     const halfSpan = (Math.max(1, forwardCount) - 1) * 12;
     const y = Math.round(reverse ? -halfSpan - 40 - index * 24 : -halfSpan + index * 24);

@@ -18,9 +18,9 @@ Consultar [XmiController](../src/modules/code-generator/controllers/xmi.controll
 el parser y el exportador del mismo módulo.
 Los auxiliares de [services/xmi/](../src/modules/code-generator/services/xmi/) separan extracción,
 normalización, metadatos y geometría. Preservar IDs y relaciones al modificar el intercambio;
-verificar tanto el formato estándar como las extensiones existentes de Enterprise Architect.
+verificar tanto el formato estándar como las extensiones existentes de herramientas CASE (XMI 2.1).
 
-La exportación actual produce XMI 2.1 compatible con Enterprise Architect y bytes Windows-1252.
+La exportación actual produce XMI 2.1 compatible con herramientas CASE (XMI 2.1) y bytes Windows-1252.
 La importación puede devolver el AST o persistirlo cuando se indica diagrama/proyecto según el DTO.
 `XmiInteropService` rechaza operaciones sobre un diagrama con dos o más participantes conectados;
 un `409` puede corresponder a esa restricción y no a un error de XML.
@@ -65,11 +65,11 @@ Ejecutar los specs de controladores, motores, XMI y servicio, además de la suit
 Probar preservación de relaciones e IDs y contenido relevante de archivos generados;
 una compilación exitosa del backend no demuestra que cada proyecto generado compile.
 
-## Estilos de línea en Enterprise Architect
+## Estilos de línea en herramientas CASE (XMI 2.1)
 
 La exportación resuelve primero `connection.lineStyle` y, si falta, `defaultLineStyle`.
 Acepta los nombres canónicos con guiones bajos y los alias históricos con guiones.
-El estilo gráfico pertenece a la extensión de EA, no al tipo semántico de relación UML.
+El estilo gráfico pertenece a la extensión de XMI/QEA, no al tipo semántico de relación UML.
 
 | Editor | Estilo del elemento del diagrama EA |
 | --- | --- |
@@ -81,23 +81,23 @@ El estilo gráfico pertenece a la extensión de EA, no al tipo semántico de rel
 | `orthogonal_square` | `Mode=3;TREE=OS` |
 | `orthogonal_rounded` / `adaptive-curve` | `Mode=3;TREE=OR` |
 
-No confundir `Mode` del XMI con la enumeración `DiagramLink.LineStyle` de la API de EA.
+No confundir `Mode` del XMI con la enumeración `DiagramLink.LineStyle` de la API de XMI/QEA.
 El importador del frontend interpreta `TREE` antes que el modo base para conservar estos
 estilos al abrir nuevamente el XMI. Los estilos de mensajes de secuencia mantienen su
 tratamiento específico. EA calcula el trazado: conservar el tipo de ruta no garantiza
 que los puntos de giro coincidan píxel por píxel con Foblex.
 
-Referencias: [estilos de EA](https://sparxsystems.com/enterprise_architect_user_guide/17.0/modeling_fundamentals/stylemenusection.html)
+Referencias: [estilos de XMI/QEA](https://sparxsystems.com/enterprise_architect_user_guide/17.0/modeling_fundamentals/stylemenusection.html)
 y [ejemplo de Mode y TREE en el foro de Sparx](https://sparxsystems.com/forums/smf/index.php?topic=5428.0).
 La verificación automatizada cubre el XML generado y el mapeo de importación; la apariencia
-final debe comprobarse importando el archivo en Enterprise Architect.
+final debe comprobarse importando el archivo en herramientas CASE (XMI 2.1).
 
 ### Colocación automática de mensajes laterales de comunicación
 
 `XmiCommunicationLayout` escribe el codo de las conexiones laterales con `Path=x:-y$`
 y un `EDGE` correspondiente al lado de salida. Usa los centros de los símbolos de
 comunicación exportados (50×62; actores 40×80), no las dimensiones del lienzo web.
-Se contrastó el formato con `ejemplo_comunicacion.xml` proporcionado desde EA: para
+Se contrastó el formato con `ejemplo_comunicacion.xml` proporcionado desde XMI/QEA: para
 el centro de origen (484,104), los destinos superiores e inferiores producen
 `Path=484:-42$` y `Path=484:-205$`, respectivamente. El exportador conserva su
 margen mínimo de 20 unidades: el nodo superior del ejemplo (Y=11) se exporta en
@@ -114,7 +114,7 @@ Verificación: pruebas del XML para ambos codos observados, separación de filas
 longitud de flechas y coincidencia de ambas representaciones. No se ejecuta EA en
 estas pruebas; diagramas densos o etiquetas largas pueden requerir ajuste manual allí.
 
-## Repositorios QEA sin Enterprise Architect
+## Repositorios QEA sin herramientas CASE (XMI 2.1)
 
 La descarga QEA usa SQLite directamente en NestJS. Endpoints autenticados:
 `GET /api/qea/export/:diagramId` y `GET /api/qea/project/:projectId`.
@@ -122,7 +122,7 @@ Reutiliza la autorización y el XMI interno, con una copia aislada de EABase 155
 No requiere EA ni licencia para generar los bytes. Ver el
 [reporte y diseño del escritor QEA](../src/modules/code-generator/services/qea/README.md)
 y la [procedencia de la plantilla](../src/modules/code-generator/templates/qea/README.md).
-La compatibilidad visual no se considera validada hasta abrir el resultado en EA.
+La compatibilidad visual no se considera validada hasta abrir el resultado en XMI/QEA.
 
 ### Importación QEA
 

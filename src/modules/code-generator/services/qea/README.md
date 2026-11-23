@@ -1,7 +1,7 @@
 # Exportación directa de repositorios QEA
 
-El backend genera SQLite desde una copia de la plantilla oficial de Sparx mediante
-`sql.js`, dependencia existente. No utiliza COM, licencia ni procesos de EA.
+El backend genera SQLite desde una copia de la plantilla base `.qea` mediante
+`sql.js`, dependencia existente. No utiliza COM, licencia ni procesos de XMI/QEA.
 
 ## Flujo
 
@@ -20,7 +20,7 @@ flowchart LR
 - `GET /api/qea/project/:projectId`: un repositorio con un paquete por diagrama.
 - Permisos de lectura y restricciones multiusuario equivalentes a XMI. Si un diagrama
   falla, no se entrega una exportación parcial del proyecto.
-- No persiste datos ni cambia IDs en PostgreSQL. Los identificadores internos de EA son
+- No persiste datos ni cambia IDs en PostgreSQL. Los identificadores internos de XMI/QEA son
   los del documento XMI generado; los IDs enteros de SQLite se asignan en la copia.
 - El frontend bloquea solicitudes repetidas, informa del inicio y resultado, y aborta
   si no puede guardar el documento activo antes de solicitar el archivo.
@@ -39,13 +39,13 @@ principal, según el repositorio de ejemplo. Los valores SQL siempre se enlazan.
 Es un escritor del XMI interno, no un importador general de repositorios externos.
 Hereda el alcance del exportador XMI (por ejemplo, notas flotantes excluidas allí).
 No exporta usuarios, permisos del sistema, chat, auditoría, imágenes incrustadas ni
-configuración de tecnologías MDG/perfiles avanzados de EA. El proyecto se organiza
+configuración de tecnologías MDG/perfiles avanzados de XMI/QEA. El proyecto se organiza
 por diagrama; no fusiona objetos homónimos de diagramas distintos. La lectura de
 varios diagramas es secuencial, no un snapshot transaccional global de PostgreSQL.
 
 Los tests verifican SQLite, referencias, geometría, miembros, Unicode, aislamiento de
 exportaciones y errores de autorización. Esto no certifica compatibilidad visual con
-EA: la apertura, guardado y edición en una instalación de EA siguen pendientes.
+EA: la apertura, guardado y edición en una instalación de XMI/QEA siguen pendientes.
 La generación ocurre en memoria; proyectos muy grandes podrían requerir un worker
 para evitar ocupar el hilo de Node durante la escritura.
 
@@ -57,7 +57,7 @@ para evitar ocupar el hilo de Node durante la escritura.
   1 diagrama, 23 conectores, 20 mensajes enlazados y ninguna referencia de extremo
   huérfana. Archivo diagnóstico: `/tmp/uml-studio-qea-smoke.qea` (no versionado).
 - Las advertencias de reconexión en los tests del puente de conversaciones son esperadas.
-- Pendiente: abrir y revisar el resultado en EA. No se afirma una prueba visual real.
+- Pendiente: abrir y revisar el resultado en XMI/QEA. No se afirma una prueba visual real.
 
 ## Identidades de paquetes en proyectos mixtos
 
@@ -109,8 +109,8 @@ Se conservan colores de mensajes cuando existe su conector de comunicación de o
 
 Los IDs persistidos tienen forma `<nuevo-diagrama-UUID>:<identidad-EA>`: es una copia
 independiente, no una regeneración para corregir errores de validación. Todos los extremos,
-puertos y referencias asociativas usan el mismo espacio de nombres. El GUID de EA permanece
-en el sufijo. Un objeto compartido en EA se convierte en una copia por diagrama; el editor
+puertos y referencias asociativas usan el mismo espacio de nombres. El GUID de XMI/QEA permanece
+en el sufijo. Un objeto compartido en XMI/QEA se convierte en una copia por diagrama; el editor
 no implementa objetos semánticos compartidos entre documentos.
 
 `DiagramService.persistAst` es la escritura común del guardado y la importación.
@@ -126,7 +126,7 @@ explorador antes de repetir: no existe todavía una clave de idempotencia de imp
 - Los tipos de objeto no compatibles se advierten y omiten. Diagramas con tipos o
   estereotipos no admitidos no son seleccionables. Se revisan antes de persistir.
 - No se importan MDG, imágenes, fuentes, usuarios, auditoría ni configuración del repositorio.
-  El editor calcula rutas y mensajes; no reproduce los puntos y posiciones manuales de EA.
+  El editor calcula rutas y mensajes; no reproduce los puntos y posiciones manuales de XMI/QEA.
   El nombre del paquete aparece en la vista previa; no se recrea la jerarquía de paquetes
   como carpetas de proyecto. Los paquetes que son nodos visibles sí se importan.
 - La cabecera de lifeline conserva el contrato de 60 px. Las apariencias que no existen
@@ -148,7 +148,7 @@ en cinco. La inspección automatizada no equivale a validación visual de todos 
 
 El tipo explícito `deployment` se exporta como `Deployment`, incluso si contiene componentes.
 Los nodos físicos conservan `Node`, `Device` y `ExecutionEnvironment`, sus dimensiones y
-color. El lector también reconoce la variante nativa de EA `Node` con estereotipo
+color. El lector también reconoce la variante nativa de XMI/QEA `Node` con estereotipo
 `executionEnvironment` o `device`. Los componentes y artefactos contenidos conservan su tipo.
 Las pruebas de ida y vuelta cubren un despliegue mixto y ambas representaciones de entornos.
 

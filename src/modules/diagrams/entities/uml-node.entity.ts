@@ -1,3 +1,4 @@
+import type { ElementPropertiesDto } from '../dtos/element-properties.dto';
 import {
   Entity,
   PrimaryColumn,
@@ -23,6 +24,9 @@ export class UmlNode {
 
   @Column({ name: 'diagram_id', type: 'uuid' })
   diagramId: string;
+
+  @Column({ name: 'model_element_id', type: 'uuid', nullable: true, default: null })
+  modelElementId: string | null;
 
   @Column({ type: 'varchar', length: 2000, default: 'ClassName' })
   name: string;
@@ -60,6 +64,12 @@ export class UmlNode {
     nullable: true,
   })
   activations: any[];
+
+  @Column({ name: 'element_properties', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
+  properties?: ElementPropertiesDto | null;
+
+  @Column({ name: 'extension_points', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
+  extensionPoints?: { id: string; name: string }[] | null;
 
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.nodes, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'diagram_id' })

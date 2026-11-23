@@ -163,6 +163,13 @@ CREATE TABLE IF NOT EXISTS public.uml_connections (
 CREATE INDEX IF NOT EXISTS idx_projects_created_by ON public.projects(created_by);
 CREATE INDEX IF NOT EXISTS idx_project_members_user_id ON public.project_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_diagrams_project_id ON public.diagrams(project_id);
+ALTER TABLE public.uml_nodes ADD COLUMN IF NOT EXISTS element_properties JSONB;
+ALTER TABLE public.uml_connections ADD COLUMN IF NOT EXISTS timing JSONB;
+ALTER TABLE public.uml_nodes ADD COLUMN IF NOT EXISTS extension_points JSONB;
+ALTER TABLE public.uml_connections ADD COLUMN IF NOT EXISTS source_qualifiers JSONB;
+ALTER TABLE public.uml_connections ADD COLUMN IF NOT EXISTS target_qualifiers JSONB;
+ALTER TABLE public.uml_connections ADD COLUMN IF NOT EXISTS extension_location_ids JSONB;
+
 CREATE INDEX IF NOT EXISTS idx_uml_nodes_diagram_id ON public.uml_nodes(diagram_id);
 CREATE INDEX IF NOT EXISTS idx_uml_attributes_node_id ON public.uml_attributes(node_id);
 CREATE INDEX IF NOT EXISTS idx_uml_methods_node_id ON public.uml_methods(node_id);

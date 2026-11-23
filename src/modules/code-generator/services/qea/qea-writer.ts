@@ -12,9 +12,9 @@ function children(node: XmlNode, key: string): XmlNode[] {
 function child(node: XmlNode, key: string): XmlNode { return children(node, key)[0] ?? {}; }
 /** Obtiene un atributo XML como texto. */
 function attr(node: XmlNode, key: string, fallback = ''): string { return String(node[`@_${key}`] ?? fallback); }
-/** Convierte una identidad XMI de EA al GUID almacenado en SQLite. */
+/** Convierte una identidad XMI de XMI/QEA al GUID almacenado en SQLite. */
 function guid(id: string): string { return `{${id.replace(/^(EAID_|EAPK_)/, '').replace(/_/g, '-')}}`; }
-/** Descompone geometría y apariencia de EA conservando sus valores de texto. */
+/** Descompone geometría y apariencia de XMI/QEA conservando sus valores de texto. */
 function fields(value: string): Record<string, string> {
   return Object.fromEntries(value.split(';').filter(part => part.includes('=')).map(part => {
     const split = part.indexOf('='); return [part.slice(0, split), part.slice(split + 1)];
@@ -54,7 +54,7 @@ export class QeaWriter {
     const objects = new Map<string, number>();
     const connectors = new Map<string, number>();
     const diagramIds = new Map<string, number>();
-    // Los paquetes de EA tienen registro propio y un objeto asociado que apunta a él mediante PDATA1.
+    // Los paquetes de XMI/QEA tienen registro propio y un objeto asociado que apunta a él mediante PDATA1.
     for (const element of elements) {
       if (attr(child(element, 'properties'), 'sType') !== 'Package') continue;
       const id = attr(element, 'xmi:idref');

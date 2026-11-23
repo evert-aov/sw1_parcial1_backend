@@ -27,7 +27,7 @@ export class XmiParserService {
   }
 
   /**
-   * Parsea contenido XMI 2.1 (de Enterprise Architect u otras herramientas CASE)
+   * Parsea contenido XMI 2.1 (de herramientas CASE (XMI 2.1) u otras herramientas CASE)
    * y construye un AST de diagrama UML completo y listo para Foblex Flow y PostgreSQL.
    */
   parseXmi(xmlContent: string | Buffer): DiagramAstData {
@@ -60,7 +60,7 @@ export class XmiParserService {
       diagramName = umlModel['@_name'];
     }
 
-    // 2. Extraer geometría y etiquetas desde el diagrama de EA
+    // 2. Extraer geometría y etiquetas desde el diagrama de XMI/QEA
     const { geometryMap, connectorLabelsMap, diagramMeta } =
       this.geometryExtractor.extractGeometry(xmiRoot);
 
@@ -68,7 +68,7 @@ export class XmiParserService {
       diagramName = diagramMeta.name;
     }
 
-    // 3. Extraer metadatos de elementos de Enterprise Architect y perfiles
+    // 3. Extraer metadatos de elementos de herramientas CASE (XMI 2.1) y perfiles
     const eaElementMetaMap = this.metadataExtractor.extractMetadata(xmiRoot);
 
     // 4. Recolectar packagedElements de forma recursiva

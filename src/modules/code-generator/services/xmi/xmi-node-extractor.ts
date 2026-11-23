@@ -169,12 +169,12 @@ export class XmiNodeExtractor {
 
         const meta = eaElementMetaMap.get(id);
 
-        // Si hay mapa de geometrías en EA, sólo los paquetes presentes en el diagrama son nodos
+        // Si hay mapa de geometrías en XMI/QEA, sólo los paquetes presentes en el diagrama son nodos
         if (geometryMap.size > 0 && !hasGeo) {
           continue;
         }
 
-        // Si no hay mapa de geometrías en EA, paquetes contenedor raíz o con otros elementos no son nodos de lienzo
+        // Si no hay mapa de geometrías en XMI/QEA, paquetes contenedor raíz o con otros elementos no son nodos de lienzo
         if (geometryMap.size === 0) {
           if (!hasGeo && (!name || name === 'Model' || name === 'EA_PrimitiveTypes_Package' || elem['packagedElement'])) {
             continue;
@@ -280,7 +280,7 @@ export class XmiNodeExtractor {
       ) {
         const meta = eaElementMetaMap.get(id);
 
-        // Si el elemento es de tipo Text en EA (nota de texto o descripción de paquete), no es una clase
+        // Si el elemento es de tipo Text en XMI/QEA (nota de texto o descripción de paquete), no es una clase
         if (meta?.sType === 'Text' || (name && name.startsWith('Package : '))) {
           const rawDoc = meta?.documentation || name;
           if (rawDoc && rawDoc !== 'undefined' && !rawDoc.startsWith('Package : ')) {
@@ -510,7 +510,7 @@ export class XmiNodeExtractor {
       }
     }
 
-    // E) Elementos declarados en extensión de EA no presentes en packagedElements
+    // E) Elementos declarados en extensión de XMI/QEA no presentes en packagedElements
     for (const [eId, meta] of eaElementMetaMap.entries()) {
       if (meta.sType === 'Text') {
         const rawDoc = meta.documentation || meta.name;

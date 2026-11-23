@@ -88,6 +88,58 @@ describe('Atomic diagram import', () => {
       expect(connection.sourceId).toBe(`${connection.diagramId}:a_right`);
     }
   });
+  it('persists timing changes and units through native import', async () => {
+    const input = document('Timer');
+    const { DiagramType } = await import('../entities/diagram.entity');
+    const { UmlNodeType } = await import('../entities/uml-node-type.enum');
+    input.ast.type = DiagramType.TIMING;
+    const properties = { changes: '0 = idle\n40 = active', unit: 'ms' };
+    input.ast.nodes.forEach(node => Object.assign(node, { nodeType: UmlNodeType.TIMING_LIFELINE, properties }));
+    Object.assign(input.ast.connections[0], { type: 'timing_message', timing: { send: 15, receive: 20 } });
+    const [saved] = await service.importDiagrams(projectId, userId, [input]);
+    expect(await db.getRepository(Diagram).findOneByOrFail({ id: saved.id })).toMatchObject({ type: 'timing' });
+    expect(await db.getRepository(UmlNode).findOneByOrFail({ diagramId: saved.id, nodeType: 'timing_lifeline' })).toMatchObject({ properties });
+    expect(await db.getRepository(UmlConnection).findOneByOrFail({ diagramId: saved.id })).toMatchObject({ timing: { send: 15, receive: 20 } });
+    input.ast.connections[0].timing!.receive = 5;
+    await expect(service.importDiagrams(projectId, userId, [input])).rejects.toThrow();
+    expect(await db.getRepository(Diagram).count()).toBe(1);
+  });
+  it('stores qualifiers on their own ends and links extensions to points owned by the target', async () => {
+    const useCases = document('Use cases');
+    const points = [{ id: 'p1', name: 'Confirmación' }];
+    useCases.ast.nodes.forEach(node => Object.assign(node, { nodeType: 'use_case' }));
+    useCases.ast.nodes[1].extensionPoints = points;
+    Object.assign(useCases.ast.connections[0], { type: 'extend', extensionLocationIds: ['p1'] });
+    const classes = document('Classes');
+    classes.ast.connections[0].sourceQualifiers = ['id : Integer'];
+    classes.ast.connections[0].targetQualifiers = ['clave : String'];
+    await service.importDiagrams(projectId, userId, [useCases, classes]);
+    const links = await db.getRepository(UmlConnection).find();
+    const extension = links.find(link => link.type === 'extend')!;
+    const target = await db.getRepository(UmlNode).findOneByOrFail({ id: extension.targetNodeId });
+    expect(target.extensionPoints).toEqual(points);
+    expect(extension.extensionLocationIds).toEqual(['p1']);
+    expect(links.find(link => link.type === 'association')).toMatchObject({
+      sourceQualifiers: ['id : Integer'], targetQualifiers: ['clave : String'],
+    });
+    useCases.ast.connections[0].extensionLocationIds = ['missing'];
+    await expect(service.importDiagrams(projectId, userId, [useCases])).rejects.toThrow();
+    expect(await db.getRepository(UmlConnection).count()).toBe(2);
+  });
+  it('stores multiplicity only on the applicable relationships in an imported document', async () => {
+    const input = document('End multiplicities');
+    const example = input.ast.connections[0];
+    input.ast.connections = ['dependency', 'generalization', 'association', 'aggregation', 'composition'].map(type => ({
+      ...example, id: type, type, sourceMultiplicity: '1', targetMultiplicity: '0..*',
+    }));
+    await service.importDiagrams(projectId, userId, [input]);
+    const rows = await db.getRepository(UmlConnection).find();
+    expect(rows).toHaveLength(5);
+    for (const row of rows) {
+      const allowed = ['association', 'aggregation', 'composition'].includes(row.type);
+      expect([row.sourceMultiplicity, row.targetMultiplicity]).toEqual(allowed ? ['1', '0..*'] : ['', '']);
+    }
+  });
   it('rolls back the entire batch if a later graph fails to persist', async () => {
     const broken = document('Broken');
     broken.ast.connections[0].targetNodeId = 'missing';

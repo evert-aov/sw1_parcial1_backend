@@ -1,6 +1,6 @@
 # 🚀 UML/ER Studio - Backend API
 
-Servicio backend de alto rendimiento desarrollado con **NestJS 12**, **TypeORM**, **PostgreSQL** y **Socket.io**. Proporciona la infraestructura REST y en tiempo real para el modelado colaborativo de **9 tipos de diagramas UML** (Clases, Casos de Uso, Secuencia, Comunicación, Paquetes, Análisis de Clases BCE, Capas Arquitectónicas, Componentes y Despliegue), soporte extensible para **estereotipos UML**, puente HTTP al microservicio **FastAPI**, que concentra conversación y modelos (**Vertex/Gemini** y **Ollama Qwen2.5-Coder 14B**), interoperabilidad con suites CASE tradicionales (**Enterprise Architect XMI 2.1**) y compilación automática de diagramas a código fuente fullstack (**Spring Boot 3 + PostgreSQL** y **Flutter**).
+Servicio backend de alto rendimiento desarrollado con **NestJS 12**, **TypeORM**, **PostgreSQL** y **Socket.io**. Proporciona la infraestructura REST y en tiempo real para el modelado colaborativo de **9 tipos de diagramas UML** (Clases, Casos de Uso, Secuencia, Comunicación, Paquetes, Análisis de Clases BCE, Capas Arquitectónicas, Componentes y Despliegue), soporte extensible para **estereotipos UML**, puente HTTP al microservicio **FastAPI**, que concentra conversación y modelos (**Vertex/Gemini** y **Ollama Qwen2.5-Coder 14B**), interoperabilidad con suites CASE tradicionales (**XMI 2.1 2.1**) y compilación automática de diagramas a código fuente fullstack (**Spring Boot 3 + PostgreSQL** y **Flutter**).
 
 > 📘 **Documentación Oficial para Desarrolladores**: Para consultar la arquitectura técnica detallada, base de datos, websockets, persistencia AST y generación de código, revisa la [**Guía Integral del Desarrollador del Backend**](guia-desarrollador/README.md).
 
@@ -59,7 +59,7 @@ Servicio backend de alto rendimiento desarrollado con **NestJS 12**, **TypeORM**
   * **Flutter Móvil (Dart)**: Clean Architecture en capas (Data, Domain, Presentation), gestión de estado reactiva con **BLoC**, persistencia de sesión segura en `TokenStorageService`, pantalla de perfil con visualización del usuario conectado, y **Asistente IA On-Device Autónomo** que descarga automáticamente el modelo **Qwen 2.5 GGUF** (`qwen2.5-0.5b-instruct-q4_k_m.gguf` desde Hugging Face) ejecutando inferencia local vía `llama.cpp` en el propio dispositivo sin depender de servidores externos, complementado con un procesador semántico nativo para comandos CRUD y dictado por voz Speech-to-Text.
   * Previsualización de archivos en memoria y descarga empaquetada en formato `.zip` mediante `archiver`/`jszip`.
 * **Interoperabilidad XMI 2.1**:
-  * Exportación e importación bidireccional de esquemas XMI compatibles con **Enterprise Architect v17** integrada en el módulo de generación de código.
+  * Exportación e importación bidireccional de esquemas XMI compatibles con **estándar XMI 2.1** integrada en el módulo de generación de código.
   * Versionado histórico de diagramas con capacidad de restauración de estados previos.
 * **Almacenamiento y Distribución en la Nube (Amazon S3)**:
   * Integración nativa con **AWS SDK v3** (`@aws-sdk/client-s3` y `@aws-sdk/s3-request-presigner`).
@@ -134,7 +134,7 @@ Ubicados en `src/modules/`:
 | **`projects/`** | Administración de proyectos colaborativos, control de miembros y roles (`OWNER`, `EDITOR`, `VIEWER`), junto con el **WebSocket Gateway de Colaboración** (`/collaboration`) para cursores en vivo, bloqueo de nodos (`NodeLock`) y sincronización del documento. El chat se integra mediante `conversations/`. |
 | **`diagrams/`** | CRUD optimizado y sincronización en tiempo real del AST para los **9 tipos de diagramas UML**, con soporte completo para estereotipos de nodos (`stereotype`), atributos tipados, operaciones, relaciones y multiplicidades. |
 | **`conversations/`** | Autorización del chat, puente HTTP FastAPI, validación y aplicación idempotente de propuestas UML. |
-| **`code-generator/`** | Generación de arquitecturas completas en Spring Boot 3 y Flutter Móvil, empaquetado en ZIP, almacenamiento en Amazon S3 (URLs prefirmadas) y conversión bidireccional XMI 2.1 con Enterprise Architect. |
+| **`code-generator/`** | Generación de arquitecturas completas en Spring Boot 3 y Flutter Móvil, empaquetado en ZIP, almacenamiento en Amazon S3 (URLs prefirmadas) y conversión bidireccional XMI 2.1 con herramientas CASE (XMI 2.1). |
 
 ---
 
@@ -238,7 +238,7 @@ backend/
 │       ├── auth/                  # JWT, contraseñas BCrypt y perfil
 │       ├── code-generator/        # Generador Spring Boot 3, Flutter móvil y XMI 2.1
 │       │   ├── templates/         # Plantillas Mustache para Java y Dart
-│       │   └── xmi/               # Conversor bidireccional Enterprise Architect
+│       │   └── xmi/               # Conversor bidireccional herramientas CASE (XMI 2.1)
 │       ├── diagrams/              # AST del lienzo UML (clases, miembros, relaciones, estereotipos)
 │       └── projects/              # Proyectos, miembros y WebSocket CollaborationGateway con CORS seguro
 ├── test/                          # Tests e2e y configuraciones de prueba

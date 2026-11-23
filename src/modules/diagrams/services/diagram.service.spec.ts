@@ -360,7 +360,7 @@ describe('DiagramService', () => {
       expect(saved.map((conn: any) => conn.messages[0].orderIndex)).toEqual([0, 1]);
     });
 
-    it('debe conservar el XML real de EA al importar, guardar, exportar y reimportar', async () => {
+    it('debe conservar el XML real de XMI/QEA al importar, guardar, exportar y reimportar', async () => {
       const parser = new XmiParserService();
       const imported = parser.parseXmi(readFileSync(resolve(__dirname, '../../../../../docs/ea/ejemplos_xmi/secuencia.xml')));
       let savedConnections: UmlConnection[] = [];
@@ -409,6 +409,14 @@ describe('DiagramService', () => {
       await service.saveAst(mockDiagramId, ast);
       expect(mockManager.create).toHaveBeenCalledWith(UmlNode, expect.objectContaining({ id: 'service', height: 60, width: 315 }));
       expect(mockManager.create).toHaveBeenCalledWith(UmlNode, expect.objectContaining({ id: 'actor', height: 95 }));
+    });
+
+    it('guarda la longitud manual de la línea de vida en una secuencia extensa', async () => {
+      const ast = sequenceAst([]);
+      ast.type = DiagramType.SEQUENCE;
+      ast.nodes[1].height = 6250;
+      await service.saveAst(mockDiagramId, ast);
+      expect(mockManager.create).toHaveBeenCalledWith(UmlNode, expect.objectContaining({ id: 'service', height: 6250 }));
     });
 
     it('no debe renumerar mensajes de comunicación ni modificar su orden local', async () => {

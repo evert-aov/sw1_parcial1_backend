@@ -45,7 +45,7 @@ export class XmiMetadataExtractor {
       }
     }
 
-    // Perfiles personalizados de EA (ej: <thecustomprofile:Entity. base_Class="..."/>)
+    // Perfiles personalizados de XMI/QEA (ej: <thecustomprofile:Entity. base_Class="..."/>)
     for (const key of Object.keys(xmiRoot)) {
       if (key.includes(':')) {
         const tagParts = key.split(':');

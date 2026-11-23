@@ -66,7 +66,7 @@ export class XmiInteropService {
   }
 
   /**
-   * Exporta un diagrama existente en la base de datos a formato XMI 2.1 estándar de Enterprise Architect.
+   * Exporta un diagrama existente en la base de datos a formato XMI 2.1 estándar de herramientas CASE (XMI 2.1).
    */
   async exportDiagramToXmi(
     diagramId: string,

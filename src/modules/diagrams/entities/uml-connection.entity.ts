@@ -9,6 +9,18 @@ import type { Diagram } from './diagram.entity';
 import type { UmlNode } from './uml-node.entity';
 import { isSqliteFamily } from '../../../config/database.helper';
 
+/**
+ * Normaliza ambos extremos al leer documentos anteriores o escribir un AST desde HTTP o WebSocket.
+ */
+export function endMultiplicities(connection: { type: string; sourceMultiplicity?: string | null; targetMultiplicity?: string | null }) {
+  const type = connection.type.toLowerCase();
+  const omit = ['object_link', 'connector', 'delegation', 'extension', 'control_flow', 'object_flow', 'transition', 'timing_message', 'general_ordering'].includes(type) || type === 'dependency' || type === 'generalization' || type === 'inheritance';
+  return {
+    sourceMultiplicity: omit ? '' : connection.sourceMultiplicity ?? '',
+    targetMultiplicity: omit ? '' : connection.targetMultiplicity ?? '',
+  };
+}
+
 export type UmlMessageType = 'sync' | 'async' | 'reply' | 'create';
 export type UmlMessageDirection = 'forward' | 'reverse';
 
@@ -70,6 +82,18 @@ export class UmlConnection {
     nullable: true,
   })
   messages: UmlMessage[];
+
+  @Column({ name: 'timing', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
+  timing?: { send: number; receive: number; kind?: 'async' | 'sync' | 'reply' | 'destroy' } | null;
+
+  @Column({ name: 'source_qualifiers', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
+  sourceQualifiers?: string[] | null;
+
+  @Column({ name: 'target_qualifiers', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
+  targetQualifiers?: string[] | null;
+
+  @Column({ name: 'extension_location_ids', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
+  extensionLocationIds?: string[] | null;
 
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.connections, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'diagram_id' })

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import initSqlJs from 'sql.js';
 import { QeaWriter } from './qea/qea-writer';
 
-/** Genera repositorios SQLite aislados; no ejecuta ni requiere Enterprise Architect. */
+/** Genera repositorios SQLite aislados; no ejecuta ni requiere herramientas CASE (XMI 2.1). */
 @Injectable()
 export class QeaExporterService {
   private readonly engine = initSqlJs();

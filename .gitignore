@@ -59,3 +59,10 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # Documentation and drafts
 docs/
 /docs/
+
+# Versionar la migración que acompaña los nuevos tipos de diagrama.
+!/docs/
+/docs/*
+!/docs/migrations/
+/docs/migrations/*
+!/docs/migrations/20261121_uml_diagram_types.sql

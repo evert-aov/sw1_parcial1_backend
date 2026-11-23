@@ -3,7 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ImportXmiDto {
   @ApiProperty({
-    description: 'Contenido XML/XMI 2.1 estándar de Enterprise Architect u otra herramienta CASE',
+    description: 'Contenido XML/XMI 2.1 estándar de herramientas CASE (XMI 2.1) u otra herramienta CASE',
     example: '<?xml version="1.0" encoding="windows-1252"?>\n<xmi:XMI xmi:version="2.1" ...>...</xmi:XMI>',
   })
   @IsString()
@@ -28,7 +28,7 @@ export class ImportXmiDto {
 
   @ApiPropertyOptional({
     description: 'Nombre asignado al diagrama importado',
-    example: 'Diagrama Importado desde Enterprise Architect',
+    example: 'Diagrama Importado desde herramientas CASE (XMI 2.1)',
   })
   @IsOptional()
   @IsString()

@@ -23,6 +23,13 @@ export enum DiagramType {
   COMPONENT = 'component',
   DEPLOYMENT = 'deployment',
   LAYERED = 'layered',
+  OBJECT = 'object',
+  COMPOSITE_STRUCTURE = 'composite_structure',
+  PROFILE = 'profile',
+  ACTIVITY = 'activity',
+  STATE_MACHINE = 'state_machine',
+  INTERACTION_OVERVIEW = 'interaction_overview',
+  TIMING = 'timing',
   CLASS_ANALYSIS = 'class_analysis',
 }
 

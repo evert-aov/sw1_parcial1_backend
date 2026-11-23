@@ -1,0 +1,258 @@
+import { DataDictionaryService, extractCanonicalEntityName } from './services/data-dictionary.service';
+import { ConsistencyCheckerService } from './services/consistency-checker.service';
+import { BaselineService } from './services/baseline.service';
+import { ReverseEngineeringService } from './services/reverse-engineering.service';
+import { DiagramType } from '../diagrams/entities/diagram.entity';
+
+describe('CaseEngineeringModule services', () => {
+  const sampleDiagrams = [
+    {
+      id: 'd-class',
+      projectId: 'p-1',
+      name: 'Dominio Principal',
+      type: DiagramType.CLASS,
+      version: '1.0.0',
+      defaultLineStyle: 'segment',
+      nodes: [
+        {
+          id: 'n-user',
+          name: 'User',
+          nodeType: 'class',
+          stereotype: null,
+          isAnchor: false,
+          attributes: [{ id: 'a1', name: 'id', type: 'UUID', visibility: '-', isPrimaryKey: true }],
+          methods: [{ id: 'm1', name: 'authenticate', returnType: 'Boolean', visibility: '+', parameters: '' }],
+        },
+        {
+          id: 'n-order',
+          name: 'Order',
+          nodeType: 'class',
+          stereotype: null,
+          isAnchor: false,
+          attributes: [],
+          methods: [],
+        },
+      ],
+      connections: [
+        {
+          id: 'c1',
+          sourceNodeId: 'n-user',
+          targetNodeId: 'n-order',
+          type: 'association',
+          sourceMultiplicity: '1',
+          targetMultiplicity: '*',
+        },
+      ],
+    },
+    {
+      id: 'd-seq',
+      projectId: 'p-1',
+      name: 'Flujo Login',
+      type: DiagramType.SEQUENCE,
+      version: '1.0.0',
+      defaultLineStyle: 'straight',
+      nodes: [
+        { id: 'l-user', name: 'u: User', nodeType: 'lifeline', stereotype: null, isAnchor: false, attributes: [], methods: [] },
+        { id: 'l-auth', name: 's: AuthService', nodeType: 'lifeline', stereotype: null, isAnchor: false, attributes: [], methods: [] },
+      ],
+      connections: [
+        {
+          id: 'c-seq',
+          sourceNodeId: 'l-auth',
+          targetNodeId: 'l-user',
+          type: 'sync_message',
+          name: 'unknownMethod',
+          messages: [{ id: 'msg1', sequenceNumber: '1', functionName: 'unknownMethod' }],
+        },
+      ],
+    },
+  ];
+
+  describe('DataDictionaryService', () => {
+    it('aggregates cross-references across diagrams and computes impact analysis', async () => {
+      const diagramRepoMock = { findAllByProjectId: jest.fn().mockResolvedValue(sampleDiagrams) } as any;
+      const nodeRepoMock = { update: jest.fn().mockResolvedValue({}) } as any;
+      const diagRepoMock = { update: jest.fn().mockResolvedValue({}) } as any;
+      const service = new DataDictionaryService(diagramRepoMock, nodeRepoMock, diagRepoMock);
+
+      expect(extractCanonicalEntityName('u: User')).toBe('User');
+
+      const dict = await service.getProjectDictionary('p-1');
+      expect(dict.totalDiagrams).toBe(2);
+      const userEntry = dict.entries.find((e) => e.name === 'User');
+      expect(userEntry).toBeDefined();
+      expect(userEntry!.diagramCount).toBe(2);
+      expect(userEntry!.references).toHaveLength(2);
+
+      const impact = await service.analyzeImpact('p-1', 'User');
+      expect(impact.affectedDiagrams).toHaveLength(2);
+      expect(impact.affectedConnectionsCount).toBe(2);
+      expect(impact.riskLevel).toBe('medium');
+
+      const rename = await service.renameEntityAcrossProject('p-1', 'User', 'Account');
+      expect(rename.updatedNodes).toBe(2);
+      expect(nodeRepoMock.update).toHaveBeenCalledWith(
+        { id: 'l-user', diagramId: 'd-seq' },
+        { name: 'u: Account' },
+      );
+    });
+  });
+
+  describe('ConsistencyCheckerService', () => {
+    it('detects cross-diagram missing classes, missing methods, empty classes, and evaluates custom rules', async () => {
+      const diagramRepoMock = { findAllByProjectId: jest.fn().mockResolvedValue(sampleDiagrams) } as any;
+      const ruleConfigRepoMock = {
+        findOne: jest.fn().mockResolvedValue({
+          projectId: 'p-1',
+          autoCheckEnabled: true,
+          disabledBuiltInRulesJson: '[]',
+          customRulesJson: JSON.stringify([
+            {
+              id: 'r-pascal',
+              name: 'Nombres PascalCase',
+              kind: 'naming_regex',
+              severity: 'error',
+              enabled: true,
+              targetNodeType: 'class',
+              pattern: '^[A-Z][a-zA-Z0-9]*$',
+            },
+            {
+              id: 'r-min-attrs',
+              name: 'Mínimo 1 atributo',
+              kind: 'require_attributes',
+              severity: 'warning',
+              enabled: true,
+              targetNodeType: 'class',
+              threshold: 1,
+            },
+          ]),
+        }),
+      } as any;
+
+      const checker = new ConsistencyCheckerService(diagramRepoMock, ruleConfigRepoMock);
+      const report = await checker.checkProjectConsistency('p-1');
+
+      const ruleIds = report.issues.map((i) => i.ruleId);
+      expect(ruleIds).toContain('CROSS_SEQUENCE_CLASS_MISSING'); // AuthService missing in Class diagram
+      expect(ruleIds).toContain('CROSS_SEQUENCE_METHOD_MISSING'); // unknownMethod missing on User
+      expect(ruleIds).toContain('CLASS_EMPTY'); // Order has 0 attrs & 0 methods
+      expect(ruleIds).toContain('r-min-attrs'); // Custom rule triggered on Order
+    });
+  });
+
+  describe('BaselineService', () => {
+    it('computes diff between a saved baseline and current project diagrams', async () => {
+      const baselineSnapshot = [
+        {
+          id: 'd-class',
+          name: 'Dominio Principal',
+          type: 'class',
+          version: '1.0.0',
+          defaultLineStyle: 'segment',
+          nodes: [
+            { id: 'n-user', name: 'User', attributes: [{ id: 'a1' }], methods: [{ id: 'm1' }] },
+          ],
+          connections: [],
+        },
+      ];
+      const baselineRepoMock = {
+        findOne: jest.fn().mockResolvedValue({
+          id: 'b-1',
+          projectId: 'p-1',
+          tag: 'v1.0',
+          name: 'Entrega Inicial',
+          snapshotJson: JSON.stringify(baselineSnapshot),
+        }),
+      } as any;
+      const diagramRepoMock = { findAllByProjectId: jest.fn().mockResolvedValue(sampleDiagrams) } as any;
+      const diagramServiceMock = {} as any;
+
+      const service = new BaselineService(baselineRepoMock, diagramRepoMock, diagramServiceMock);
+      const diff = await service.diffBaseline('p-1', 'b-1');
+
+      expect(diff.summary.addedDiagrams).toBe(1); // d-seq added
+      expect(diff.summary.modifiedDiagrams).toBe(1); // d-class modified (Order + c1 added)
+      const classDiff = diff.diagrams.find((d) => d.diagramId === 'd-class');
+      expect(classDiff?.addedNodes).toContain('Order');
+      expect(classDiff?.addedConnections).toBe(1);
+    });
+  });
+
+  describe('ReverseEngineeringService', () => {
+    const diagramServiceMock = {} as any;
+    const service = new ReverseEngineeringService(diagramServiceMock);
+
+    it('parses SQL DDL tables, primary keys, and foreign keys into UML classes and associations', async () => {
+      const sql = `
+        CREATE TABLE customer (
+          id UUID PRIMARY KEY,
+          full_name VARCHAR(120) NOT NULL,
+          email VARCHAR(150) UNIQUE
+        );
+        CREATE TABLE invoice (
+          id BIGSERIAL PRIMARY KEY,
+          total DECIMAL(10,2) NOT NULL,
+          customer_id UUID NOT NULL REFERENCES customer(id)
+        );
+      `;
+      const res = await service.reverseEngineer('p-1', 'u-1', {
+        language: 'auto',
+        sourceCode: sql,
+        createDiagram: false,
+      });
+
+      expect(res.detectedLanguage).toBe('sql');
+      expect(res.summary.classes).toBe(2);
+      expect(res.summary.relationships).toBe(1);
+      expect(res.nodes.map((n) => n.name)).toEqual(['Customer', 'Invoice']);
+      expect(res.connections[0].type).toBe('association');
+      expect(res.connections[0].sourceMultiplicity).toBe('*');
+      expect(res.connections[0].targetMultiplicity).toBe('1');
+    });
+
+    it('parses TypeScript classes, interfaces, inheritance, and methods', async () => {
+      const ts = `
+        export interface Payable {
+          pay(amount: number): boolean;
+        }
+        export class BaseEntity {
+          id: string;
+        }
+        export class Payment extends BaseEntity implements Payable {
+          private amount: number;
+          public pay(amount: number): boolean { return true; }
+        }
+      `;
+      const res = await service.reverseEngineer('p-1', 'u-1', {
+        language: 'typescript',
+        sourceCode: ts,
+        createDiagram: false,
+      });
+
+      expect(res.summary.classes).toBe(3);
+      expect(res.connections.some((c) => c.type === 'generalization')).toBe(true);
+      expect(res.connections.some((c) => c.type === 'realization')).toBe(true);
+    });
+
+    it('parses Python classes with inheritance and typed attributes', async () => {
+      const py = `
+class Vehicle:
+    plate: str
+    def start(self) -> bool:
+        return True
+
+class Truck(Vehicle):
+    capacity: float
+`;
+      const res = await service.reverseEngineer('p-1', 'u-1', {
+        language: 'python',
+        sourceCode: py,
+        createDiagram: false,
+      });
+
+      expect(res.detectedLanguage).toBe('python');
+      expect(res.summary.classes).toBe(2);
+      expect(res.connections.some((c) => c.type === 'generalization')).toBe(true);
+    });
+  });
+});

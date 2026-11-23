@@ -84,6 +84,9 @@ export class DiagramController {
   ): Promise<DiagramResponseDto> {
     const diagram = await this.diagramService.saveAst(id, astDto, user.id);
     this.collaborationGateway?.notifyDocumentChanged(id, socketId?.trim() || undefined);
+    for (const propagatedId of this.diagramService.consumeLastPropagatedDiagramIds(id)) {
+      this.collaborationGateway?.notifyDocumentChanged(propagatedId);
+    }
     return diagram;
   }
 

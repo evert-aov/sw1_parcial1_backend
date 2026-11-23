@@ -87,7 +87,7 @@ export class XmiConnectionExtractor {
       }
     }
 
-    // B) Conectores de la extensión de EA (si no se encontraron en <uml:Model> o para enriquecer con mensajes)
+    // B) Conectores de la extensión de XMI/QEA (si no se encontraron en <uml:Model> o para enriquecer con mensajes)
     const eaConnectors = this.extractEaExtensionConnectors(xmiRoot, nodeMap, connections);
     for (const ec of eaConnectors) {
       if (!connectionSet.has(ec.id)) {
@@ -477,7 +477,7 @@ export class XmiConnectionExtractor {
       } else {
         child++;
       }
-      // Los ordinales planos de EA no representan grupos de interacción.
+      // Los ordinales planos de XMI/QEA no representan grupos de interacción.
       const groupedNumber = child === 0 ? `${group}` : `${group}.${child}`;
       const sequenceNumber = hasHierarchicalLabels ? item.sequenceNumber ?? groupedNumber : groupedNumber;
       return {
@@ -836,7 +836,7 @@ export class XmiConnectionExtractor {
       targetId?: string;
     }> = [];
 
-    // 1. Desde conectores de EA Extension
+    // 1. Desde conectores de XMI/QEA Extension
     if (ext && ext['connectors'] && ext['connectors']['connector']) {
       const rawConnList = Array.isArray(ext['connectors']['connector'])
         ? ext['connectors']['connector']
@@ -850,7 +850,7 @@ export class XmiConnectionExtractor {
       }
     }
 
-    // 2. Desde elementos de EA Extension
+    // 2. Desde elementos de XMI/QEA Extension
     if (ext && ext['elements'] && ext['elements']['element']) {
       const rawElemList = Array.isArray(ext['elements']['element'])
         ? ext['elements']['element']

@@ -108,14 +108,14 @@ export class XmiDiagramBuilder {
       return xml;
     }
 
-    // Elementos de notas de texto de paquetes en el diagrama (z-order top: seqno más bajo en EA)
+    // Elementos de notas de texto de paquetes en el diagrama (z-order top: seqno más bajo en XMI/QEA)
     for (const note of this.ctx.packageTextNotes) {
       xml += `\t\t\t\t\t<element geometry="Left=${note.left};Top=${note.top};Right=${note.right};Bottom=${note.bottom};" subject="${note.eaId}" seqno="${seqno}" style="DUID=${note.duid};"/>\n`;
       seqno++;
     }
 
     // Elementos de nodo en el diagrama ordenados por Z-Order:
-    // En Enterprise Architect: menor seqno = TOP Z-order (frente), mayor seqno = BOTTOM Z-order (fondo).
+    // En herramientas CASE (XMI 2.1): menor seqno = TOP Z-order (frente), mayor seqno = BOTTOM Z-order (fondo).
     // Por ende, componentes, clases, actores y casos de uso van primero (seqno más bajo),
     // seguidos por los paquetes (package) y finalmente los boundaries contenedores (boundary_box).
     const sortedNodes = [...this.ctx.visibleNodes].sort((a, b) => {

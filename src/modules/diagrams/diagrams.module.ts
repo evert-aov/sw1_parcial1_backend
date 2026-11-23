@@ -14,6 +14,7 @@ import { DiagramService } from './services/diagram.service';
 import { DiagramController } from './controllers/diagram.controller';
 import { ProjectsModule } from '../projects/projects.module';
 import { AuthModule } from '../auth/auth.module';
+import { CaseEngineeringModule } from '../case-engineering/case-engineering.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { AuthModule } from '../auth/auth.module';
       UmlConnection,
     ]),
     forwardRef(() => ProjectsModule),
+    forwardRef(() => CaseEngineeringModule),
     AuthModule,
   ],
   controllers: [DiagramController],

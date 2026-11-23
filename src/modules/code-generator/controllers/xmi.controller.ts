@@ -37,9 +37,9 @@ export class XmiController {
 
   @Get('export/:diagramId')
   @ApiOperation({
-    summary: 'Exportar diagrama existente a archivo XMI 2.1 (Enterprise Architect v17)',
+    summary: 'Exportar diagrama existente a archivo XMI 2.1 (estándar XMI 2.1)',
     description:
-      'Genera el documento XML estándar XMI 2.1 con metadatos completos y la sección gráfica de diagramas/geometría compatible con Enterprise Architect v17 y suites CASE.',
+      'Genera el documento XML estándar XMI 2.1 con metadatos completos y la sección gráfica de diagramas/geometría compatible con estándar XMI 2.1 y suites CASE.',
   })
   @ApiParam({ name: 'diagramId', description: 'UUID del diagrama a exportar' })
   @ApiResponse({ status: 200, description: 'Archivo XMI 2.1 generado exitosamente' })
@@ -59,9 +59,9 @@ export class XmiController {
   @Post('import')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Importar archivo XMI 2.1 (Enterprise Architect v17)',
+    summary: 'Importar archivo XMI 2.1 (estándar XMI 2.1)',
     description:
-      'Parsea el documento XML XMI 2.1 de Enterprise Architect, extrayendo clases, atributos, operaciones, relaciones y geometrías. Si se indica diagramId o projectId, persiste los cambios.',
+      'Parsea el documento XML XMI 2.1 de herramientas CASE (XMI 2.1), extrayendo clases, atributos, operaciones, relaciones y geometrías. Si se indica diagramId o projectId, persiste los cambios.',
   })
   @ApiResponse({ status: 200, description: 'AST del diagrama importado y parseado exitosamente' })
   @ApiResponse({ status: 400, description: 'Estructura XMI inválida o corrupta' })

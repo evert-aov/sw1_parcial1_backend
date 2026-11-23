@@ -610,6 +610,8 @@ export class CollaborationGateway
           assocMainConnId: n.assocMainConnId || null,
           nodeType,
           stereotype: n.stereotype || null,
+          properties: n.properties,
+          extensionPoints: n.extensionPoints,
           activations: n.activations || [],
           attributes: (n.attributes || []).map((a: any, idx: number) => ({
             name: String(a.name || 'attr'),
@@ -645,6 +647,10 @@ export class CollaborationGateway
           type: c.type || (diagramType === 'sequence' ? 'sync' : 'ASSOCIATION'),
           lineStyle: c.lineStyle || defaultLineStyle || 'segment',
           name: c.name || null,
+          timing: c.timing ?? undefined,
+          sourceQualifiers: c.sourceQualifiers,
+          targetQualifiers: c.targetQualifiers,
+          extensionLocationIds: c.extensionLocationIds,
           sourceMultiplicity: diagramType === 'sequence' ? '' : (c.sourceMultiplicity || ''),
           targetMultiplicity: diagramType === 'sequence' ? '' : (c.targetMultiplicity || ''),
           assocAnchorNodeId: c.assocAnchorNodeId || null,
@@ -683,15 +689,18 @@ export class CollaborationGateway
               }
             }
             if (!fn || fn.toLowerCase() === 'mensaje') fn = 'msj';
+            const inheritedType = ['reply', 'async', 'create'].includes(c.type) ? c.type : 'sync';
+            const messageType = m.type || inheritedType;
+            const isReturn = m.isReturn === true || messageType === 'reply';
             return {
               id: m.id || `msg_${Date.now()}_${mIdx}`,
               sequenceNumber: m.sequenceNumber || `${mIdx + 1}`,
               functionName: fn,
               parameters: params,
               returnType: m.returnType ? String(m.returnType).trim() : undefined,
-              direction: m.direction || 'forward',
-              type: m.type || 'sync',
-              isReturn: m.isReturn || m.direction === 'reverse' || m.type === 'reply',
+              direction: m.direction || (isReturn ? 'reverse' : 'forward'),
+              type: isReturn ? 'reply' : messageType,
+              isReturn,
               orderIndex: typeof m.orderIndex === 'number' ? m.orderIndex : mIdx,
               positionY: typeof m.positionY === 'number' ? m.positionY : undefined,
               color: m.color || undefined,

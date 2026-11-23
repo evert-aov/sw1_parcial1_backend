@@ -1,3 +1,4 @@
+import { endMultiplicities } from '../entities/uml-connection.entity';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Diagram, DiagramType } from '../entities/diagram.entity';
 import { UmlNodeDto, UmlConnectionDto } from './save-diagram-ast.dto';
@@ -48,6 +49,7 @@ export class DiagramResponseDto {
 
     dto.nodes = (diagram.nodes || []).map((node) => ({
       id: node.id,
+      modelElementId: node.modelElementId ?? null,
       name: node.name,
       positionX: Number(node.positionX),
       positionY: Number(node.positionY),
@@ -55,6 +57,8 @@ export class DiagramResponseDto {
       height: node.height,
       color: node.color || null,
       isAnchor: node.isAnchor,
+      properties: node.properties ?? undefined,
+      extensionPoints: node.extensionPoints ?? undefined,
       assocMainConnId: node.assocMainConnId,
       nodeType: (node.nodeType as UmlNodeType) || UmlNodeType.CLASS,
       stereotype: (node.stereotype as UmlStereotype) || null,
@@ -90,8 +94,11 @@ export class DiagramResponseDto {
       type: conn.type,
       lineStyle: conn.lineStyle || 'segment',
       name: conn.name,
-      sourceMultiplicity: conn.sourceMultiplicity || '',
-      targetMultiplicity: conn.targetMultiplicity || '',
+      timing: conn.timing ?? undefined,
+      sourceQualifiers: conn.sourceQualifiers ?? undefined,
+      targetQualifiers: conn.targetQualifiers ?? undefined,
+      extensionLocationIds: conn.extensionLocationIds ?? undefined,
+      ...endMultiplicities(conn),
       assocAnchorNodeId: conn.assocAnchorNodeId,
       messages: conn.messages || [],
     }));

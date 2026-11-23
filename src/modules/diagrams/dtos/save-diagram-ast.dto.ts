@@ -1,11 +1,14 @@
+import { ElementPropertiesDto } from './element-properties.dto';
 import {
   IsArray,
+  ArrayUnique,
   IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  IsIn,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -112,11 +115,40 @@ export class UmlMethodDto {
   visibility?: string;
 }
 
+export class ExtensionPointDto {
+  @IsString()
+  @IsNotEmpty()
+  id: string;
+
+  @IsString()
+  @IsNotEmpty()
+  name: string;
+}
+
 export class UmlNodeDto {
+  @ApiPropertyOptional({ type: ElementPropertiesDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ElementPropertiesDto)
+  properties?: ElementPropertiesDto;
+
+  @ApiPropertyOptional({ type: [ExtensionPointDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique((point: ExtensionPointDto) => point?.id)
+  @ValidateNested({ each: true })
+  @Type(() => ExtensionPointDto)
+  extensionPoints?: ExtensionPointDto[];
+
   @ApiProperty({ example: 'node_1740000000' })
   @IsString()
   @IsNotEmpty()
   id: string;
+
+  @ApiPropertyOptional({ example: null })
+  @IsOptional()
+  @IsString()
+  modelElementId?: string | null;
 
   @ApiProperty({ example: 'Factura' })
   @ValidateIf((o: UmlNodeDto) => !o.isAnchor)
@@ -164,6 +196,7 @@ export class UmlNodeDto {
     if (typeof value === 'string') {
       const trimmed = value.trim();
       const lower = trimmed.toLowerCase();
+      if (lower === 'artifact') return UmlNodeType.ARTIFACT;
       if (lower === 'class') return UmlNodeType.CLASS;
       if (lower === 'actor') return UmlNodeType.ACTOR;
       if (lower === 'use_case' || lower === 'usecase') return UmlNodeType.USE_CASE;
@@ -327,7 +360,45 @@ export class UmlMessageDto {
   name?: string;
 }
 
+export class TimingOccurrenceDto {
+  @IsNumber()
+  send: number;
+
+  @IsNumber()
+  receive: number;
+
+  @ApiPropertyOptional({ enum: ['async', 'sync', 'reply', 'destroy'] })
+  @IsOptional()
+  @IsIn(['async', 'sync', 'reply', 'destroy'])
+  kind?: 'async' | 'sync' | 'reply' | 'destroy';
+}
+
 export class UmlConnectionDto {
+  @ApiPropertyOptional({ type: TimingOccurrenceDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TimingOccurrenceDto)
+  timing?: TimingOccurrenceDto;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  sourceQualifiers?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  targetQualifiers?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  extensionLocationIds?: string[];
+
+
   @ApiProperty({ example: 'conn_1740000000' })
   @IsString()
   @IsNotEmpty()
