@@ -30,12 +30,19 @@ import { DataDictionaryService } from '../services/data-dictionary.service';
 import { ConsistencyCheckerService } from '../services/consistency-checker.service';
 import { BaselineService } from '../services/baseline.service';
 import { ReverseEngineeringService } from '../services/reverse-engineering.service';
+import { DocumentationGeneratorService } from '../services/documentation-generator.service';
+import { TestCaseGeneratorService } from '../services/test-case-generator.service';
+import { ProjectManagementService } from '../services/project-management.service';
+import { PrototypeGeneratorService } from '../services/prototype-generator.service';
 import {
   CreateBaselineDto,
+  CreateProjectReviewDto,
+  CreateProjectTaskDto,
   InstantiateModelElementDto,
   RenameDictionaryEntityDto,
   ReverseEngineerDto,
   UpdateModelElementDto,
+  UpdateProjectTaskDto,
   UpdateRuleConfigDto,
 } from '../dtos/case-engineering.dto';
 
@@ -52,6 +59,10 @@ export class CaseEngineeringController {
     private readonly consistencyCheckerService: ConsistencyCheckerService,
     private readonly baselineService: BaselineService,
     private readonly reverseEngineeringService: ReverseEngineeringService,
+    private readonly documentationGeneratorService: DocumentationGeneratorService,
+    private readonly testCaseGeneratorService: TestCaseGeneratorService,
+    private readonly projectManagementService: ProjectManagementService,
+    private readonly prototypeGeneratorService: PrototypeGeneratorService,
     @Optional()
     @Inject(forwardRef(() => CollaborationGateway))
     private readonly collaborationGateway?: CollaborationGateway,
@@ -305,5 +316,113 @@ export class CaseEngineeringController {
       );
     }
     return result;
+  }
+
+  // ==================== 5. GENERACIÓN DE DOCUMENTACIÓN FORMAL (SRS/SDD — §12.4.2) ====================
+
+  @Get('documentation')
+  @ApiOperation({ summary: 'Generar documentación formal SRS/SDD del proyecto en Markdown y HTML imprimible' })
+  async generateDocumentation(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.checkProjectAccess(projectId, user.id, false);
+    return this.documentationGeneratorService.generateProjectDocumentation(projectId);
+  }
+
+  // ==================== 6. GENERADOR DE CASOS DE PRUEBA (§12.3.4) ====================
+
+  @Get('test-cases')
+  @ApiOperation({ summary: 'Generar casos de prueba de requisitos y diseño + reporte ASCII para plan de pruebas' })
+  async generateTestCases(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.checkProjectAccess(projectId, user.id, false);
+    return this.testCaseGeneratorService.generateTestCases(projectId);
+  }
+
+  // ==================== 7. GESTIÓN DE PROYECTOS (§12.4.3) ====================
+
+  @Get('pm/summary')
+  @ApiOperation({ summary: 'Obtener resumen de gestión de proyectos (tareas, métricas y revisiones técnicas)' })
+  async getProjectManagementSummary(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.checkProjectAccess(projectId, user.id, false);
+    return this.projectManagementService.getProjectManagementSummary(projectId);
+  }
+
+  @Post('pm/tasks')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Crear una tarea planificada en el proyecto' })
+  async createTask(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() dto: CreateProjectTaskDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.checkProjectAccess(projectId, user.id, true);
+    return this.projectManagementService.createTask(projectId, dto);
+  }
+
+  @Put('pm/tasks/:taskId')
+  @ApiOperation({ summary: 'Actualizar estado, fechas o estimación de una tarea del proyecto' })
+  async updateTask(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('taskId', ParseUUIDPipe) taskId: string,
+    @Body() dto: UpdateProjectTaskDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.checkProjectAccess(projectId, user.id, true);
+    return this.projectManagementService.updateTask(projectId, taskId, dto);
+  }
+
+  @Delete('pm/tasks/:taskId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Eliminar una tarea del proyecto' })
+  async deleteTask(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('taskId', ParseUUIDPipe) taskId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.checkProjectAccess(projectId, user.id, true);
+    await this.projectManagementService.deleteTask(projectId, taskId);
+  }
+
+  @Post('pm/reviews')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Registrar un acta de revisión técnica del diseño' })
+  async createReview(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body() dto: CreateProjectReviewDto,
+    @CurrentUser() user: User,
+  ) {
+    await this.checkProjectAccess(projectId, user.id, true);
+    return this.projectManagementService.createReview(projectId, dto);
+  }
+
+  @Delete('pm/reviews/:reviewId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Eliminar un acta de revisión técnica' })
+  async deleteReview(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('reviewId', ParseUUIDPipe) reviewId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.checkProjectAccess(projectId, user.id, true);
+    await this.projectManagementService.deleteReview(projectId, reviewId);
+  }
+
+  // ==================== 8. PROTOTIPADO UI INTERACTIVO (§12.3.1) ====================
+
+  @Get('prototype')
+  @ApiOperation({ summary: 'Generar especificación interactiva de pantallas y flujo UI desde el Diccionario de Datos' })
+  async generatePrototype(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.checkProjectAccess(projectId, user.id, false);
+    return this.prototypeGeneratorService.generatePrototypeSpec(projectId);
   }
 }

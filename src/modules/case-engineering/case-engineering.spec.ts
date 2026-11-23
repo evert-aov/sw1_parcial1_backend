@@ -2,6 +2,10 @@ import { DataDictionaryService, extractCanonicalEntityName } from './services/da
 import { ConsistencyCheckerService } from './services/consistency-checker.service';
 import { BaselineService } from './services/baseline.service';
 import { ReverseEngineeringService } from './services/reverse-engineering.service';
+import { DocumentationGeneratorService } from './services/documentation-generator.service';
+import { TestCaseGeneratorService } from './services/test-case-generator.service';
+import { ProjectManagementService } from './services/project-management.service';
+import { PrototypeGeneratorService } from './services/prototype-generator.service';
 import { DiagramType } from '../diagrams/entities/diagram.entity';
 
 describe('CaseEngineeringModule services', () => {
@@ -253,6 +257,73 @@ class Truck(Vehicle):
       expect(res.detectedLanguage).toBe('python');
       expect(res.summary.classes).toBe(2);
       expect(res.connections.some((c) => c.type === 'generalization')).toBe(true);
+    });
+  });
+
+  describe('DocumentationGeneratorService, TestCaseGeneratorService, ProjectManagementService & PrototypeGeneratorService', () => {
+    it('generates SRS/SDD markdown & HTML, test cases + ASCII report, PM metrics and interactive UI prototype', async () => {
+      const diagramRepoMock = { findAllByProjectId: jest.fn().mockResolvedValue(sampleDiagrams) } as any;
+      const projectRepoMock = {
+        findById: jest.fn().mockResolvedValue({
+          id: 'p-1',
+          name: 'Sistema Ventas',
+          description: 'Proyecto de prueba',
+          basePackage: 'com.uagrm.ventas',
+          javaVersion: 21,
+          springBootVersion: '3.4.0',
+        }),
+      } as any;
+      const nodeRepoMock = { update: jest.fn() } as any;
+      const diagRepoMock = { update: jest.fn() } as any;
+      const ruleConfigRepoMock = { findOne: jest.fn().mockResolvedValue(null) } as any;
+
+      const dictService = new DataDictionaryService(diagramRepoMock, nodeRepoMock, diagRepoMock);
+      const checkerService = new ConsistencyCheckerService(diagramRepoMock, ruleConfigRepoMock);
+
+      // 1. Documentation (§12.4.2)
+      const docService = new DocumentationGeneratorService(
+        projectRepoMock,
+        diagramRepoMock,
+        dictService,
+        checkerService,
+      );
+      const doc = await docService.generateProjectDocumentation('p-1');
+      expect(doc.markdown).toContain('Sistema Ventas');
+      expect(doc.markdown).toContain('### User');
+      expect(doc.html).toContain('<!DOCTYPE html>');
+
+      // 2. Test Cases (§12.3.4)
+      const testService = new TestCaseGeneratorService(diagramRepoMock);
+      const suite = await testService.generateTestCases('p-1');
+      expect(suite.summary.total).toBeGreaterThanOrEqual(2);
+      expect(suite.asciiReport).toContain('TC-001');
+
+      // 3. Project Management (§12.4.3)
+      const taskRepoMock = {
+        find: jest.fn().mockResolvedValue([
+          { id: 't1', status: 'done', estimatedHours: 6, plannedEnd: '2026-01-01' },
+          { id: 't2', status: 'in_progress', estimatedHours: 4, plannedEnd: '2020-01-01' },
+        ]),
+      } as any;
+      const reviewRepoMock = {
+        find: jest.fn().mockResolvedValue([
+          { id: 'r1', outcome: 'approved', title: 'Revisión Dominio' },
+        ]),
+      } as any;
+      const pmService = new ProjectManagementService(taskRepoMock, reviewRepoMock);
+      const pmSummary = await pmService.getProjectManagementSummary('p-1');
+      expect(pmSummary.metrics.completionPercent).toBe(50);
+      expect(pmSummary.metrics.totalEstimatedHours).toBe(10);
+      expect(pmSummary.metrics.overdueTasks).toBe(1);
+      expect(pmSummary.metrics.approvedReviews).toBe(1);
+
+      // 4. UI Prototyping (§12.3.1)
+      const protoService = new PrototypeGeneratorService(dictService, diagramRepoMock);
+      const proto = await protoService.generatePrototypeSpec('p-1');
+      expect(proto.screens.length).toBeGreaterThanOrEqual(2);
+      const userScreen = proto.screens.find((s) => s.entityName === 'User');
+      expect(userScreen?.fields.some((f) => f.name === 'id')).toBe(true);
+      expect(userScreen?.linkedScreens).toContain('Order');
     });
   });
 });

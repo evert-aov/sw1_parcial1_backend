@@ -61,6 +61,12 @@ Servicio backend de alto rendimiento desarrollado con **NestJS 12**, **TypeORM**
 * **Interoperabilidad XMI 2.1**:
   * Exportación e importación bidireccional de esquemas XMI compatibles con **estándar XMI 2.1** integrada en el módulo de generación de código.
   * Versionado histórico de diagramas con capacidad de restauración de estados previos.
+* **Suite CASE de Ingeniería Integrada (`CaseEngineeringModule` — `/api/projects/:projectId/case/*`)**:
+  * **Repositorio Central (OMS) y Diccionario de Datos**: entidades canónicas únicas (`project_model_elements`), sincronización automática entre vistas, referencias cruzadas, análisis de impacto, consultas estructuradas, reutilización y eliminación global controlada.
+  * **Consistencia y Motor de Reglas**: 9 reglas UML/cruzadas integradas + reglas metodológicas personalizadas por proyecto (`project_rule_configs`).
+  * **Líneas Base (Baselines)**: snapshots completos de proyecto (`project_baselines`), comparación Diff y restauración atómica.
+  * **Ingeniería Inversa Determinista**: parser multi-lenguaje (SQL DDL, TypeScript, Java y Python) a Diagramas de Clases UML.
+  * **Documentación Formal SRS/SDD**, **Generador de Casos de Prueba (ASCII/CSV)**, **Gestión de Proyectos** (`project_tasks`, `project_reviews`) y **Prototipado UI Interactivo**.
 * **Almacenamiento y Distribución en la Nube (Amazon S3)**:
   * Integración nativa con **AWS SDK v3** (`@aws-sdk/client-s3` y `@aws-sdk/s3-request-presigner`).
   * Almacenamiento seguro de paquetes `.zip` generados en buckets de **Amazon S3**.

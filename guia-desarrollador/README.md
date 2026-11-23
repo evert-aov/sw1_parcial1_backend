@@ -21,6 +21,7 @@ de acceso y es la única autoridad para aplicar una propuesta al documento.
 | [06 — Chat e IA](06-ASISTENTE-INTELIGENCIA-ARTIFICIAL.md) | Puente FastAPI, medios, propuestas y recuperación. |
 | [07 — Directorios y flujos](07-MAPA-DE-DIRECTORIOS-Y-FLUJOS.md) | Dónde implementar y cómo circulan las solicitudes. |
 | [08 — Pruebas y operación](08-PRUEBAS-Y-OPERACION.md) | Verificación, diagnóstico y límites actuales. |
+| [09 — Suite CASE de Ingeniería](09-SUITE-CASE-INGENIERIA.md) | Repositorio Central (OMS), Diccionario, Reglas, Baselines, Ing. Inversa, SRS/SDD, Pruebas, Gestión y Prototipos. |
 
 ## Inicio rápido
 

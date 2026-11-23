@@ -15,6 +15,8 @@ import { SessionParticipant } from '../modules/projects/entities/session-partici
 import { ProjectBaseline } from '../modules/case-engineering/entities/project-baseline.entity';
 import { ProjectRuleConfig } from '../modules/case-engineering/entities/project-rule-config.entity';
 import { ProjectModelElement } from '../modules/case-engineering/entities/project-model-element.entity';
+import { ProjectTask } from '../modules/case-engineering/entities/project-task.entity';
+import { ProjectReview } from '../modules/case-engineering/entities/project-review.entity';
 
 export const ALL_ENTITIES = [
   DiagramProposalReceipt,
@@ -31,6 +33,8 @@ export const ALL_ENTITIES = [
   ProjectBaseline,
   ProjectRuleConfig,
   ProjectModelElement,
+  ProjectTask,
+  ProjectReview,
 ];
 
 export default registerAs(

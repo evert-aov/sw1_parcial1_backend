@@ -220,3 +220,107 @@ export class InstantiateModelElementDto {
   @IsNotEmpty()
   diagramId: string;
 }
+
+export class CreateProjectTaskDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(180)
+  title: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(1000)
+  description?: string;
+
+  @IsString()
+  @IsOptional()
+  diagramId?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  assigneeName?: string;
+
+  @IsIn(['todo', 'in_progress', 'review', 'done'])
+  @IsOptional()
+  status?: 'todo' | 'in_progress' | 'review' | 'done';
+
+  @IsOptional()
+  estimatedHours?: number;
+
+  @IsString()
+  @IsOptional()
+  plannedStart?: string;
+
+  @IsString()
+  @IsOptional()
+  plannedEnd?: string;
+}
+
+export class UpdateProjectTaskDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(180)
+  title?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(1000)
+  description?: string | null;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  assigneeName?: string | null;
+
+  @IsIn(['todo', 'in_progress', 'review', 'done'])
+  @IsOptional()
+  status?: 'todo' | 'in_progress' | 'review' | 'done';
+
+  @IsOptional()
+  estimatedHours?: number;
+
+  @IsString()
+  @IsOptional()
+  plannedStart?: string | null;
+
+  @IsString()
+  @IsOptional()
+  plannedEnd?: string | null;
+
+  @IsString()
+  @IsOptional()
+  actualStart?: string | null;
+
+  @IsString()
+  @IsOptional()
+  actualEnd?: string | null;
+}
+
+export class CreateProjectReviewDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(180)
+  title: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  reviewerName: string;
+
+  @IsString()
+  @IsOptional()
+  reviewDate?: string;
+
+  @IsIn(['approved', 'changes_requested', 'rejected'])
+  outcome: 'approved' | 'changes_requested' | 'rejected';
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(1500)
+  findings?: string;
+
+  @IsString()
+  @IsOptional()
+  diagramId?: string;
+}

@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProjectBaseline } from './entities/project-baseline.entity';
 import { ProjectRuleConfig } from './entities/project-rule-config.entity';
 import { ProjectModelElement } from './entities/project-model-element.entity';
+import { ProjectTask } from './entities/project-task.entity';
+import { ProjectReview } from './entities/project-review.entity';
 import { Diagram } from '../diagrams/entities/diagram.entity';
 import { UmlNode } from '../diagrams/entities/uml-node.entity';
 import { UmlAttribute } from '../diagrams/entities/uml-attribute.entity';
@@ -16,6 +18,10 @@ import { DataDictionaryService } from './services/data-dictionary.service';
 import { ConsistencyCheckerService } from './services/consistency-checker.service';
 import { BaselineService } from './services/baseline.service';
 import { ReverseEngineeringService } from './services/reverse-engineering.service';
+import { DocumentationGeneratorService } from './services/documentation-generator.service';
+import { TestCaseGeneratorService } from './services/test-case-generator.service';
+import { ProjectManagementService } from './services/project-management.service';
+import { PrototypeGeneratorService } from './services/prototype-generator.service';
 import { CaseEngineeringController } from './controllers/case-engineering.controller';
 
 @Module({
@@ -24,6 +30,8 @@ import { CaseEngineeringController } from './controllers/case-engineering.contro
       ProjectBaseline,
       ProjectRuleConfig,
       ProjectModelElement,
+      ProjectTask,
+      ProjectReview,
       Diagram,
       UmlNode,
       UmlAttribute,
@@ -41,6 +49,10 @@ import { CaseEngineeringController } from './controllers/case-engineering.contro
     ConsistencyCheckerService,
     BaselineService,
     ReverseEngineeringService,
+    DocumentationGeneratorService,
+    TestCaseGeneratorService,
+    ProjectManagementService,
+    PrototypeGeneratorService,
   ],
   exports: [
     ModelRepositoryService,
@@ -48,6 +60,10 @@ import { CaseEngineeringController } from './controllers/case-engineering.contro
     ConsistencyCheckerService,
     BaselineService,
     ReverseEngineeringService,
+    DocumentationGeneratorService,
+    TestCaseGeneratorService,
+    ProjectManagementService,
+    PrototypeGeneratorService,
   ],
 })
 export class CaseEngineeringModule {}
