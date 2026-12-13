@@ -651,6 +651,9 @@ export class CollaborationGateway
           sourceQualifiers: c.sourceQualifiers,
           targetQualifiers: c.targetQualifiers,
           extensionLocationIds: c.extensionLocationIds,
+          sourceNavigability: c.sourceNavigability ?? undefined,
+          targetNavigability: c.targetNavigability ?? undefined,
+          generalizationSet: c.generalizationSet ?? undefined,
           sourceMultiplicity: diagramType === 'sequence' ? '' : (c.sourceMultiplicity || ''),
           targetMultiplicity: diagramType === 'sequence' ? '' : (c.targetMultiplicity || ''),
           assocAnchorNodeId: c.assocAnchorNodeId || null,
@@ -703,6 +706,8 @@ export class CollaborationGateway
               isReturn,
               orderIndex: typeof m.orderIndex === 'number' ? m.orderIndex : mIdx,
               positionY: typeof m.positionY === 'number' ? m.positionY : undefined,
+              offsetX: typeof m.offsetX === 'number' ? m.offsetX : undefined,
+              offsetY: typeof m.offsetY === 'number' ? m.offsetY : undefined,
               color: m.color || undefined,
             };
           }),

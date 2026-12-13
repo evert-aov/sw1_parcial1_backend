@@ -1,12 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { UmlNode } from '../../diagrams/entities/uml-node.entity';
+import { UmlConnection } from '../../diagrams/entities/uml-connection.entity';
+import { isDeepStrictEqual } from 'node:util';
+import { ProjectModelElement } from '../entities/project-model-element.entity';
+import { ProjectRuleConfig } from '../entities/project-rule-config.entity';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { DiagramType } from '../../diagrams/entities/diagram.entity';
-import { UmlNodeType } from '../../diagrams/entities/uml-node-type.enum';
+import { Repository, In } from 'typeorm';
+import { Diagram, DiagramType } from '../../diagrams/entities/diagram.entity';
 import { DiagramRepository } from '../../diagrams/repositories/diagram.repository';
 import { DiagramService } from '../../diagrams/services/diagram.service';
 import { DiagramResponseDto } from '../../diagrams/dtos/diagram-response.dto';
-import { SaveDiagramAstDto } from '../../diagrams/dtos/save-diagram-ast.dto';
 import { ProjectBaseline } from '../entities/project-baseline.entity';
 import { CreateBaselineDto } from '../dtos/case-engineering.dto';
 
@@ -27,6 +30,7 @@ export interface BaselineSummary {
   name: string;
   description: string | null;
   createdBy: string;
+  approvedBy: string | null;
   diagramCount: number;
   nodeCount: number;
   connectionCount: number;
@@ -42,12 +46,14 @@ export interface BaselineDiffDiagram {
   removedNodes: string[];
   modifiedNodes: string[];
   addedConnections: number;
+  modifiedConnections?: number;
   removedConnections: number;
 }
 
 export interface BaselineDiffReport {
   baselineId: string;
   baselineTag: string;
+  repositoryChanged?: boolean;
   comparedAgainst: string;
   summary: {
     addedDiagrams: number;
@@ -76,6 +82,7 @@ export class BaselineService {
       name: entity.name,
       description: entity.description,
       createdBy: entity.createdBy,
+      approvedBy: entity.approvedBy,
       diagramCount: entity.diagramCount,
       nodeCount: entity.nodeCount,
       connectionCount: entity.connectionCount,
@@ -99,37 +106,44 @@ export class BaselineService {
     userId: string,
     dto: CreateBaselineDto,
   ): Promise<BaselineSummary> {
-    const diagrams = await this.diagramRepository.findAllByProjectId(projectId);
-    const snapshots: BaselineDiagramSnapshot[] = diagrams.map((d) => {
-      const serialized = DiagramResponseDto.fromEntity(d);
-      return {
-        id: serialized.id,
-        name: serialized.name,
-        type: String(serialized.type),
-        version: serialized.version,
-        defaultLineStyle: serialized.defaultLineStyle || 'segment',
-        nodes: serialized.nodes || [],
-        connections: serialized.connections || [],
-      };
+    return this.baselineRepo.manager.transaction('SERIALIZABLE', async manager => {
+      const diagrams = await manager.find(Diagram, {
+        where: { projectId }, relations: { nodes: { attributes: true, methods: true }, connections: true },
+      });
+      const elements = await manager.findBy(ProjectModelElement, { projectId });
+      const rules = await manager.findOneBy(ProjectRuleConfig, { projectId });
+      const snapshots: BaselineDiagramSnapshot[] = diagrams.map((d) => {
+        const serialized = DiagramResponseDto.fromEntity(d);
+        return {
+          id: serialized.id,
+          name: serialized.name,
+          type: String(serialized.type),
+          version: serialized.version,
+          defaultLineStyle: serialized.defaultLineStyle || 'segment',
+          nodes: serialized.nodes || [],
+          connections: serialized.connections || [],
+        };
+      });
+
+      const nodeCount = snapshots.reduce((sum, d) => sum + d.nodes.length, 0);
+      const connectionCount = snapshots.reduce((sum, d) => sum + d.connections.length, 0);
+
+      const entity = this.baselineRepo.create({
+        projectId,
+        tag: dto.tag.trim(),
+        name: dto.name.trim(),
+        description: dto.description?.trim() || null,
+        createdBy: userId,
+        diagramCount: snapshots.length,
+        nodeCount,
+        connectionCount,
+        snapshotJson: JSON.stringify(snapshots),
+        repositoryJson: JSON.stringify({ elements, rules }),
+      });
+
+      const saved = await manager.save(entity);
+      return this.toSummary(saved);
     });
-
-    const nodeCount = snapshots.reduce((sum, d) => sum + d.nodes.length, 0);
-    const connectionCount = snapshots.reduce((sum, d) => sum + d.connections.length, 0);
-
-    const entity = this.baselineRepo.create({
-      projectId,
-      tag: dto.tag.trim(),
-      name: dto.name.trim(),
-      description: dto.description?.trim() || null,
-      createdBy: userId,
-      diagramCount: snapshots.length,
-      nodeCount,
-      connectionCount,
-      snapshotJson: JSON.stringify(snapshots),
-    });
-
-    const saved = await this.baselineRepo.save(entity);
-    return this.toSummary(saved);
   }
 
   async diffBaseline(
@@ -148,6 +162,7 @@ export class BaselineService {
     let targetSnapshots: BaselineDiagramSnapshot[];
     let comparedAgainst = 'Estado actual del proyecto';
 
+    let targetRepository: string | null = null;
     if (compareToId) {
       const other = await this.baselineRepo.findOne({
         where: { id: compareToId, projectId },
@@ -155,9 +170,16 @@ export class BaselineService {
       if (!other) {
         throw new NotFoundException('Línea base de comparación no encontrada');
       }
+      targetRepository = other.repositoryJson;
       targetSnapshots = JSON.parse(other.snapshotJson || '[]');
       comparedAgainst = `${other.tag} — ${other.name}`;
     } else {
+      if (baseline.repositoryJson) {
+        const manager = this.baselineRepo.manager;
+        const elements = await manager.findBy(ProjectModelElement, { projectId });
+        const rules = await manager.findOneBy(ProjectRuleConfig, { projectId });
+        targetRepository = JSON.stringify({ elements, rules });
+      }
       const current = await this.diagramRepository.findAllByProjectId(projectId);
       targetSnapshots = current.map((d) => {
         const s = DiagramResponseDto.fromEntity(d);
@@ -236,11 +258,7 @@ export class BaselineService {
           if (!bn) {
             addedNodes.push(tn.name);
           } else if (
-            bn.name !== tn.name ||
-            (bn.attributes?.length || 0) !== (tn.attributes?.length || 0) ||
-            (bn.methods?.length || 0) !== (tn.methods?.length || 0) ||
-            bn.color !== tn.color ||
-            bn.stereotype !== tn.stereotype
+            !isDeepStrictEqual(JSON.parse(JSON.stringify(bn)), JSON.parse(JSON.stringify(tn)))
           ) {
             modifiedNodes.push(tn.name);
           }
@@ -258,7 +276,11 @@ export class BaselineService {
         for (const cid of tConnIds) if (!bConnIds.has(cid)) addedConnections++;
         for (const cid of bConnIds) if (!tConnIds.has(cid)) removedConnections++;
 
-        const changed =
+        const baseEdges = new Map(b.connections.map(edge => [edge.id, edge]));
+        const modifiedConnections = t.connections.filter(edge => baseEdges.has(edge.id) &&
+          !isDeepStrictEqual(JSON.parse(JSON.stringify(edge)), baseEdges.get(edge.id))).length;
+        const changed = modifiedConnections > 0 || b.version !== t.version ||
+          b.type !== t.type || b.defaultLineStyle !== t.defaultLineStyle ||
           addedNodes.length > 0 ||
           removedNodes.length > 0 ||
           modifiedNodes.length > 0 ||
@@ -268,7 +290,7 @@ export class BaselineService {
 
         if (changed) modifiedDiagrams++;
         totalNodeChanges += addedNodes.length + removedNodes.length + modifiedNodes.length;
-        totalConnectionChanges += addedConnections + removedConnections;
+        totalConnectionChanges += addedConnections + modifiedConnections + removedConnections;
 
         diagramsDiff.push({
           diagramId: t.id,
@@ -279,6 +301,7 @@ export class BaselineService {
           removedNodes,
           modifiedNodes,
           addedConnections,
+          modifiedConnections,
           removedConnections,
         });
       }
@@ -287,6 +310,9 @@ export class BaselineService {
     return {
       baselineId: baseline.id,
       baselineTag: baseline.tag,
+      repositoryChanged: baseline.repositoryJson && targetRepository
+        ? !isDeepStrictEqual(this.repositoryState(baseline.repositoryJson), this.repositoryState(targetRepository))
+        : undefined,
       comparedAgainst,
       summary: {
         addedDiagrams,
@@ -299,11 +325,19 @@ export class BaselineService {
     };
   }
 
+  private repositoryState(raw: string) {
+    const { elements, rules } = JSON.parse(raw, (key, value) =>
+      key === 'createdAt' || key === 'updatedAt' ? undefined : value) as {
+      elements: ProjectModelElement[]; rules: ProjectRuleConfig | null;
+    };
+    return { elements: elements.sort((a, b) => a.id.localeCompare(b.id)), rules };
+  }
+
   async restoreBaseline(
     projectId: string,
     baselineId: string,
     userId: string,
-  ): Promise<{ restoredDiagramIds: string[]; recreatedCount: number }> {
+  ): Promise<{ restoredDiagramIds: string[]; recreatedCount: number; removedDiagramIds: string[]; recreatedDiagramIds: string[] }> {
     const baseline = await this.baselineRepo.findOne({
       where: { id: baselineId, projectId },
     });
@@ -312,92 +346,69 @@ export class BaselineService {
     }
 
     const snapshots: BaselineDiagramSnapshot[] = JSON.parse(baseline.snapshotJson || '[]');
-    const existingDiagrams = await this.diagramRepository.findAllByProjectId(projectId);
-    const existingIds = new Set(existingDiagrams.map((d) => d.id));
-
-    const restoredDiagramIds: string[] = [];
-    let recreatedCount = 0;
-
-    for (const snap of snapshots) {
-      let targetDiagramId = snap.id;
-      if (!existingIds.has(snap.id)) {
-        const created = await this.diagramService.create(
-          {
-            projectId,
-            name: snap.name,
-            type: (snap.type as DiagramType) || DiagramType.CLASS,
-            version: snap.version,
-            defaultLineStyle: snap.defaultLineStyle || 'segment',
-          },
-          userId,
-        );
-        targetDiagramId = created.id;
-        recreatedCount++;
+    await this.diagramService.assertProjectWriteAccess(projectId, userId);
+    return this.baselineRepo.manager.transaction('SERIALIZABLE', async manager => {
+      const existing = await manager.findBy(Diagram, { projectId });
+      const snapshotIds = new Set(snapshots.map(diagram => diagram.id));
+      const removedDiagramIds = existing.filter(diagram => !snapshotIds.has(diagram.id)).map(diagram => diagram.id);
+      if (removedDiagramIds.length) await manager.delete(Diagram, { id: In(removedDiagramIds), projectId });
+      if (baseline.repositoryJson) {
+        const repository = JSON.parse(baseline.repositoryJson) as {
+          elements: ProjectModelElement[]; rules: ProjectRuleConfig | null;
+        };
+        await manager.delete(ProjectModelElement, { projectId });
+        await manager.delete(ProjectRuleConfig, { projectId });
+        if (repository.elements.length) await manager.insert(ProjectModelElement, repository.elements);
+        if (repository.rules) await manager.insert(ProjectRuleConfig, repository.rules);
       }
+      // Liberar los IDs del proyecto antes de reconstruir el conjunto completo de vistas.
+      const existingIds = existing.map(diagram => diagram.id);
+      if (existingIds.length) {
+        await manager.delete(UmlConnection, { diagramId: In(existingIds) });
+        await manager.delete(UmlNode, { diagramId: In(existingIds) });
+      }
+      for (const snap of snapshots) {
+        const nodeIds = snap.nodes.map(node => node.id);
+        const edgeIds = snap.connections.map(edge => edge.id);
+        if ((nodeIds.length && await manager.existsBy(UmlNode, { id: In(nodeIds) })) ||
+            (edgeIds.length && await manager.existsBy(UmlConnection, { id: In(edgeIds) }))) {
+          throw new ConflictException('Un identificador de la línea base pertenece a otro proyecto');
+        }
+      }
+      const recreatedDiagramIds: string[] = [];
+      for (const snap of snapshots) {
+        const metadata = { name: snap.name, type: snap.type as DiagramType, version: snap.version,
+          defaultLineStyle: snap.defaultLineStyle, yjsBinaryState: null };
+        if (existing.some(diagram => diagram.id === snap.id)) {
+          await manager.update(Diagram, { id: snap.id, projectId }, metadata);
+        } else {
+          await manager.insert(Diagram, { id: snap.id, projectId, ...metadata });
+          recreatedDiagramIds.push(snap.id);
+        }
+        const diagram = manager.create(Diagram, { id: snap.id, projectId, ...metadata });
+        await this.diagramService.persistAst(manager, diagram, {
+          nodes: snap.nodes, connections: snap.connections, defaultLineStyle: snap.defaultLineStyle,
+        }, userId);
+      }
+      return { restoredDiagramIds: Array.from(snapshotIds), recreatedCount: recreatedDiagramIds.length, removedDiagramIds, recreatedDiagramIds };
+    });
+  }
 
-      const astDto: SaveDiagramAstDto = {
-        defaultLineStyle: snap.defaultLineStyle || 'segment',
-        nodes: (snap.nodes || []).map((n) => ({
-          id: n.id,
-          name: n.name,
-          positionX: n.positionX ?? 100,
-          positionY: n.positionY ?? 100,
-          width: n.width || 220,
-          height: n.height ?? undefined,
-          color: n.color ?? undefined,
-          isAnchor: !!n.isAnchor,
-          assocMainConnId: n.assocMainConnId ?? undefined,
-          nodeType: (n.nodeType as UmlNodeType) || UmlNodeType.CLASS,
-          stereotype: n.stereotype ?? undefined,
-          activations: n.activations || [],
-          properties: n.properties ?? undefined,
-          extensionPoints: n.extensionPoints ?? undefined,
-          attributes: (n.attributes || []).map((a, idx) => ({
-            name: a.name,
-            type: a.type,
-            orderIndex: a.orderIndex ?? idx,
-            nullable: a.nullable !== false,
-            unique: !!a.unique,
-            length: a.length ?? 255,
-            defaultValue: a.defaultValue ?? null,
-          })),
-          methods: (n.methods || []).map((m, idx) => ({
-            name: m.name,
-            returnType: m.returnType,
-            parameters: m.parameters || '',
-            orderIndex: m.orderIndex ?? idx,
-          })),
-        })),
-        connections: (snap.connections || []).map((c) => ({
-          id: c.id,
-          sourceNodeId: c.sourceNodeId,
-          targetNodeId: c.targetNodeId,
-          sourceId: c.sourceId || c.sourceNodeId,
-          targetId: c.targetId || c.targetNodeId,
-          type: c.type,
-          lineStyle: c.lineStyle || 'segment',
-          name: c.name ?? undefined,
-          sourceMultiplicity: c.sourceMultiplicity ?? undefined,
-          targetMultiplicity: c.targetMultiplicity ?? undefined,
-          assocAnchorNodeId: c.assocAnchorNodeId ?? undefined,
-          messages: c.messages || [],
-          timing: c.timing ?? undefined,
-          sourceQualifiers: c.sourceQualifiers ?? undefined,
-          targetQualifiers: c.targetQualifiers ?? undefined,
-          extensionLocationIds: c.extensionLocationIds ?? undefined,
-        })),
-      };
-
-      await this.diagramService.saveAst(targetDiagramId, astDto, userId);
-      restoredDiagramIds.push(targetDiagramId);
-    }
-
-    return { restoredDiagramIds, recreatedCount };
+  async approveBaseline(projectId: string, id: string, userId: string): Promise<BaselineSummary> {
+    await this.baselineRepo.createQueryBuilder().update().set({ approvedBy: userId })
+      .where({ projectId, id }).andWhere('approved_by IS NULL').execute();
+    const baseline = await this.baselineRepo.findOneBy({ projectId, id });
+    if (!baseline) throw new NotFoundException('Línea base no encontrada');
+    return this.toSummary(baseline);
   }
 
   async deleteBaseline(projectId: string, baselineId: string): Promise<void> {
-    const res = await this.baselineRepo.delete({ id: baselineId, projectId });
+    const res = await this.baselineRepo.createQueryBuilder().delete()
+      .where({ id: baselineId, projectId }).andWhere('approved_by IS NULL').execute();
     if (!res.affected) {
+      if (await this.baselineRepo.existsBy({ id: baselineId, projectId })) {
+        throw new ConflictException('Una línea base aprobada se conserva para auditoría');
+      }
       throw new NotFoundException('Línea base no encontrada');
     }
   }

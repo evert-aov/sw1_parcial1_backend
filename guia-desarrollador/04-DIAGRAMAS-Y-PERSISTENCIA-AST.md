@@ -57,12 +57,12 @@ propuestas históricas que contienen los alias sin reescribir primero MongoDB.
 Para extender el contrato, actualizar juntos DTO, adaptadores, pruebas y consumidores Angular/FastAPI;
 ver [flujo completo de IA](06-ASISTENTE-INTELIGENCIA-ARTIFICIAL.md).
 
-## Asociaciones calificadas y casos de uso
+## Asociaciones calificadas, clasificadores UML 2.5.1 y casos de uso
 
-Los extremos de asociación guardan las declaraciones de sus calificadores en `sourceQualifiers` y `targetQualifiers`. Cada punto de extensión del nodo tiene un ID local estable y un nombre. Una relación `extend` conserva los IDs elegidos en orden en `extensionLocationIds`. El guardado transaccional valida que pertenezcan al destino. En instalaciones PostgreSQL con sincronización desactivada, aplicar [la migración aditiva](../docs/migrations/20261121_uml_notation.sql) antes de actualizar el servicio.
+Los extremos de asociación guardan las declaraciones de sus calificadores en `sourceQualifiers` y `targetQualifiers`, así como la navegabilidad por extremo en `sourceNavigability` y `targetNavigability` (`unspecified`, `navigable`, `non_navigable`). Las generalizaciones admiten metadatos `generalizationSet` (`name`, `isCovering`, `isDisjoint`, `powertype`). Los nodos del diagrama de clases admiten `class`, `interface`, `data_type`, `primitive_type` y `enumeration`, junto con las propiedades opcionales `receptions`, `internalStructure` y `literals` en `element_properties`. Cada punto de extensión del nodo tiene un ID local estable y un nombre. Una relación `extend` conserva los IDs elegidos en orden en `extensionLocationIds`. El guardado transaccional valida que pertenezcan al destino. En instalaciones PostgreSQL con sincronización desactivada, aplicar [20261121_uml_notation.sql](../docs/migrations/20261121_uml_notation.sql) y [20261205_class_diagram_uml251.sql](../docs/migrations/20261205_class_diagram_uml251.sql) antes de actualizar el servicio.
 
 El guardado HTTP y el autoguardado colaborativo conservan por separado el sentido de envío y el tipo de mensaje. Una llamada asíncrona en sentido inverso sigue siendo asíncrona al volver a abrir el diagrama.
 
-En dependencias y generalizaciones, la API entrega ambos extremos con multiplicidad vacía. El guardado manual, el colaborativo y la importación aplican esta regla al persistir el diagrama.
+En dependencias (`dependency`, `usage`, `substitution`), realizaciones (`realization`, `interface_realization`) y generalizaciones, la API entrega ambos extremos con multiplicidad vacía. El guardado manual, el colaborativo y la importación aplican esta regla al persistir el diagrama.
 
 Los tipos `object`, `composite_structure`, `profile`, `activity`, `state_machine`, `interaction_overview`, `timing` se crean con el mismo contrato REST. Los nodos conservan las expresiones de notación en `properties`, una columna JSONB opcional compartida por REST y el autoguardado de colaboración. En PostgreSQL con sincronización desactivada, aplicar [la migración aditiva](../docs/migrations/20261121_uml_diagram_types.sql) antes de actualizar la API.

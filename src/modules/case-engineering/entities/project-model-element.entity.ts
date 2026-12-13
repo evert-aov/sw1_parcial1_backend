@@ -14,6 +14,7 @@ export interface ModelElementAttributeDef {
   name: string;
   type: string;
   nullable: boolean;
+  isPk?: boolean;
   unique: boolean;
   length: number | null;
   defaultValue: string | null;

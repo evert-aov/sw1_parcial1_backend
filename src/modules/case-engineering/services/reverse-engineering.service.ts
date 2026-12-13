@@ -5,6 +5,7 @@ import { UmlNodeType } from '../../diagrams/entities/uml-node-type.enum';
 import { DiagramService } from '../../diagrams/services/diagram.service';
 import { DiagramResponseDto } from '../../diagrams/dtos/diagram-response.dto';
 import { SaveDiagramAstDto, UmlConnectionDto, UmlNodeDto } from '../../diagrams/dtos/save-diagram-ast.dto';
+import { buildSourceStructure } from './source-structure';
 import { ReverseEngineerDto } from '../dtos/case-engineering.dto';
 
 export interface ReverseEngineeringResult {
@@ -17,6 +18,7 @@ export interface ReverseEngineeringResult {
   };
   nodes: UmlNodeDto[];
   connections: UmlConnectionDto[];
+  locations?: ReturnType<typeof buildSourceStructure>['locations'];
   createdDiagram?: DiagramResponseDto;
 }
 
@@ -24,6 +26,8 @@ interface ParsedClass {
   id: string;
   name: string;
   stereotype?: string;
+  sourceFile?: string;
+  sourceLine?: string;
   attributes: {
     id: string;
     name: string;
@@ -59,35 +63,35 @@ export class ReverseEngineeringService {
     userId: string,
     dto: ReverseEngineerDto,
   ): Promise<ReverseEngineeringResult> {
-    const code = (dto.sourceCode || '').trim();
-    if (!code) {
-      throw new BadRequestException('El código fuente no puede estar vacío');
+    const files = dto.files || [];
+    const code = (dto.sourceCode || files[0]?.content || '').trim();
+    if (!code && !files.length) throw new BadRequestException('El código fuente no puede estar vacío');
+    const ext = files[0]?.path.split('.').pop();
+    const fileLanguage = ext === 'ts' ? 'typescript' : ext === 'py' ? 'python' :
+      ext === 'java' || ext === 'sql' ? ext : undefined;
+    const lang = fileLanguage || (dto.language === 'auto' ? this.detectLanguage(code) : dto.language);
+    const extension = { java: 'java', python: 'py', typescript: 'ts', sql: 'sql' }[lang];
+    const structure = buildSourceStructure(files.length ? files : [{ path: 'source.' + extension, content: code }]);
+    const parsed = files.length ? files.flatMap(file => {
+      const language = file.path.endsWith('.java') ? 'java' : file.path.endsWith('.py') ? 'python' :
+        file.path.endsWith('.sql') ? 'sql' : 'typescript';
+      return this.parseDeclarations(file.content, language).map(declaration => ({
+        ...declaration, sourceFile: file.path,
+        sourceLine: String(Math.max(1, file.content.split(/\r?\n/).findIndex(line =>
+          /\b(class|interface|enum|table)\s/i.test(line) &&
+          line.toLowerCase().includes(declaration.name.toLowerCase())) + 1)),
+      }));
+    }) : this.parseDeclarations(code, lang);
+    if (!files.length && !structure.locations.length && !parsed.length) {
+      throw new BadRequestException('No se encontraron clases, interfaces ni tablas válidas');
     }
-
-    const lang = dto.language === 'auto' ? this.detectLanguage(code) : dto.language;
-    let parsed: ParsedClass[] = [];
-
-    switch (lang) {
-      case 'sql':
-        parsed = this.parseSqlDdl(code);
-        break;
-      case 'python':
-        parsed = this.parsePython(code);
-        break;
-      case 'java':
-      case 'typescript':
-        parsed = this.parseClassBased(code, lang);
-        break;
-    }
-
-    if (parsed.length === 0) {
-      throw new BadRequestException(
-        `No se encontraron clases, interfaces ni tablas válidas para el lenguaje "${lang}".`,
-      );
-    }
-
     const { nodes, connections } = this.buildAst(parsed);
+    if (files.length || !parsed.length) {
+      nodes.push(...structure.nodes.map(node => ({ ...node, positionY: node.positionY + 260 * Math.ceil(parsed.length / 2) })));
+      connections.push(...structure.connections);
+    }
     const result: ReverseEngineeringResult = {
+      locations: structure?.locations,
       detectedLanguage: lang,
       summary: {
         classes: nodes.length,
@@ -118,6 +122,12 @@ export class ReverseEngineeringService {
     }
 
     return result;
+  }
+
+  private parseDeclarations(code: string, language: 'java'|'python'|'typescript'|'sql'): ParsedClass[] {
+    if (language === 'sql') return this.parseSqlDdl(code);
+    if (language === 'python') return this.parsePython(code);
+    return this.parseClassBased(code, language);
   }
 
   private detectLanguage(code: string): 'sql' | 'typescript' | 'java' | 'python' {
@@ -333,7 +343,7 @@ export class ReverseEngineeringService {
               name: fieldMatch[2],
               type: fieldMatch[1],
               visibility: vis,
-              isPrimaryKey: fieldMatch[2].toLowerCase() === 'id',
+              isPrimaryKey: false,
               isAutoIncrement: false,
               isNullable: fieldMatch[2].toLowerCase() !== 'id',
               isUnique: false,
@@ -366,7 +376,7 @@ export class ReverseEngineeringService {
               name: propMatch[1],
               type: propMatch[3].trim(),
               visibility: vis,
-              isPrimaryKey: propMatch[1].toLowerCase() === 'id',
+              isPrimaryKey: false,
               isAutoIncrement: false,
               isNullable: !!propMatch[2],
               isUnique: false,
@@ -439,7 +449,7 @@ export class ReverseEngineeringService {
           name: attrMatch[1],
           type: attrMatch[2].trim(),
           visibility: attrMatch[1].startsWith('_') ? '-' : '+',
-          isPrimaryKey: attrMatch[1].toLowerCase() === 'id',
+          isPrimaryKey: false,
           isAutoIncrement: false,
           isNullable: attrMatch[2].includes('Optional') || attrMatch[2].includes('None'),
           isUnique: false,
@@ -474,6 +484,7 @@ export class ReverseEngineeringService {
       const row = Math.floor(idx / cols);
       return {
         id: cls.id,
+        properties: cls.sourceFile ? { sourceFile: cls.sourceFile, sourceLine: cls.sourceLine } : undefined,
         name: cls.name,
         nodeType: UmlNodeType.CLASS,
         stereotype: cls.stereotype,

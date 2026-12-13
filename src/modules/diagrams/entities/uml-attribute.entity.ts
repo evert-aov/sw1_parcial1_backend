@@ -27,6 +27,9 @@ export class UmlAttribute {
   @Column({ type: 'boolean', default: true })
   nullable: boolean;
 
+  @Column({ name: 'is_pk', type: 'boolean', default: false })
+  isPk: boolean;
+
   @Column({ name: 'is_unique', type: 'boolean', default: false })
   unique: boolean;
 

@@ -224,7 +224,7 @@ export class QeaReader {
     if (
       diagramType === 'class' &&
       [...nodes.values()].some((n) =>
-        ['UI', 'Controller.', 'Entity.'].includes(n.stereotype ?? ''),
+        ['UI', 'Controller.', 'Entity.', 'boundary', 'control', 'entity'].includes(n.stereotype ?? ''),
       )
     )
       diagramType = 'class_analysis';

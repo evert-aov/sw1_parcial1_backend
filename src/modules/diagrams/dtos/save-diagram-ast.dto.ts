@@ -251,19 +251,18 @@ export class UmlNodeDto {
   })
   nodeType?: UmlNodeType = UmlNodeType.CLASS;
 
-  @ApiPropertyOptional({ enum: UmlStereotype, example: UmlStereotype.UI, nullable: true, default: null })
+  @ApiPropertyOptional({ enum: UmlStereotype, example: UmlStereotype.BOUNDARY, nullable: true, default: null })
   @IsOptional()
   @Transform(({ value }) => {
     if (value === null || value === undefined || value === '') return null;
     if (typeof value === 'string') {
       const trimmed = value.trim();
       if (!trimmed) return null;
-      if (trimmed.toUpperCase() === 'UI') return UmlStereotype.UI;
       const lower = trimmed.toLowerCase();
-      if (lower === 'entity.') return UmlStereotype.ENTITY_DOT;
-      if (lower === 'controller.') return UmlStereotype.CONTROLLER_DOT;
-      if (lower === 'controller') return UmlStereotype.CONTROL;
-      if (lower === 'boundary.') return UmlStereotype.BOUNDARY;
+      // Alias heredados normalizados a la nomenclatura PUDS / UML 2.5.1.
+      if (lower === 'ui' || lower === 'boundary.' || lower === 'boundary') return UmlStereotype.BOUNDARY;
+      if (lower === 'entity.') return UmlStereotype.ENTITY;
+      if (lower === 'controller.' || lower === 'controller') return UmlStereotype.CONTROL;
       const match = Object.values(UmlStereotype).find(
         (v) => (v as string).toLowerCase() === lower,
       );
@@ -349,6 +348,16 @@ export class UmlMessageDto {
   @IsNumber()
   positionY?: number;
 
+  @ApiPropertyOptional({ example: 0 })
+  @IsOptional()
+  @IsNumber()
+  offsetX?: number;
+
+  @ApiPropertyOptional({ example: -36 })
+  @IsOptional()
+  @IsNumber()
+  offsetY?: number;
+
   @ApiPropertyOptional({ example: '#241C18' })
   @IsOptional()
   @IsString()
@@ -373,12 +382,60 @@ export class TimingOccurrenceDto {
   kind?: 'async' | 'sync' | 'reply' | 'destroy';
 }
 
+export class GeneralizationSetDto {
+  @ApiPropertyOptional({ example: 'TipoPago' })
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  isCovering?: boolean;
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  isDisjoint?: boolean;
+
+  @ApiPropertyOptional({ example: 'MetodoPago' })
+  @IsOptional()
+  @IsString()
+  powertype?: string;
+}
+
+export class WaypointDto {
+  @ApiProperty({ example: 240 })
+  @IsNumber()
+  x: number;
+
+  @ApiProperty({ example: 160 })
+  @IsNumber()
+  y: number;
+}
+
 export class UmlConnectionDto {
   @ApiPropertyOptional({ type: TimingOccurrenceDto })
   @IsOptional()
   @ValidateNested()
   @Type(() => TimingOccurrenceDto)
   timing?: TimingOccurrenceDto;
+
+  @ApiPropertyOptional({ enum: ['unspecified', 'navigable', 'non_navigable'] })
+  @IsOptional()
+  @IsIn(['unspecified', 'navigable', 'non_navigable'])
+  sourceNavigability?: 'unspecified' | 'navigable' | 'non_navigable';
+
+  @ApiPropertyOptional({ enum: ['unspecified', 'navigable', 'non_navigable'] })
+  @IsOptional()
+  @IsIn(['unspecified', 'navigable', 'non_navigable'])
+  targetNavigability?: 'unspecified' | 'navigable' | 'non_navigable';
+
+  @ApiPropertyOptional({ type: GeneralizationSetDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => GeneralizationSetDto)
+  generalizationSet?: GeneralizationSetDto;
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
@@ -453,6 +510,13 @@ export class UmlConnectionDto {
   @IsOptional()
   @IsString()
   assocAnchorNodeId?: string | null;
+
+  @ApiPropertyOptional({ type: [WaypointDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WaypointDto)
+  waypoints?: WaypointDto[];
 
   @ApiPropertyOptional({ type: [UmlMessageDto] })
   @IsOptional()

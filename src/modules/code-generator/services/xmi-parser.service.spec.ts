@@ -155,16 +155,16 @@ describe('XmiParserService', () => {
       expect(actor).toBeDefined();
       expect(actor?.name).toContain('Ingeniero Anfitri');
 
-      // Clases del modelo de análisis con sus estereotipos correspondientes (UI, Controller., Entity.)
+      // Clases del modelo de análisis con sus estereotipos correspondientes (boundary, control, entity)
       const uiNode = parsed.nodes.find(n => n.name === 'ProjectView');
       expect(uiNode).toBeDefined();
-      expect(uiNode?.stereotype).toBe('UI');
+      expect(uiNode?.stereotype).toBe('boundary');
 
       const controllerNode = parsed.nodes.find(n => n.name === 'ProjectController');
       expect(controllerNode).toBeDefined();
-      expect(controllerNode?.stereotype).toBe('Controller.');
+      expect(controllerNode?.stereotype).toBe('control');
 
-      const entityNodes = parsed.nodes.filter(n => n.stereotype === 'Entity.');
+      const entityNodes = parsed.nodes.filter(n => n.stereotype === 'entity');
       expect(entityNodes.length).toBe(3);
       const entityNames = entityNodes.map(n => n.name);
       expect(entityNames).toContain('Project');

@@ -14,7 +14,7 @@ import { isSqliteFamily } from '../../../config/database.helper';
  */
 export function endMultiplicities(connection: { type: string; sourceMultiplicity?: string | null; targetMultiplicity?: string | null }) {
   const type = connection.type.toLowerCase();
-  const omit = ['object_link', 'connector', 'delegation', 'extension', 'control_flow', 'object_flow', 'transition', 'timing_message', 'general_ordering'].includes(type) || type === 'dependency' || type === 'generalization' || type === 'inheritance';
+  const omit = ['object_link', 'instance_value_link', 'connector', 'delegation', 'extension', 'control_flow', 'object_flow', 'transition', 'timing_message', 'general_ordering', 'usage', 'substitution', 'realization', 'interface_realization', 'component_realization'].includes(type) || type === 'dependency' || type === 'generalization' || type === 'inheritance';
   return {
     sourceMultiplicity: omit ? '' : connection.sourceMultiplicity ?? '',
     targetMultiplicity: omit ? '' : connection.targetMultiplicity ?? '',
@@ -35,6 +35,8 @@ export interface UmlMessage {
   direction?: UmlMessageDirection | string;
   orderIndex?: number;
   positionY?: number;
+  offsetX?: number;
+  offsetY?: number;
   color?: string;
 }
 
@@ -94,6 +96,18 @@ export class UmlConnection {
 
   @Column({ name: 'extension_location_ids', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
   extensionLocationIds?: string[] | null;
+
+  @Column({ name: 'source_navigability', type: 'varchar', length: 20, nullable: true })
+  sourceNavigability?: 'unspecified' | 'navigable' | 'non_navigable' | null;
+
+  @Column({ name: 'target_navigability', type: 'varchar', length: 20, nullable: true })
+  targetNavigability?: 'unspecified' | 'navigable' | 'non_navigable' | null;
+
+  @Column({ name: 'generalization_set', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
+  generalizationSet?: { name?: string; isCovering?: boolean; isDisjoint?: boolean; powertype?: string } | null;
+
+  @Column({ name: 'waypoints', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
+  waypoints?: Array<{ x: number; y: number }> | null;
 
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.connections, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'diagram_id' })

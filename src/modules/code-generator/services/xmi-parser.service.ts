@@ -116,17 +116,14 @@ export class XmiParserService {
       if (node.nodeType === 'use_case') hasUseCase = true;
       const s = (node.stereotype || '').toLowerCase().trim();
       const nt = (node.nodeType || '').toLowerCase().trim();
-      if (
-        s === 'boundary' ||
-        s === 'control' ||
-        s === 'entity' ||
-        nt === 'boundary' ||
-        nt === 'control' ||
-        nt === 'entity'
-      ) {
+      // Los estereotipos PUDS son idénticos en análisis y comunicación; los nodos de
+      // análisis llegan como `class` y los de comunicación como nodeType BCE propio.
+      const isBceName = s === 'boundary' || s === 'control' || s === 'entity' ||
+        s === 'ui' || s === 'controller.' || s === 'entity.';
+      if (nt === 'boundary' || nt === 'control' || nt === 'entity') {
         hasCommStereo = true;
       }
-      if (s === 'ui' || s === 'controller.' || s === 'entity.') {
+      if (nt === 'class' && isBceName) {
         hasAnalysisStereo = true;
       }
     }
@@ -174,6 +171,13 @@ export class XmiParserService {
       diagramType = 'package';
     } else if (hasUseCase) {
       diagramType = 'use_case';
+    } else if (
+      eaDiagType.includes('logical') &&
+      (hasCommStereo || hasAnalysisStereo) &&
+      !hasMessages
+    ) {
+      // Un diagrama lógico con clases BCE (boundary/control/entity) es un análisis de clases.
+      diagramType = 'class_analysis';
     } else if (
       hasMessages ||
       (hasCommStereo && !hasAnalysisStereo)
@@ -225,13 +229,13 @@ export class XmiParserService {
         const nt = (node.nodeType || '').toLowerCase().trim();
         if (nt === 'boundary' || s === 'boundary' || s === 'ui') {
           node.nodeType = 'class';
-          node.stereotype = UmlStereotype.UI;
+          node.stereotype = UmlStereotype.BOUNDARY;
         } else if (nt === 'control' || s === 'control' || s.includes('controller')) {
           node.nodeType = 'class';
-          node.stereotype = UmlStereotype.CONTROLLER_DOT;
+          node.stereotype = UmlStereotype.CONTROL;
         } else if (nt === 'entity' || s === 'entity' || s.includes('entity')) {
           node.nodeType = 'class';
-          node.stereotype = UmlStereotype.ENTITY_DOT;
+          node.stereotype = UmlStereotype.ENTITY;
         }
       }
     } else if (diagramType === 'package') {

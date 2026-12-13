@@ -4,6 +4,7 @@ import {
   IsOptional,
   IsBoolean,
   IsArray,
+  ArrayMaxSize,
   IsIn,
   ValidateNested,
   MaxLength,
@@ -21,6 +22,20 @@ export type CustomRuleKind =
   | 'forbid_connection'
   | 'require_stereotype'
   | 'max_attributes';
+
+export class PrototypeEditDto {
+  @IsIn(['screen', 'field', 'transition']) kind: 'screen' | 'field' | 'transition';
+  @IsString() @IsNotEmpty() @MaxLength(150) screen: string;
+  @IsString() @IsOptional() @MaxLength(150) label?: string;
+  @IsIn(['text','number','date','email','checkbox']) @IsOptional() inputKind?: 'text'|'number'|'date'|'email'|'checkbox';
+  @IsOptional() @IsBoolean() required?: boolean;
+  @IsOptional() @IsString() @MaxLength(150) target?: string;
+}
+
+export class UpdateRelationDto {
+  @IsString() @MaxLength(100) name: string;
+  @IsString() @MaxLength(255) previousName: string;
+}
 
 export class RenameDictionaryEntityDto {
   @IsString()
@@ -131,13 +146,23 @@ export class CreateBaselineDto {
   description?: string;
 }
 
+export class SourceFileDto {
+  @IsString() @IsNotEmpty() @MaxLength(180) path: string;
+  @IsString() @MaxLength(250000) content: string;
+}
+
 export class ReverseEngineerDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(80) @ValidateNested({ each: true }) @Type(() => SourceFileDto)
+  files?: SourceFileDto[];
+
   @IsIn(['auto', 'sql', 'typescript', 'java', 'python'])
   language: 'auto' | 'sql' | 'typescript' | 'java' | 'python';
 
   @IsString()
   @IsNotEmpty()
-  sourceCode: string;
+  @IsOptional()
+  @MaxLength(250000)
+  sourceCode?: string;
 
   @IsString()
   @IsOptional()
@@ -150,6 +175,10 @@ export class ReverseEngineerDto {
 }
 
 export class ModelElementAttributeDto {
+  @IsOptional()
+  @IsBoolean()
+  isPk?: boolean;
+
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)

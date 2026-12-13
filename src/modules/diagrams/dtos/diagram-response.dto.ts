@@ -6,6 +6,8 @@ import { UmlNodeType } from '../entities/uml-node-type.enum';
 import { UmlStereotype } from '../entities/uml-stereotype.enum';
 
 export class DiagramResponseDto {
+  consistency?: import('../../case-engineering/services/consistency-checker.service').ConsistencyCheckReport;
+
   @ApiProperty({ example: '3fa85f64-5717-4562-b3fc-2c963f66afa6' })
   id: string;
 
@@ -70,6 +72,7 @@ export class DiagramResponseDto {
           type: a.type,
           orderIndex: a.orderIndex,
           nullable: a.nullable !== undefined ? a.nullable : true,
+          isPk: !!a.isPk,
           unique: a.unique !== undefined ? a.unique : false,
           length: a.length !== undefined ? a.length : 255,
           defaultValue: a.defaultValue ?? a.default ?? null,
@@ -98,6 +101,10 @@ export class DiagramResponseDto {
       sourceQualifiers: conn.sourceQualifiers ?? undefined,
       targetQualifiers: conn.targetQualifiers ?? undefined,
       extensionLocationIds: conn.extensionLocationIds ?? undefined,
+      sourceNavigability: conn.sourceNavigability ?? undefined,
+      targetNavigability: conn.targetNavigability ?? undefined,
+      generalizationSet: conn.generalizationSet ?? undefined,
+      waypoints: conn.waypoints ?? undefined,
       ...endMultiplicities(conn),
       assocAnchorNodeId: conn.assocAnchorNodeId,
       messages: conn.messages || [],

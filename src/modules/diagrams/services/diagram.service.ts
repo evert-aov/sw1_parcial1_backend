@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { DiagramRepository } from '../repositories/diagram.repository';
 import { ProjectRepository } from '../../projects/repositories/project.repository';
 import { ProjectMemberRepository } from '../../projects/repositories/project-member.repository';
+import { ConsistencyCheckerService } from '../../case-engineering/services/consistency-checker.service';
 import { ModelRepositoryService } from '../../case-engineering/services/model-repository.service';
 import { Diagram, DiagramType } from '../entities/diagram.entity';
 import { UmlNode } from '../entities/uml-node.entity';
@@ -47,6 +48,7 @@ export class DiagramService {
     @Optional()
     @Inject(forwardRef(() => ModelRepositoryService))
     private readonly modelRepositoryService?: ModelRepositoryService,
+    @Optional() private readonly consistencyChecker?: ConsistencyCheckerService,
   ) {}
 
   /** Aplica la política de propietario, miembro y escritura usando solo metadatos de acceso. */
@@ -161,11 +163,16 @@ export class DiagramService {
     }
 
     const updatedDiagram = await this.diagramRepository.findById(id);
-    return DiagramResponseDto.fromEntity(updatedDiagram!);
+    const response = DiagramResponseDto.fromEntity(updatedDiagram!);
+    if (diagram.projectId && this.consistencyChecker &&
+        (await this.consistencyChecker.getRuleConfig(diagram.projectId)).autoCheckEnabled) {
+      response.consistency = await this.consistencyChecker.checkProjectConsistency(diagram.projectId);
+    }
+    return response;
   }
 
   /** Escribe el grafo usando la transacción del guardado o de una importación completa. */
-  private async persistAst(manager: EntityManager, diagram: Diagram, astDto: SaveDiagramAstDto, userId?: string, proposal?: { expectedRevision: string; proposalId: string }): Promise<void> {
+  async persistAst(manager: EntityManager, diagram: Diagram, astDto: SaveDiagramAstDto, userId?: string, proposal?: { expectedRevision: string; proposalId: string }): Promise<void> {
     const id = diagram.id;
 
       // Bloquear concurrent saves sobre este diagrama para evitar condiciones de carrera (PK duplicada)
@@ -249,6 +256,7 @@ export class DiagramService {
       }
 
       const isSequence = (astDto.type || diagram.type) === DiagramType.SEQUENCE;
+      const isCommunication = (astDto.type || diagram.type) === DiagramType.COMMUNICATION;
       for (const nodeDto of dedupedNodeDtos) {
         const effectiveId = idRemap.get(nodeDto.id) || nodeDto.id;
         const normalizedStereotype = this.normalizeNodeStereotype(
@@ -266,7 +274,7 @@ export class DiagramService {
           positionY: nodeDto.positionY,
           width: nodeDto.width !== undefined ? nodeDto.width : (nodeDto.isAnchor ? 0 : 220),
           height: nodeDto.nodeType === 'lifeline'
-            ? (isSequence && nodeDto.height && nodeDto.height > 0 ? nodeDto.height : 60)
+            ? ((isSequence || isCommunication) && nodeDto.height && nodeDto.height > 0 ? nodeDto.height : 60)
             : nodeDto.height || null,
           color: nodeDto.color || null,
           isAnchor: nodeDto.isAnchor || false,
@@ -279,7 +287,10 @@ export class DiagramService {
         });
         await manager.save(node);
 
-        if (nodeDto.attributes && nodeDto.attributes.length > 0) {
+        // PUDS: una clase de análisis «control» solo declara operaciones, nunca atributos.
+        const isAnalysisControl =
+          String(diagram.type) === 'class_analysis' && normalizedStereotype === 'control';
+        if (!isAnalysisControl && nodeDto.attributes && nodeDto.attributes.length > 0) {
           const attributes = nodeDto.attributes.map((attr, index) =>
             manager.create(UmlAttribute, {
               nodeId: node.id,
@@ -292,6 +303,7 @@ export class DiagramService {
                   : attr.isNullable !== undefined
                   ? attr.isNullable
                   : true,
+              isPk: !!attr.isPk,
               unique:
                 attr.unique !== undefined
                   ? attr.unique
@@ -396,6 +408,10 @@ export class DiagramService {
             sourceQualifiers: connDto.sourceQualifiers ?? undefined,
             targetQualifiers: connDto.targetQualifiers ?? undefined,
             extensionLocationIds: connDto.extensionLocationIds ?? undefined,
+            sourceNavigability: connDto.sourceNavigability ?? null,
+            targetNavigability: connDto.targetNavigability ?? null,
+            generalizationSet: connDto.type === 'generalization' ? (connDto.generalizationSet ?? null) : null,
+            waypoints: connDto.waypoints?.length ? connDto.waypoints.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })) : null,
             ...endMultiplicities(connDto),
             assocAnchorNodeId: connDto.assocAnchorNodeId || null,
             messages: connDto.messages || [],
@@ -518,12 +534,12 @@ export class DiagramService {
       return null;
     }
 
-    // 3. Diagramas de análisis de clase: solo estereotipos {UI, Controller., Entity.}
+    // 3. Diagramas de análisis de clase: solo estereotipos PUDS/UML 2.5.1 {boundary, control, entity}
     if (dt === 'class_analysis') {
       const s = (rawStereotype || '').toLowerCase().trim();
-      if (s === 'ui' || s === 'boundary' || nt === 'boundary' || nt === 'ui') return 'UI';
-      if (s === 'controller.' || s === 'controller' || s === 'control' || nt === 'control') return 'Controller.';
-      if (s === 'entity.' || s === 'entity' || nt === 'entity') return 'Entity.';
+      if (s === 'ui' || s === 'boundary' || s === 'boundary.' || nt === 'boundary' || nt === 'ui') return 'boundary';
+      if (s === 'controller.' || s === 'controller' || s === 'control' || nt === 'control') return 'control';
+      if (s === 'entity.' || s === 'entity' || nt === 'entity') return 'entity';
       return null;
     }
 

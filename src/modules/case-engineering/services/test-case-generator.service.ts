@@ -76,15 +76,15 @@ export class TestCaseGeneratorService {
             sourceDiagramId: diagram.id,
             sourceDiagramName: diagram.name,
             sourceDiagramType: dType,
-            sourceElement: uc.name,
+            sourceElement: `${uc.id} (${uc.name})`,
             title: `Flujo principal exitoso: ${uc.name}`,
-            preconditions: `El actor (${actorLabel}) tiene sesión activa y permisos válidos.`,
+            preconditions: uc.properties?.precondition || `El actor (${actorLabel}) tiene sesión activa y permisos válidos.`,
             steps: [
               `Iniciar el caso de uso "${uc.name}" como ${actorLabel}.`,
               'Ingresar datos válidos requeridos por el flujo principal.',
               'Confirmar la operación y verificar persistencia.',
             ],
-            expectedResult: `El sistema completa "${uc.name}" sin errores y refleja el nuevo estado.`,
+            expectedResult: uc.properties?.acceptance || `El sistema completa "${uc.name}" sin errores y refleja el nuevo estado.`,
           });
 
           const extensions = conns.filter(
@@ -262,6 +262,8 @@ export class TestCaseGeneratorService {
       lines.push(sub);
     }
 
-    return lines.join('\n');
+    return lines.join('\n')
+      .replace(/→/g, '->')
+      .replace(/[^\x00-\x7f]/gu, char => '\\u{' + char.codePointAt(0)!.toString(16) + '}');
   }
 }

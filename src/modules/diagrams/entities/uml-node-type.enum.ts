@@ -1,5 +1,9 @@
 export enum UmlNodeType {
   CLASS = 'class',
+  INTERFACE = 'interface',
+  DATA_TYPE = 'data_type',
+  PRIMITIVE_TYPE = 'primitive_type',
+  ENUMERATION = 'enumeration',
   ARTIFACT = 'artifact',
   ACTOR = 'actor',
   USE_CASE = 'use_case',
@@ -47,6 +51,10 @@ export enum UmlNodeType {
 export const UML_NODE_DEFAULT_COLORS: Record<UmlNodeType, string> = {
   [UmlNodeType.ARTIFACT]: '#FDFAF3',
   [UmlNodeType.CLASS]: '#FDFAF3',
+  [UmlNodeType.INTERFACE]: '#EEF2FF',
+  [UmlNodeType.DATA_TYPE]: '#ECFDF5',
+  [UmlNodeType.PRIMITIVE_TYPE]: '#F0F9FF',
+  [UmlNodeType.ENUMERATION]: '#FFFBEB',
   [UmlNodeType.ACTOR]: '#FEF2DD',
   [UmlNodeType.USE_CASE]: '#E5F2FE',
   [UmlNodeType.PACKAGE]: '#FAF1EC',

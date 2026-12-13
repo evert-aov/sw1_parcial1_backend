@@ -88,6 +88,27 @@ describe('Atomic diagram import', () => {
       expect(connection.sourceId).toBe(`${connection.diagramId}:a_right`);
     }
   });
+  it('restaura identidades y nombres y revierte toda la operación si falla la escritura del AST', async () => {
+    const { BaselineService } = await import('../../case-engineering/services/baseline.service');
+    const { ProjectBaseline } = await import('../../case-engineering/entities/project-baseline.entity');
+    const { DiagramRepository } = await import('../repositories/diagram.repository');
+    const repository = new DiagramRepository(db.getRepository(Diagram));
+    const baselines = new BaselineService(db.getRepository(ProjectBaseline), repository, service);
+    const [original] = await service.importDiagrams(projectId, userId, [document('Original')]);
+    const baseline = await baselines.createBaseline(projectId, userId, { name: 'Entrega', tag: '1' });
+    await db.getRepository(Diagram).delete(original.id);
+    const [extra] = await service.importDiagrams(projectId, userId, [document('Posterior')]);
+    const failure = jest.spyOn(service, 'persistAst').mockRejectedValueOnce(new Error('fallo de prueba'));
+    await expect(baselines.restoreBaseline(projectId, baseline.id, userId)).rejects.toThrow('fallo de prueba');
+    expect(await repository.findById(extra.id)).toBeTruthy();
+    expect(await repository.findById(original.id)).toBeNull();
+    failure.mockRestore();
+    const result = await baselines.restoreBaseline(projectId, baseline.id, userId);
+    expect(result.recreatedDiagramIds).toEqual([original.id]);
+    expect(result.removedDiagramIds).toEqual([extra.id]);
+    expect((await repository.findById(original.id))?.name).toBe('Original');
+    expect((await baselines.diffBaseline(projectId, baseline.id)).summary.modifiedDiagrams).toBe(0);
+  });
   it('persists timing changes and units through native import', async () => {
     const input = document('Timer');
     const { DiagramType } = await import('../entities/diagram.entity');
@@ -103,6 +124,19 @@ describe('Atomic diagram import', () => {
     input.ast.connections[0].timing!.receive = 5;
     await expect(service.importDiagrams(projectId, userId, [input])).rejects.toThrow();
     expect(await db.getRepository(Diagram).count()).toBe(1);
+  });
+  it('stores custom orthogonal waypoints on connections', async () => {
+    const input = document('Orthogonal waypoints');
+    const waypoints = [
+      { x: 240, y: 140 },
+      { x: 320, y: 80 },
+      { x: 400, y: 140 },
+    ];
+    Object.assign(input.ast.connections[0], { lineStyle: 'orthogonal_square', waypoints });
+    const [saved] = await service.importDiagrams(projectId, userId, [input]);
+    expect(
+      await db.getRepository(UmlConnection).findOneByOrFail({ diagramId: saved.id }),
+    ).toMatchObject({ lineStyle: 'orthogonal_square', waypoints });
   });
   it('stores qualifiers on their own ends and links extensions to points owned by the target', async () => {
     const useCases = document('Use cases');

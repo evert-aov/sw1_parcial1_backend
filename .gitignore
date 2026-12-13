@@ -66,3 +66,6 @@ docs/
 !/docs/migrations/
 /docs/migrations/*
 !/docs/migrations/20261121_uml_diagram_types.sql
+
+!/docs/migrations/20261123_case_engineering.sql
+!/docs/migrations/20261213_connection_waypoints.sql

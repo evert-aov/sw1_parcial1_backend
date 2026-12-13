@@ -38,3 +38,13 @@ El módulo [CaseEngineeringModule](../src/modules/case-engineering/case-engineer
 - Entidades [project-task.entity.ts](../src/modules/case-engineering/entities/project-task.entity.ts) (`project_tasks`) y [project-review.entity.ts](../src/modules/case-engineering/entities/project-review.entity.ts) (`project_reviews`).
 - `GET /case/pm/summary`, `POST/PUT/DELETE /case/pm/tasks`, `POST/DELETE /case/pm/reviews`.
 - `GET /case/prototype`: deriva pantallas interactivas, controles tipados y enlaces de navegación directamente desde el Diccionario de Datos.
+
+## Instalación y verificación
+
+En PostgreSQL con sincronización desactivada, aplicar la [migración CASE](../docs/migrations/20261123_case_engineering.sql) después del esquema base. Puede repetirse. Las claves primarias se almacenan explícitamente en cada atributo. Los datos anteriores sin marca de PK requieren revisión desde el diccionario.
+
+El inspector de casos de uso guarda tipo de requisito, especificación, precondición, aceptación, decisión y diagrama de diseño en las propiedades del nodo. Su ID persiste en los entregables. El guardado del AST devuelve el informe de consistencia cuando el proyecto tiene activa la comprobación automática. El TXT de pruebas representa Unicode mediante escapes ASCII.
+
+La captura y restauración se realizan con aislamiento serializable. Las nuevas líneas base incluyen el diccionario y la configuración de reglas y prototipo. Restaurar sustituye el conjunto de diagramas del proyecto y conserva sus identificadores. Las capturas históricas solo contienen diagramas. La aprobación registra al usuario mediante `POST baselines/:id/approve` y protege la referencia frente al borrado.
+
+La ingeniería inversa admite una colección de archivos con ruta y contenido. Los analizadores Lezer procesan TypeScript, Java, Python y SQL sin ejecutar código. El informe conserva las ubicaciones de las operaciones y las dependencias determinables entre archivos suministrados. El editor de prototipos guarda ajustes por proyecto con `PUT prototype`, bajo la misma autorización de escritura que el editor.

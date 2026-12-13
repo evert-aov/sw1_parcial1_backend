@@ -36,6 +36,8 @@ import { ProjectManagementService } from '../services/project-management.service
 import { PrototypeGeneratorService } from '../services/prototype-generator.service';
 import {
   CreateBaselineDto,
+  UpdateRelationDto,
+  PrototypeEditDto,
   CreateProjectReviewDto,
   CreateProjectTaskDto,
   InstantiateModelElementDto,
@@ -109,6 +111,16 @@ export class CaseEngineeringController {
       diagramId,
       minRefs: minRefs ? parseInt(minRefs, 10) : undefined,
     });
+  }
+
+  @Put('dictionary/diagrams/:diagramId/relations/:connectionId')
+  async updateRelation(@Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('diagramId', ParseUUIDPipe) diagramId: string, @Param('connectionId') connectionId: string,
+    @Body() dto: UpdateRelationDto, @CurrentUser() user: User) {
+    await this.checkProjectAccess(projectId, user.id, true);
+    await this.modelRepositoryService.renameRelation(projectId, diagramId, connectionId, dto);
+    this.collaborationGateway?.notifyDocumentChanged(diagramId);
+    return { id: connectionId };
   }
 
   @Get('dictionary/impact')
@@ -274,14 +286,16 @@ export class CaseEngineeringController {
     for (const diagramId of result.restoredDiagramIds) {
       this.collaborationGateway?.notifyDocumentChanged(diagramId);
     }
-    if (result.recreatedCount > 0 && result.restoredDiagramIds[0]) {
-      this.collaborationGateway?.notifyProjectDiagramsChanged(
-        projectId,
-        'created',
-        result.restoredDiagramIds[0],
-      );
-    }
+    for (const id of result.recreatedDiagramIds) this.collaborationGateway?.notifyProjectDiagramsChanged(projectId, 'created', id);
+    for (const id of result.removedDiagramIds) this.collaborationGateway?.notifyProjectDiagramsChanged(projectId, 'deleted', id);
     return result;
+  }
+
+  @Post('baselines/:baselineId/approve')
+  async approveBaseline(@Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('baselineId', ParseUUIDPipe) baselineId: string, @CurrentUser() user: User) {
+    await this.checkProjectAccess(projectId, user.id, true);
+    return this.baselineService.approveBaseline(projectId, baselineId, user.id);
   }
 
   @Delete('baselines/:baselineId')
@@ -415,6 +429,13 @@ export class CaseEngineeringController {
   }
 
   // ==================== 8. PROTOTIPADO UI INTERACTIVO (§12.3.1) ====================
+
+  @Put('prototype')
+  async editPrototype(@Param('projectId', ParseUUIDPipe) projectId: string, @CurrentUser() user: User,
+    @Body() edit: PrototypeEditDto) {
+    await this.checkProjectAccess(projectId, user.id, true);
+    return this.prototypeGeneratorService.saveEdit(projectId, edit);
+  }
 
   @Get('prototype')
   @ApiOperation({ summary: 'Generar especificación interactiva de pantallas y flujo UI desde el Diccionario de Datos' })

@@ -11,12 +11,12 @@ describe('UmlNodeDto Stereotype Validation', () => {
       name: 'BoundaryClass',
       positionX: 100,
       positionY: 100,
-      stereotype: UmlStereotype.UI,
+      stereotype: UmlStereotype.BOUNDARY,
     });
 
     const errors = await validate(dto);
     expect(errors.length).toBe(0);
-    expect(dto.stereotype).toBe(UmlStereotype.UI);
+    expect(dto.stereotype).toBe(UmlStereotype.BOUNDARY);
   });
 
   it('should normalize uppercase/lowercase aliases: "ui" -> "UI", "controller." -> "Controller.", "entity." -> "Entity."', async () => {
@@ -29,7 +29,7 @@ describe('UmlNodeDto Stereotype Validation', () => {
     });
     const errorsUi = await validate(dtoUi);
     expect(errorsUi.length).toBe(0);
-    expect(dtoUi.stereotype).toBe(UmlStereotype.UI);
+    expect(dtoUi.stereotype).toBe(UmlStereotype.BOUNDARY);
 
     const dtoCtrl = plainToInstance(UmlNodeDto, {
       id: 'node-2',
@@ -40,7 +40,7 @@ describe('UmlNodeDto Stereotype Validation', () => {
     });
     const errorsCtrl = await validate(dtoCtrl);
     expect(errorsCtrl.length).toBe(0);
-    expect(dtoCtrl.stereotype).toBe(UmlStereotype.CONTROLLER_DOT);
+    expect(dtoCtrl.stereotype).toBe(UmlStereotype.CONTROL);
 
     const dtoEntity = plainToInstance(UmlNodeDto, {
       id: 'node-3',
@@ -51,7 +51,7 @@ describe('UmlNodeDto Stereotype Validation', () => {
     });
     const errorsEntity = await validate(dtoEntity);
     expect(errorsEntity.length).toBe(0);
-    expect(dtoEntity.stereotype).toBe(UmlStereotype.ENTITY_DOT);
+    expect(dtoEntity.stereotype).toBe(UmlStereotype.ENTITY);
   });
 
   it('should accept null, undefined or empty string as null stereotype', async () => {

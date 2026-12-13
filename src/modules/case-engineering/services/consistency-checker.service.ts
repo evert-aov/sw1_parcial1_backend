@@ -54,6 +54,8 @@ export interface ConsistencyCheckReport {
 const VALID_MULTIPLICITY_RE = /^(\*|\d+(\.\.(\d+|\*))?)$/;
 
 export const BUILT_IN_RULES: BuiltInRuleMetadata[] = [
+  { id: 'REQUIREMENT_DESIGN', name: 'Trazabilidad de requisitos', description: 'Requisito sin diseño asociado',
+    category: 'cross_diagram', defaultSeverity: 'warning' },
   {
     id: 'CROSS_SEQUENCE_CLASS_MISSING',
     name: 'Participante de Secuencia/Comunicación sin Clase',
@@ -210,6 +212,15 @@ export class ConsistencyCheckerService {
       const conns = diagram.connections || [];
       const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
+      if (!disabled.has('REQUIREMENT_DESIGN')) {
+        for (const node of nodes.filter(item => item.nodeType === 'use_case')) {
+          if (diagrams.some(item => item.id === node.properties?.designDiagramId && String(item.type) !== 'use_case' &&
+            (!node.properties.designElementId || item.nodes?.some(target => target.id === node.properties?.designElementId)))) continue;
+          pushIssue({ ruleId: 'REQUIREMENT_DESIGN', ruleName: 'Trazabilidad de requisitos',
+            severity: 'warning', category: 'cross_diagram', diagramId: diagram.id, diagramName: diagram.name,
+            diagramType: dType, nodeId: node.id, nodeName: node.name, message: 'Falta un diagrama de diseño asociado.' });
+        }
+      }
       // 1. EMPTY_DIAGRAM
       if (!disabled.has('EMPTY_DIAGRAM') && nodes.length === 0) {
         pushIssue({

@@ -40,6 +40,12 @@ export class ProjectBaseline {
   @Column({ name: 'snapshot_json', type: 'text' })
   snapshotJson: string;
 
+  @Column({ name: 'repository_json', type: 'text', nullable: true })
+  repositoryJson: string | null;
+
+  @Column({ name: 'approved_by', type: 'uuid', nullable: true })
+  approvedBy: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

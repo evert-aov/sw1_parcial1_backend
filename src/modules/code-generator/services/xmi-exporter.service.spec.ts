@@ -299,19 +299,19 @@ describe('XmiExporterService', () => {
     expect(xml).toContain('sType="Actor"');
 
     // BCE Classes with proper EA stereotypes
-    expect(xml).toContain('stereotype="UI"');
-    expect(xml).toContain('stereotype="Controller."');
-    expect(xml).toContain('stereotype="Entity."');
+    expect(xml).toContain('stereotype="boundary"');
+    expect(xml).toContain('stereotype="control"');
+    expect(xml).toContain('stereotype="entity"');
 
     const tree = new XMLParser({ ignoreAttributes: false }).parse(xml)['xmi:XMI'];
     expect(tree['uml:Model'].packagedElement.profileApplication['@_appliedProfile'])
       .toBe(tree['uml:Profile']['@_xmi:id']);
-    expect(tree['thecustomprofile:UI']['@_base_Class']).toBeTruthy();
+    expect(tree['thecustomprofile:boundary']['@_base_Class']).toBeTruthy();
     // Custom profile application and declaration
     expect(xml).toContain('xmlns:thecustomprofile="http://www.sparxsystems.com/profiles/thecustomprofile/1.0"');
-    expect(xml).toContain('<thecustomprofile:UI base_Class="');
-    expect(xml).toContain('<thecustomprofile:Controller. base_Class="');
-    expect(xml).toContain('<thecustomprofile:Entity. base_Class="');
+    expect(xml).toContain('<thecustomprofile:boundary base_Class="');
+    expect(xml).toContain('<thecustomprofile:control base_Class="');
+    expect(xml).toContain('<thecustomprofile:entity base_Class="');
     expect(xml).toContain('<uml:Profile');
 
     // Connectors linking Actor to Boundary

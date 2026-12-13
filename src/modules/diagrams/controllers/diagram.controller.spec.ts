@@ -42,6 +42,7 @@ describe('DiagramController', () => {
       create: jest.fn().mockResolvedValue(mockDiagramResponse),
       findAllByProjectId: jest.fn().mockResolvedValue([mockDiagramResponse]),
       findOne: jest.fn().mockResolvedValue(mockDiagramResponse),
+      consumeLastPropagatedDiagramIds: jest.fn().mockReturnValue(['linked-diagram']),
       saveAst: jest.fn().mockResolvedValue(mockDiagramResponse),
       update: jest.fn().mockResolvedValue(mockDiagramResponse),
       remove: jest.fn().mockResolvedValue({
@@ -91,6 +92,7 @@ describe('DiagramController', () => {
       mockUser,
       'socket-123',
     );
+    expect(collaborationGateway.notifyDocumentChanged).toHaveBeenCalledWith('linked-diagram');
     expect(service.saveAst).toHaveBeenCalled();
     expect(collaborationGateway.notifyDocumentChanged).toHaveBeenCalledWith(
       mockDiagramResponse.id,

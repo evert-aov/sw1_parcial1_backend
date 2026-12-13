@@ -482,13 +482,13 @@ export class XmiUmlModelBuilder {
     const rawStereo = (node.stereotype || '').toLowerCase().trim();
 
     if (rawType === 'boundary' || rawStereo === 'boundary' || rawStereo === 'ui') {
-      return isComm ? 'boundary' : isAnalysis ? 'UI' : (rawStereo === 'ui' ? 'UI' : 'boundary');
+      return 'boundary';
     }
     if (rawType === 'control' || rawStereo === 'control' || rawStereo.includes('controller')) {
-      return isComm ? 'control' : isAnalysis ? 'Controller.' : (rawStereo.includes('controller') ? 'Controller.' : 'control');
+      return 'control';
     }
     if (rawType === 'entity' || rawStereo === 'entity' || rawStereo.includes('entity')) {
-      return isComm ? 'entity' : isAnalysis ? 'Entity.' : (rawStereo.includes('entity.') ? 'Entity.' : 'entity');
+      return 'entity';
     }
     if (isComm) {
       return '';

@@ -419,6 +419,15 @@ describe('DiagramService', () => {
       expect(mockManager.create).toHaveBeenCalledWith(UmlNode, expect.objectContaining({ id: 'service', height: 6250 }));
     });
 
+    it('persiste ancho y alto personalizados de lifelines en diagramas de comunicación', async () => {
+      const ast = sequenceAst([]);
+      ast.type = DiagramType.COMMUNICATION;
+      ast.nodes[1].width = 240;
+      ast.nodes[1].height = 115;
+      await service.saveAst(mockDiagramId, ast);
+      expect(mockManager.create).toHaveBeenCalledWith(UmlNode, expect.objectContaining({ id: 'service', width: 240, height: 115 }));
+    });
+
     it('no debe renumerar mensajes de comunicación ni modificar su orden local', async () => {
       const conn = sequenceConnection('communication', 'actor', 3);
       await service.saveAst(mockDiagramId, { ...sequenceAst([conn]), type: DiagramType.COMMUNICATION });
@@ -567,13 +576,13 @@ describe('DiagramService', () => {
       expect(service.normalizeNodeStereotype('communication', 'class', 'custom')).toBeNull();
     });
 
-    it('debe restringir solo a UI, Controller., Entity. en diagramas de analisis de clases', () => {
-      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'ui')).toBe('UI');
-      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'controller.')).toBe('Controller.');
-      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'entity.')).toBe('Entity.');
-      expect(service.normalizeNodeStereotype('class_analysis', 'boundary', null)).toBe('UI');
-      expect(service.normalizeNodeStereotype('class_analysis', 'control', null)).toBe('Controller.');
-      expect(service.normalizeNodeStereotype('class_analysis', 'entity', null)).toBe('Entity.');
+    it('debe restringir solo a boundary, control, entity en diagramas de analisis de clases', () => {
+      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'ui')).toBe('boundary');
+      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'controller.')).toBe('control');
+      expect(service.normalizeNodeStereotype('class_analysis', 'class', 'entity.')).toBe('entity');
+      expect(service.normalizeNodeStereotype('class_analysis', 'boundary', null)).toBe('boundary');
+      expect(service.normalizeNodeStereotype('class_analysis', 'control', null)).toBe('control');
+      expect(service.normalizeNodeStereotype('class_analysis', 'entity', null)).toBe('entity');
       expect(service.normalizeNodeStereotype('class_analysis', 'class', 'service')).toBeNull();
       expect(service.normalizeNodeStereotype('class_analysis', 'class', 'class')).toBeNull();
     });

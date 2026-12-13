@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
@@ -104,6 +104,7 @@ export class ModelRepositoryService {
         name: a.name,
         type: a.type,
         nullable: a.nullable !== false,
+        isPk: !!a.isPk,
         unique: !!a.unique,
         length: a.length ?? 255,
         defaultValue: a.defaultValue ?? null,
@@ -285,6 +286,18 @@ export class ModelRepositoryService {
   /**
    * Edita una entidad directamente en el Repositorio Central y propaga el cambio a todas sus vistas.
    */
+  async renameRelation(projectId: string, diagramId: string, id: string,
+    dto: { name: string; previousName: string }): Promise<void> {
+    await this.modelElementRepo.manager.transaction(async manager => {
+      const diagram = await manager.findOneBy(Diagram, { projectId, id: diagramId });
+      if (!diagram) throw new NotFoundException('Diagrama no encontrado');
+      const result = await manager.createQueryBuilder().update(UmlConnection).set({ name: dto.name || null })
+        .where({ id, diagramId }).andWhere("COALESCE(name, '') = :previous", { previous: dto.previousName }).execute();
+      if (!result.affected) throw new ConflictException('La relación cambió. Actualice el diccionario.');
+      await manager.update(Diagram, { projectId, id: diagramId }, { updatedAt: new Date(), yjsBinaryState: null });
+    });
+  }
+
   async updateModelElement(
     projectId: string,
     elementId: string,
@@ -310,6 +323,7 @@ export class ModelRepositoryService {
         name: a.name.trim(),
         type: a.type.trim() || 'String',
         nullable: a.nullable !== false,
+        isPk: !!a.isPk,
         unique: !!a.unique,
         length: 255,
         defaultValue: null,
@@ -427,6 +441,7 @@ export class ModelRepositoryService {
               type: a.type,
               orderIndex: a.orderIndex ?? idx,
               nullable: a.nullable !== false,
+              isPk: !!a.isPk,
               unique: !!a.unique,
               length: a.length ?? 255,
               defaultValue: a.defaultValue ?? null,
@@ -493,6 +508,7 @@ export class ModelRepositoryService {
                 type: a.type,
                 orderIndex: a.orderIndex ?? idx,
                 nullable: a.nullable !== false,
+                isPk: !!a.isPk,
                 unique: !!a.unique,
                 length: a.length ?? 255,
                 defaultValue: a.defaultValue ?? null,

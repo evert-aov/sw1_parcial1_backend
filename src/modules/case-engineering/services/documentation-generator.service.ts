@@ -54,6 +54,18 @@ export class DocumentationGeneratorService {
     const totalRelationships = diagrams.reduce((s, d) => s + (d.connections?.length || 0), 0);
     const generatedAt = new Date().toISOString();
 
+    const requirements = diagrams.flatMap(diagram => (diagram.nodes || [])
+      .filter(node => node.nodeType === 'use_case')
+      .map(node => {
+        const props = node.properties;
+        const target = diagrams.find(item => item.id === props?.designDiagramId);
+        const element = target?.nodes?.find(item => item.id === props?.designElementId);
+        const design = element ? target!.name + ' / ' + element.name + ' (' + element.id + ')' : target?.name;
+        return [node.id, props?.requirementKind === 'nonfunctional' ? 'RNF' : 'RF', node.name,
+          props?.specification || '', props?.precondition || '', props?.acceptance || '',
+          design || 'Sin vincular', props?.designDecision || ''];
+      }));
+    const columns = ['ID', 'Tipo', 'Nombre', 'Especificación', 'Precondiciones', 'Aceptación', 'Diseño', 'Decisión'];
     const mdLines: string[] = [
       `# Especificación de Requisitos y Diseño de Software (SRS / SDD)`,
       `## Proyecto: ${project.name}`,
@@ -112,11 +124,7 @@ export class DocumentationGeneratorService {
         mdLines.push(`### 3.2 Casos de Uso`, '');
         mdLines.push(`| Código | Caso de Uso | Diagramas |`);
         mdLines.push(`| --- | --- | --- |`);
-        useCases.forEach((uc, idx) => {
-          mdLines.push(
-            `| RF-${String(idx + 1).padStart(2, '0')} | ${uc.name} | ${uc.references.map((r) => r.diagramName).join(', ')} |`,
-          );
-        });
+        requirements.forEach(row => mdLines.push(`| ${row[0]} | ${row[2]} | ${row[6]} |`));
         mdLines.push('');
       }
     }
@@ -166,6 +174,9 @@ export class DocumentationGeneratorService {
       mdLines.push('');
     }
 
+    mdLines.push('## Trazabilidad de requisitos y diseño', '',
+      '| ' + columns.join(' | ') + ' |', '| ' + columns.map(() => '---').join(' | ') + ' |',
+      ...requirements.map(row => '| ' + row.map(cell => cell.replaceAll('|', '\\|').replace(/\r?\n/g, ' ')).join(' | ') + ' |'));
     const markdown = mdLines.join('\n');
     const html = this.buildPrintableHtml(
       {
@@ -200,7 +211,11 @@ export class DocumentationGeneratorService {
         consistencyWarnings: consistency.summary.warnings,
       },
       markdown,
-      html,
+      html: html.replace('<section id="sec-diccionario">', () =>
+        '<section><h2>Trazabilidad de requisitos y diseño</h2><table><thead><tr>' +
+        columns.map(label => '<th>' + label + '</th>').join('') + '</tr></thead><tbody>' +
+        requirements.map(row => '<tr>' + row.map(cell => '<td>' + this.esc(cell) + '</td>').join('') + '</tr>').join('') +
+        '</tbody></table></section><section id="sec-diccionario">'),
     };
   }
 
@@ -241,7 +256,7 @@ export class DocumentationGeneratorService {
       methods: { name: string; parameters: string; returnType: string }[];
     }[],
     actors: { name: string; references: { diagramName: string }[] }[],
-    useCases: { name: string; references: { diagramName: string }[] }[],
+    useCases: { name: string; references: { diagramName: string; nodeId?: string }[] }[],
     issues: { severity: string; ruleName: string; diagramName: string; message: string }[],
   ): string {
     const diagramRows = diagrams
@@ -600,7 +615,7 @@ export class DocumentationGeneratorService {
                     <table><thead><tr><th>Código</th><th>Caso de Uso</th><th>Diagramas</th></tr></thead><tbody>${useCases
                       .map(
                         (u, i) =>
-                          `<tr><td><strong>RF-${String(i + 1).padStart(2, '0')}</strong></td><td>${this.esc(u.name)}</td><td>${this.esc(u.references.map((r) => r.diagramName).join(', '))}</td></tr>`,
+                          `<tr><td><strong>${this.esc(u.references[0]?.nodeId || '')}</strong></td><td>${this.esc(u.name)}</td><td>${this.esc(u.references.map((r) => r.diagramName).join(', '))}</td></tr>`,
                       )
                       .join('')}</tbody></table>`
                   : ''

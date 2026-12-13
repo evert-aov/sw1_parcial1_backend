@@ -25,6 +25,9 @@ export class ProjectRuleConfig {
   @Column({ name: 'custom_rules_json', type: 'text', default: '[]' })
   customRulesJson: string;
 
+  @Column({ name: 'prototype_edits_json', type: 'text', default: '[]' })
+  prototypeEditsJson: string;
+
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
 

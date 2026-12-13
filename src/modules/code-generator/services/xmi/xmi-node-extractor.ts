@@ -698,13 +698,13 @@ export class XmiNodeExtractor {
 
     if (s === 'entity.') {
       nodeType = 'class';
-      stereotype = UmlStereotype.ENTITY_DOT;
+      stereotype = UmlStereotype.ENTITY;
     } else if (s === 'controller.') {
       nodeType = 'class';
-      stereotype = UmlStereotype.CONTROLLER_DOT;
+      stereotype = UmlStereotype.CONTROL;
     } else if (s === 'ui') {
       nodeType = 'class';
-      stereotype = UmlStereotype.UI;
+      stereotype = UmlStereotype.BOUNDARY;
     } else if (s === 'boundary') {
       nodeType = 'boundary';
       stereotype = UmlStereotype.BOUNDARY;

@@ -12,6 +12,8 @@ import {
 import { ModelRepositoryService } from './model-repository.service';
 
 export interface DictionaryReference {
+  sourceFile?: string;
+  sourceLine?: string;
   diagramId: string;
   diagramName: string;
   diagramType: string;
@@ -73,6 +75,8 @@ export interface ImpactAnalysisResult {
   }[];
   coupledEntities: {
     entityName: string;
+    connectionId: string;
+    name: string;
     relationType: string;
     direction: 'incoming' | 'outgoing';
     diagramId: string;
@@ -157,7 +161,7 @@ export class DataDictionaryService {
           name: a.name,
           type: a.type,
           visibility: '-',
-          isPrimaryKey: a.name.toLowerCase() === 'id' || (!!a.unique && !a.nullable),
+          isPrimaryKey: !!a.isPk,
           nullable: a.nullable !== false,
           unique: !!a.unique,
         })),
@@ -217,6 +221,8 @@ export class DataDictionaryService {
         }
 
         entry.references.push({
+          sourceFile: node.properties?.sourceFile,
+          sourceLine: node.properties?.sourceLine,
           diagramId: diagram.id,
           diagramName: diagram.name,
           diagramType: String(diagram.type),
@@ -231,7 +237,7 @@ export class DataDictionaryService {
               name: attr.name,
               type: attr.type,
               visibility: '-',
-              isPrimaryKey: attr.name.toLowerCase() === 'id' || (!!attr.unique && !attr.nullable),
+              isPrimaryKey: !!attr.isPk,
               nullable: attr.nullable !== false,
               unique: !!attr.unique,
             });
@@ -389,6 +395,8 @@ export class DataDictionaryService {
         if (otherNode && !matchingIds.has(otherNode.id)) {
           coupledEntities.push({
             entityName: extractCanonicalEntityName(otherNode.name) || otherNode.name,
+            connectionId: conn.id,
+            name: conn.name || '',
             relationType: conn.type,
             direction: isSource ? 'outgoing' : 'incoming',
             diagramId: diagram.id,
