@@ -179,6 +179,10 @@ export class ModelElementAttributeDto {
   @IsBoolean()
   isPk?: boolean;
 
+  @IsOptional()
+  @IsBoolean()
+  isFk?: boolean;
+
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)

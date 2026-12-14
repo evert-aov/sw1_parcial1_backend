@@ -119,6 +119,20 @@ export const BUILT_IN_RULES: BuiltInRuleMetadata[] = [
     category: 'completeness',
     defaultSeverity: 'info',
   },
+  {
+    id: 'ER_ENTITY_NO_PK',
+    name: 'Entidad ER sin llave primaria (PK)',
+    description: 'En Diagramas Entidad-Relación, cada entidad/tabla debería definir al menos una columna PK.',
+    category: 'completeness',
+    defaultSeverity: 'warning',
+  },
+  {
+    id: 'ER_UNRESOLVED_MANY_TO_MANY',
+    name: 'Relación N:M sin tabla intermedia en ER',
+    description: 'En Diagramas Entidad-Relación, las relaciones muchos-a-muchos deben resolverse mediante una tabla intermedia o clase asociación.',
+    category: 'uml_semantics',
+    defaultSeverity: 'warning',
+  },
 ];
 
 @Injectable()
@@ -320,6 +334,26 @@ export class ConsistencyCheckerService {
           });
         }
 
+        if (
+          !disabled.has('ER_ENTITY_NO_PK') &&
+          dType === 'entity_relationship' &&
+          n.nodeType === 'class' &&
+          !(n.attributes || []).some((a) => !!a.isPk)
+        ) {
+          pushIssue({
+            ruleId: 'ER_ENTITY_NO_PK',
+            ruleName: 'Entidad ER sin llave primaria',
+            severity: 'warning',
+            category: 'completeness',
+            diagramId: diagram.id,
+            diagramName: diagram.name,
+            diagramType: dType,
+            nodeId: n.id,
+            nodeName: n.name,
+            message: `La entidad "${n.name}" en el Diagrama ER "${diagram.name}" no tiene ninguna columna marcada como PK.`,
+          });
+        }
+
         // 4. CROSS_SEQUENCE_CLASS_MISSING
         if (
           !disabled.has('CROSS_SEQUENCE_CLASS_MISSING') &&
@@ -373,6 +407,33 @@ export class ConsistencyCheckerService {
 
         const src = nodeById.get(c.sourceNodeId);
         const tgt = nodeById.get(c.targetNodeId);
+
+        if (
+          !disabled.has('ER_UNRESOLVED_MANY_TO_MANY') &&
+          dType === 'entity_relationship' &&
+          c.type === 'association' &&
+          !c.assocAnchorNodeId &&
+          src &&
+          tgt
+        ) {
+          const sm = (c.sourceMultiplicity || '').trim().toLowerCase();
+          const tm = (c.targetMultiplicity || '').trim().toLowerCase();
+          const manySrc = sm.includes('*') || sm.includes('n');
+          const manyTgt = tm.includes('*') || tm.includes('n');
+          if (manySrc && manyTgt) {
+            pushIssue({
+              ruleId: 'ER_UNRESOLVED_MANY_TO_MANY',
+              ruleName: 'Relación N:M sin tabla intermedia en ER',
+              severity: 'warning',
+              category: 'uml_semantics',
+              diagramId: diagram.id,
+              diagramName: diagram.name,
+              diagramType: dType,
+              connectionId: c.id,
+              message: `La relación N:M entre "${src.name}" y "${tgt.name}" en "${diagram.name}" requiere una tabla intermedia (association_class) en el modelo lógico/físico.`,
+            });
+          }
+        }
 
         if (!disabled.has('ROBUSTNESS_BCE_VIOLATION') && dType === 'class_analysis' && src && tgt) {
           const kindOf = (node: typeof src) => {

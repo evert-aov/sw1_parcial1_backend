@@ -109,6 +109,9 @@ export class UmlConnection {
   @Column({ name: 'waypoints', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
   waypoints?: Array<{ x: number; y: number }> | null;
 
+  @Column({ name: 'label_offset', type: isSqliteFamily() ? 'simple-json' : 'jsonb', nullable: true })
+  labelOffset?: { x: number; y: number } | null;
+
   @ManyToOne('Diagram', (diagram: Diagram) => diagram.connections, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'diagram_id' })
   diagram: Diagram;

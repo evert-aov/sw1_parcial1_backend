@@ -31,6 +31,8 @@ export enum DiagramType {
   INTERACTION_OVERVIEW = 'interaction_overview',
   TIMING = 'timing',
   CLASS_ANALYSIS = 'class_analysis',
+  CONCEPTUAL = 'conceptual',
+  ENTITY_RELATIONSHIP = 'entity_relationship',
 }
 
 @Entity('diagrams')

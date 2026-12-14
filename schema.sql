@@ -170,6 +170,7 @@ ALTER TABLE public.uml_connections ADD COLUMN IF NOT EXISTS source_qualifiers JS
 ALTER TABLE public.uml_connections ADD COLUMN IF NOT EXISTS target_qualifiers JSONB;
 ALTER TABLE public.uml_connections ADD COLUMN IF NOT EXISTS extension_location_ids JSONB;
 ALTER TABLE public.uml_connections ADD COLUMN IF NOT EXISTS waypoints JSONB;
+ALTER TABLE public.uml_connections ADD COLUMN IF NOT EXISTS label_offset JSONB;
 
 CREATE INDEX IF NOT EXISTS idx_uml_nodes_diagram_id ON public.uml_nodes(diagram_id);
 CREATE INDEX IF NOT EXISTS idx_uml_attributes_node_id ON public.uml_attributes(node_id);

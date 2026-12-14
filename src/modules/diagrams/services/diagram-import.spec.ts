@@ -132,11 +132,12 @@ describe('Atomic diagram import', () => {
       { x: 320, y: 80 },
       { x: 400, y: 140 },
     ];
-    Object.assign(input.ast.connections[0], { lineStyle: 'orthogonal_square', waypoints });
+    const labelOffset = { x: 28, y: -16 };
+    Object.assign(input.ast.connections[0], { lineStyle: 'custom', waypoints, labelOffset });
     const [saved] = await service.importDiagrams(projectId, userId, [input]);
     expect(
       await db.getRepository(UmlConnection).findOneByOrFail({ diagramId: saved.id }),
-    ).toMatchObject({ lineStyle: 'orthogonal_square', waypoints });
+    ).toMatchObject({ lineStyle: 'custom', waypoints, labelOffset });
   });
   it('stores qualifiers on their own ends and links extensions to points owned by the target', async () => {
     const useCases = document('Use cases');

@@ -268,7 +268,7 @@ export class SpringTemplateEngineService {
 
     for (const attr of rawAttrs) {
       const rawName = attr.name || 'campo';
-      const isId = this.isIdentifierField(rawName, tableName);
+      const isId = Boolean(attr.isPk) || this.isIdentifierField(rawName, tableName);
       const javaType = normalizeJavaType(attr.type || (isId ? 'UUID' : 'String'));
       const fieldName = toCamelCase(rawName);
 

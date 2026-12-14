@@ -6,6 +6,7 @@ import { DocumentationGeneratorService } from './services/documentation-generato
 import { TestCaseGeneratorService } from './services/test-case-generator.service';
 import { ProjectManagementService } from './services/project-management.service';
 import { PrototypeGeneratorService } from './services/prototype-generator.service';
+import { ModelRepositoryService } from './services/model-repository.service';
 import { DiagramType } from '../diagrams/entities/diagram.entity';
 
 describe('CaseEngineeringModule services', () => {
@@ -324,6 +325,178 @@ class Truck(Vehicle):
       const userScreen = proto.screens.find((s) => s.entityName === 'User');
       expect(userScreen?.fields.some((f) => f.name === 'id')).toBe(true);
       expect(userScreen?.linkedScreens).toContain('Order');
+    });
+  });
+
+  describe('ModelRepositoryService isolation for conceptual and entity_relationship', () => {
+    it('does not overwrite class_analysis/class elements when syncing or reconciling conceptual and ER diagrams', async () => {
+      const existingUserElement = {
+        id: 'el-user',
+        projectId: 'p-1',
+        canonicalKey: 'user',
+        name: 'User',
+        nodeType: 'class',
+        stereotype: 'entity',
+        description: null,
+        attributesJson: JSON.stringify([{ name: 'id', type: 'UUID', isPk: true, isFk: false, nullable: false, unique: false, length: 255, defaultValue: null, orderIndex: 0 }]),
+        methodsJson: JSON.stringify([{ name: 'findById', parameters: 'data', returnType: 'void', orderIndex: 0 }]),
+      };
+      const conceptualDiagram = {
+        id: 'd-concept',
+        projectId: 'p-1',
+        type: DiagramType.CONCEPTUAL,
+        nodes: [
+          {
+            id: 'c-user',
+            modelElementId: 'el-user',
+            name: 'User',
+            nodeType: 'class',
+            stereotype: null,
+            isAnchor: false,
+            attributes: [{ name: 'fullName', type: 'String', isPk: false, isFk: false, nullable: true, unique: false, orderIndex: 0 }],
+            methods: [],
+          },
+        ],
+      };
+      const erDiagram = {
+        id: 'd-er',
+        projectId: 'p-1',
+        type: DiagramType.ENTITY_RELATIONSHIP,
+        nodes: [
+          {
+            id: 'er-user',
+            modelElementId: 'el-user',
+            name: 'User',
+            nodeType: 'class',
+            stereotype: null,
+            isAnchor: false,
+            attributes: [{ name: 'id', type: 'UUID', isPk: true, isFk: false, nullable: false, unique: false, orderIndex: 0 }],
+            methods: [],
+          },
+        ],
+      };
+
+      const modelElementRepoMock = {
+        find: jest.fn().mockResolvedValue([existingUserElement]),
+        save: jest.fn().mockImplementation(async (e) => e),
+        create: jest.fn((d) => d),
+      } as any;
+      const nodeRepoMock = {
+        update: jest.fn().mockResolvedValue({}),
+        find: jest.fn().mockResolvedValue([]),
+      } as any;
+      const attrRepoMock = { delete: jest.fn(), save: jest.fn(), create: jest.fn((d) => d) } as any;
+      const methodRepoMock = { delete: jest.fn(), save: jest.fn(), create: jest.fn((d) => d) } as any;
+      const connRepoMock = { delete: jest.fn() } as any;
+      const diagramRepoMock = { find: jest.fn().mockResolvedValue([]), update: jest.fn() } as any;
+      const diagramRepositoryMock = {
+        findAllByProjectId: jest.fn().mockResolvedValue([conceptualDiagram, erDiagram]),
+        findById: jest.fn().mockImplementation(async (id) => (id === 'd-concept' ? conceptualDiagram : erDiagram)),
+      } as any;
+
+      const repoService = new ModelRepositoryService(
+        modelElementRepoMock,
+        nodeRepoMock,
+        attrRepoMock,
+        methodRepoMock,
+        connRepoMock,
+        diagramRepoMock,
+        diagramRepositoryMock,
+      );
+
+      await repoService.ensureProjectRepositorySynced('p-1');
+      expect(modelElementRepoMock.save).not.toHaveBeenCalled();
+      expect(nodeRepoMock.update).toHaveBeenCalledWith({ id: 'c-user', diagramId: 'd-concept' }, { modelElementId: null });
+      expect(nodeRepoMock.update).toHaveBeenCalledWith({ id: 'er-user', diagramId: 'd-er' }, { modelElementId: null });
+
+      const affectedConceptual = await repoService.reconcileDiagramViews('p-1', 'd-concept');
+      const affectedEr = await repoService.reconcileDiagramViews('p-1', 'd-er');
+      expect(affectedConceptual).toEqual([]);
+      expect(affectedEr).toEqual([]);
+      expect(modelElementRepoMock.save).not.toHaveBeenCalled();
+    });
+
+    it('preserves analysis stereotype when reconciling a class diagram and propagates null stereotype only to class views', async () => {
+      const existingUserElement = {
+        id: 'el-user',
+        projectId: 'p-1',
+        canonicalKey: 'user',
+        name: 'User',
+        nodeType: 'class',
+        stereotype: 'entity',
+        description: null,
+        attributesJson: JSON.stringify([
+          { name: 'id', type: 'UUID', nullable: false, isPk: true, isFk: false, unique: false, length: 255, defaultValue: null, orderIndex: 0 },
+          { name: 'email', type: 'String', nullable: false, isPk: false, isFk: false, unique: true, length: 255, defaultValue: null, orderIndex: 1 },
+        ]),
+        methodsJson: JSON.stringify([{ name: 'findById', parameters: 'data', returnType: 'void', orderIndex: 0 }]),
+      };
+      const classDiagram = {
+        id: 'd-class',
+        projectId: 'p-1',
+        type: DiagramType.CLASS,
+        nodes: [
+          {
+            id: 'dc-user',
+            modelElementId: 'el-user',
+            name: 'User',
+            nodeType: 'class',
+            stereotype: null,
+            isAnchor: false,
+            attributes: [
+              { name: 'id', type: 'UUID', isPk: true, isFk: false, nullable: false, unique: false, length: 255, defaultValue: null, orderIndex: 0 },
+              { name: 'primaryEmail', type: 'String', isPk: false, isFk: false, nullable: false, unique: true, length: 255, defaultValue: null, orderIndex: 1 },
+            ],
+            methods: [{ name: 'findById', parameters: 'data', returnType: 'void', orderIndex: 0 }],
+          },
+        ],
+      };
+      const analysisDiagram = { id: 'd-ana', projectId: 'p-1', type: DiagramType.CLASS_ANALYSIS, nodes: [] };
+
+      const modelElementRepoMock = {
+        find: jest.fn().mockResolvedValue([existingUserElement]),
+        save: jest.fn().mockImplementation(async (e) => e),
+        create: jest.fn((d) => d),
+      } as any;
+      const nodeRepoMock = {
+        update: jest.fn().mockResolvedValue({}),
+        find: jest.fn().mockResolvedValue([
+          { id: 'dc-user', diagramId: 'd-class', modelElementId: 'el-user', name: 'User', nodeType: 'class', stereotype: null },
+          { id: 'ca-user', diagramId: 'd-ana', modelElementId: 'el-user', name: 'User', nodeType: 'class', stereotype: 'entity' },
+        ]),
+      } as any;
+      const attrRepoMock = { delete: jest.fn(), save: jest.fn(), create: jest.fn((d) => d) } as any;
+      const methodRepoMock = { delete: jest.fn(), save: jest.fn(), create: jest.fn((d) => d) } as any;
+      const connRepoMock = { delete: jest.fn() } as any;
+      const diagramRepoMock = {
+        find: jest.fn().mockResolvedValue([
+          { id: 'd-class', type: DiagramType.CLASS },
+          { id: 'd-ana', type: DiagramType.CLASS_ANALYSIS },
+        ]),
+        update: jest.fn().mockResolvedValue({}),
+      } as any;
+      const diagramRepositoryMock = {
+        findAllByProjectId: jest.fn().mockResolvedValue([classDiagram, analysisDiagram]),
+        findById: jest.fn().mockResolvedValue(classDiagram),
+      } as any;
+
+      const repoService = new ModelRepositoryService(
+        modelElementRepoMock,
+        nodeRepoMock,
+        attrRepoMock,
+        methodRepoMock,
+        connRepoMock,
+        diagramRepoMock,
+        diagramRepositoryMock,
+      );
+
+      const affected = await repoService.reconcileDiagramViews('p-1', 'd-class');
+      expect(existingUserElement.stereotype).toBe('entity');
+      expect(affected).toEqual(['d-ana']);
+      expect(nodeRepoMock.update).toHaveBeenCalledWith(
+        { id: 'ca-user', diagramId: 'd-ana' },
+        { name: 'User', stereotype: 'entity' },
+      );
     });
   });
 });

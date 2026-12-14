@@ -11,6 +11,9 @@ import { ProjectRepository } from '../../projects/repositories/project.repositor
 import { ProjectMemberRepository } from '../../projects/repositories/project-member.repository';
 import { ProjectRole } from '../../projects/entities/project-role.enum';
 import { Diagram, DiagramType } from '../entities/diagram.entity';
+import { UmlAttribute } from '../entities/uml-attribute.entity';
+import { UmlMethod } from '../entities/uml-method.entity';
+import { validateDiagramNotation } from './diagram-notation';
 import { UmlConnection } from '../entities/uml-connection.entity';
 import { UmlNodeType } from '../entities/uml-node-type.enum';
 import { UmlNode } from '../entities/uml-node.entity';
@@ -593,6 +596,124 @@ describe('DiagramService', () => {
       expect(service.normalizeNodeStereotype('class', 'class', 'subsystem')).toBeNull();
       expect(service.normalizeNodeStereotype('class', 'class', null)).toBeNull();
       expect(service.normalizeNodeStereotype('logical', 'class', 'service')).toBeNull();
+      expect(service.normalizeNodeStereotype('conceptual', 'class', 'entity')).toBeNull();
+      expect(service.normalizeNodeStereotype('entity_relationship', 'class', 'table')).toBeNull();
+    });
+  });
+
+  describe('conceptual and entity_relationship persistence & notation', () => {
+    it('debe limpiar métodos y banderas técnicas en diagramas conceptuales', async () => {
+      const conceptualDiagram = {
+        ...mockDiagram,
+        type: DiagramType.CONCEPTUAL,
+      };
+      diagramRepo.findById!.mockResolvedValue(conceptualDiagram);
+      projectRepo.findAccessById!.mockResolvedValue(mockProject);
+      memberRepo.findRole!.mockResolvedValue(ProjectRole.OWNER);
+
+      await service.saveAst(
+        mockDiagramId,
+        {
+          defaultLineStyle: 'orthogonal',
+          nodes: [
+            {
+              id: 'concept_1',
+              name: 'Cliente',
+              nodeType: UmlNodeType.CLASS,
+              positionX: 100,
+              positionY: 120,
+              width: 200,
+              attributes: [
+                { name: 'nombreCompleto', type: 'String', isPk: true, isFk: true, nullable: false, unique: true },
+              ],
+              methods: [{ name: 'guardar', parameters: '', returnType: 'void' }],
+            },
+          ],
+          connections: [],
+        },
+        mockUserId,
+      );
+
+      expect(mockManager.create).toHaveBeenCalledWith(
+        UmlAttribute,
+        expect.objectContaining({
+          name: 'nombreCompleto',
+          isPk: false,
+          isFk: false,
+          nullable: true,
+          unique: false,
+          defaultValue: null,
+        }),
+      );
+      expect(mockManager.create).not.toHaveBeenCalledWith(UmlMethod, expect.anything());
+    });
+
+    it('debe persistir isPk e isFk sin métodos OOP en diagramas entity_relationship', async () => {
+      const erDiagram = {
+        ...mockDiagram,
+        type: DiagramType.ENTITY_RELATIONSHIP,
+      };
+      diagramRepo.findById!.mockResolvedValue(erDiagram);
+      projectRepo.findAccessById!.mockResolvedValue(mockProject);
+      memberRepo.findRole!.mockResolvedValue(ProjectRole.OWNER);
+
+      await service.saveAst(
+        mockDiagramId,
+        {
+          defaultLineStyle: 'orthogonal',
+          nodes: [
+            {
+              id: 'tbl_order',
+              name: 'Pedido',
+              nodeType: UmlNodeType.CLASS,
+              positionX: 100,
+              positionY: 120,
+              width: 240,
+              attributes: [
+                { name: 'id', type: 'BIGINT', isPk: true, isFk: false, nullable: false, unique: true },
+                { name: 'cliente_id', type: 'BIGINT', isPk: false, isFk: true, nullable: false, unique: false },
+              ],
+              methods: [{ name: 'calcularTotal', parameters: '', returnType: 'BigDecimal' }],
+            },
+          ],
+          connections: [],
+        },
+        mockUserId,
+      );
+
+      expect(mockManager.create).toHaveBeenCalledWith(
+        UmlAttribute,
+        expect.objectContaining({ name: 'id', isPk: true, isFk: false, nullable: false, unique: true }),
+      );
+      expect(mockManager.create).toHaveBeenCalledWith(
+        UmlAttribute,
+        expect.objectContaining({ name: 'cliente_id', isPk: false, isFk: true, nullable: false, unique: false }),
+      );
+      expect(mockManager.create).not.toHaveBeenCalledWith(UmlMethod, expect.anything());
+    });
+
+    it('debe validar notación conceptual y entity_relationship en validateDiagramNotation', () => {
+      expect(() =>
+        validateDiagramNotation('conceptual', {
+          nodes: [
+            { id: 'c1', name: 'Proyecto', nodeType: UmlNodeType.CLASS, positionX: 0, positionY: 0, width: 200 },
+            { id: 'c2', name: 'Diagrama', nodeType: UmlNodeType.CLASS, positionX: 300, positionY: 0, width: 200 },
+          ],
+          connections: [
+            { id: 'rel1', type: 'association', sourceNodeId: 'c1', targetNodeId: 'c2', name: 'contiene' },
+          ],
+        }),
+      ).not.toThrow();
+
+      expect(() =>
+        validateDiagramNotation('entity_relationship', {
+          nodes: [
+            { id: 'e1', name: 'Cliente', nodeType: UmlNodeType.CLASS, positionX: 0, positionY: 0, width: 220 },
+            { id: 'e2', name: 'Actor', nodeType: UmlNodeType.ACTOR, positionX: 300, positionY: 0, width: 80 },
+          ],
+          connections: [],
+        }),
+      ).toThrow();
     });
   });
 });

@@ -518,6 +518,12 @@ export class UmlConnectionDto {
   @Type(() => WaypointDto)
   waypoints?: WaypointDto[];
 
+  @ApiPropertyOptional({ type: WaypointDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => WaypointDto)
+  labelOffset?: WaypointDto;
+
   @ApiPropertyOptional({ type: [UmlMessageDto] })
   @IsOptional()
   @IsArray()

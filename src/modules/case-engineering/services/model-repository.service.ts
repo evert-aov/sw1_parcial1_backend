@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { Diagram, DiagramType } from '../../diagrams/entities/diagram.entity';
 import { UmlNode } from '../../diagrams/entities/uml-node.entity';
@@ -105,6 +105,7 @@ export class ModelRepositoryService {
         type: a.type,
         nullable: a.nullable !== false,
         isPk: !!a.isPk,
+        isFk: !!a.isFk,
         unique: !!a.unique,
         length: a.length ?? 255,
         defaultValue: a.defaultValue ?? null,
@@ -125,6 +126,23 @@ export class ModelRepositoryService {
   }
 
   /**
+   * Los diagramas conceptuales y ER operan en niveles de abstracción propios (sin métodos OOP ni
+   * estereotipos de análisis), por lo que no comparten sobrescritura con el repositorio OOP.
+   */
+  private isIsolatedRepositoryDiagram(type: DiagramType | string | undefined): boolean {
+    return type === DiagramType.CONCEPTUAL || type === DiagramType.ENTITY_RELATIONSHIP;
+  }
+
+  private async unlinkNodesFromRepository(diagramId: string, nodes: UmlNode[] | undefined): Promise<void> {
+    for (const node of nodes || []) {
+      if (node.modelElementId) {
+        await this.nodeRepo.update({ id: node.id, diagramId }, { modelElementId: null });
+        node.modelElementId = null;
+      }
+    }
+  }
+
+  /**
    * Migra y unifica automáticamente los diagramas existentes del proyecto en `project_model_elements`,
    * vinculando cada `UmlNode` a su entidad canónica única mediante `modelElementId`.
    */
@@ -138,6 +156,10 @@ export class ModelRepositoryService {
     const byKey = new Map(existingElements.map((e) => [e.canonicalKey, e]));
 
     for (const diagram of diagrams) {
+      if (this.isIsolatedRepositoryDiagram(diagram.type)) {
+        await this.unlinkNodesFromRepository(diagram.id, diagram.nodes);
+        continue;
+      }
       for (const node of diagram.nodes || []) {
         if (!this.isRepositoryTrackable(node)) continue;
 
@@ -211,6 +233,10 @@ export class ModelRepositoryService {
 
     const diagram = await this.diagramRepository.findById(sourceDiagramId);
     if (!diagram) return [];
+    if (this.isIsolatedRepositoryDiagram(diagram.type)) {
+      await this.unlinkNodesFromRepository(diagram.id, diagram.nodes);
+      return [];
+    }
 
     const existingElements = await this.modelElementRepo.find({ where: { projectId } });
     const byId = new Map(existingElements.map((e) => [e.id, e]));
@@ -218,7 +244,9 @@ export class ModelRepositoryService {
     const affectedDiagramIds = new Set<string>();
 
     const isClassLikeDiagram =
-      diagram.type === DiagramType.CLASS || diagram.type === DiagramType.CLASS_ANALYSIS;
+      diagram.type === DiagramType.CLASS ||
+      diagram.type === DiagramType.CLASS_ANALYSIS;
+    const canEditStereotype = diagram.type === DiagramType.CLASS_ANALYSIS;
 
     for (const node of diagram.nodes || []) {
       if (!this.isRepositoryTrackable(node)) continue;
@@ -255,7 +283,8 @@ export class ModelRepositoryService {
 
       // Detectar si esta vista editó la definición del elemento (aplica a TODOS los tipos: class, actor, use_case, component, etc.)
       const nameChanged = element.name !== canonicalName;
-      const stereoChanged = (node.stereotype || null) !== (element.stereotype || null);
+      const stereoChanged =
+        canEditStereotype && (node.stereotype || null) !== (element.stereotype || null);
       const attrsChanged =
         isClassLikeDiagram &&
         node.nodeType === 'class' &&
@@ -324,6 +353,7 @@ export class ModelRepositoryService {
         type: a.type.trim() || 'String',
         nullable: a.nullable !== false,
         isPk: !!a.isPk,
+        isFk: !!a.isFk,
         unique: !!a.unique,
         length: 255,
         defaultValue: null,
@@ -442,6 +472,7 @@ export class ModelRepositoryService {
               orderIndex: a.orderIndex ?? idx,
               nullable: a.nullable !== false,
               isPk: !!a.isPk,
+              isFk: !!a.isFk,
               unique: !!a.unique,
               length: a.length ?? 255,
               defaultValue: a.defaultValue ?? null,
@@ -479,8 +510,21 @@ export class ModelRepositoryService {
     const attrs = this.parseAttrs(element.attributesJson);
     const methods = this.parseMethods(element.methodsJson);
 
+    const viewDiagramIds = Array.from(new Set(linkedViews.map((v) => v.diagramId)));
+    const targetDiagrams =
+      viewDiagramIds.length > 0 && typeof this.diagramRepo.find === 'function'
+        ? await this.diagramRepo.find({
+            where: { id: In(viewDiagramIds) },
+            select: { id: true, type: true },
+          })
+        : [];
+    const diagramTypeById = new Map(targetDiagrams.map((d) => [d.id, d.type]));
+
     for (const view of linkedViews) {
       if (skipDiagramId && view.diagramId === skipDiagramId) continue;
+
+      const targetDiagramType = diagramTypeById.get(view.diagramId);
+      if (this.isIsolatedRepositoryDiagram(targetDiagramType)) continue;
 
       let nextName = element.name;
       if (view.name.includes(':')) {
@@ -489,11 +533,19 @@ export class ModelRepositoryService {
         nextName = `${prefix} ${element.name}`.replace(/:\s+/, ': ');
       }
 
+      // En diagramas de diseño `class` y en lifelines no se impone estereotipo de análisis («entity», etc.).
+      const nextStereotype =
+        targetDiagramType === DiagramType.CLASS && view.nodeType === 'class'
+          ? null
+          : targetDiagramType === DiagramType.COMMUNICATION || targetDiagramType === DiagramType.SEQUENCE
+          ? view.stereotype
+          : element.stereotype;
+
       await this.nodeRepo.update(
         { id: view.id, diagramId: view.diagramId },
         {
           name: nextName,
-          stereotype: element.stereotype,
+          stereotype: nextStereotype,
         },
       );
 
@@ -509,6 +561,7 @@ export class ModelRepositoryService {
                 orderIndex: a.orderIndex ?? idx,
                 nullable: a.nullable !== false,
                 isPk: !!a.isPk,
+                isFk: !!a.isFk,
                 unique: !!a.unique,
                 length: a.length ?? 255,
                 defaultValue: a.defaultValue ?? null,

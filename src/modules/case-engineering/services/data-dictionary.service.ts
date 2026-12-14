@@ -27,6 +27,7 @@ export interface DictionaryAttributeSummary {
   type: string;
   visibility: string;
   isPrimaryKey: boolean;
+  isForeignKey?: boolean;
   nullable?: boolean;
   unique?: boolean;
 }
@@ -162,6 +163,7 @@ export class DataDictionaryService {
           type: a.type,
           visibility: '-',
           isPrimaryKey: !!a.isPk,
+          isForeignKey: !!a.isFk,
           nullable: a.nullable !== false,
           unique: !!a.unique,
         })),
@@ -238,6 +240,7 @@ export class DataDictionaryService {
               type: attr.type,
               visibility: '-',
               isPrimaryKey: !!attr.isPk,
+              isForeignKey: !!attr.isFk,
               nullable: attr.nullable !== false,
               unique: !!attr.unique,
             });

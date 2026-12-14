@@ -69,3 +69,4 @@ docs/
 
 !/docs/migrations/20261123_case_engineering.sql
 !/docs/migrations/20261213_connection_waypoints.sql
+!/docs/migrations/20261213_connection_label_offset.sql

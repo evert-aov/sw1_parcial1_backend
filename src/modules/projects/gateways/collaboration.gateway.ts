@@ -617,8 +617,20 @@ export class CollaborationGateway
             name: String(a.name || 'attr'),
             type: String(a.type || 'String'),
             orderIndex: a.orderIndex !== undefined ? Number(a.orderIndex) : idx,
-            nullable: a.nullable !== undefined ? !!a.nullable : true,
-            unique: a.unique !== undefined ? !!a.unique : false,
+            nullable:
+              a.nullable !== undefined
+                ? !!a.nullable
+                : a.isNullable !== undefined
+                  ? !!a.isNullable
+                  : true,
+            isPk: !!a.isPk,
+            isFk: !!a.isFk,
+            unique:
+              a.unique !== undefined
+                ? !!a.unique
+                : a.isUnique !== undefined
+                  ? !!a.isUnique
+                  : false,
             length: a.length !== undefined && a.length !== null ? Number(a.length) : (a.length === null ? null : 255),
             defaultValue: a.defaultValue !== undefined ? (a.defaultValue === null ? null : String(a.defaultValue)) : (a.default !== undefined ? (a.default === null ? null : String(a.default)) : null),
             default: a.default !== undefined ? (a.default === null ? null : String(a.default)) : (a.defaultValue !== undefined ? (a.defaultValue === null ? null : String(a.defaultValue)) : null),
@@ -654,6 +666,17 @@ export class CollaborationGateway
           sourceNavigability: c.sourceNavigability ?? undefined,
           targetNavigability: c.targetNavigability ?? undefined,
           generalizationSet: c.generalizationSet ?? undefined,
+          waypoints: Array.isArray(c.waypoints)
+            ? c.waypoints
+                .filter((p: any) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
+                .map((p: any) => ({ x: Math.round(Number(p.x)), y: Math.round(Number(p.y)) }))
+            : undefined,
+          labelOffset:
+            c.labelOffset &&
+            Number.isFinite(Number(c.labelOffset.x)) &&
+            Number.isFinite(Number(c.labelOffset.y))
+              ? { x: Math.round(Number(c.labelOffset.x)), y: Math.round(Number(c.labelOffset.y)) }
+              : undefined,
           sourceMultiplicity: diagramType === 'sequence' ? '' : (c.sourceMultiplicity || ''),
           targetMultiplicity: diagramType === 'sequence' ? '' : (c.targetMultiplicity || ''),
           assocAnchorNodeId: c.assocAnchorNodeId || null,

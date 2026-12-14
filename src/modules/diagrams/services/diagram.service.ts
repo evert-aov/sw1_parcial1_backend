@@ -287,32 +287,42 @@ export class DiagramService {
         });
         await manager.save(node);
 
+        const diagramTypeStr = String(diagram.type);
+        const isConceptualDiagram = diagramTypeStr === 'conceptual';
+        const isEntityRelationshipDiagram = diagramTypeStr === 'entity_relationship';
         // PUDS: una clase de análisis «control» solo declara operaciones, nunca atributos.
         const isAnalysisControl =
-          String(diagram.type) === 'class_analysis' && normalizedStereotype === 'control';
+          diagramTypeStr === 'class_analysis' && normalizedStereotype === 'control';
         if (!isAnalysisControl && nodeDto.attributes && nodeDto.attributes.length > 0) {
           const attributes = nodeDto.attributes.map((attr, index) =>
             manager.create(UmlAttribute, {
               nodeId: node.id,
               name: attr.name,
-              type: attr.type,
+              type: isConceptualDiagram ? attr.type || 'String' : attr.type,
               orderIndex: attr.orderIndex !== undefined ? attr.orderIndex : index,
               nullable:
-                attr.nullable !== undefined
+                isConceptualDiagram
+                  ? true
+                  : attr.nullable !== undefined
                   ? attr.nullable
                   : attr.isNullable !== undefined
                   ? attr.isNullable
                   : true,
-              isPk: !!attr.isPk,
+              isPk: isConceptualDiagram ? false : !!attr.isPk,
+              isFk: isConceptualDiagram ? false : !!attr.isFk,
               unique:
-                attr.unique !== undefined
+                isConceptualDiagram
+                  ? false
+                  : attr.unique !== undefined
                   ? attr.unique
                   : attr.isUnique !== undefined
                   ? attr.isUnique
                   : false,
               length: attr.length !== undefined ? attr.length : 255,
               defaultValue:
-                attr.defaultValue !== undefined
+                isConceptualDiagram
+                  ? null
+                  : attr.defaultValue !== undefined
                   ? attr.defaultValue
                   : attr.default !== undefined
                   ? attr.default
@@ -322,7 +332,8 @@ export class DiagramService {
           await manager.save(attributes);
         }
 
-        if (nodeDto.methods && nodeDto.methods.length > 0) {
+        // En diagramas conceptuales y Entidad-Relación (DER) no existen métodos OOP.
+        if (!isConceptualDiagram && !isEntityRelationshipDiagram && nodeDto.methods && nodeDto.methods.length > 0) {
           const methods = nodeDto.methods.map((method, index) =>
             manager.create(UmlMethod, {
               nodeId: node.id,
@@ -412,6 +423,12 @@ export class DiagramService {
             targetNavigability: connDto.targetNavigability ?? null,
             generalizationSet: connDto.type === 'generalization' ? (connDto.generalizationSet ?? null) : null,
             waypoints: connDto.waypoints?.length ? connDto.waypoints.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })) : null,
+            labelOffset:
+              connDto.labelOffset &&
+              Number.isFinite(connDto.labelOffset.x) &&
+              Number.isFinite(connDto.labelOffset.y)
+                ? { x: Math.round(connDto.labelOffset.x), y: Math.round(connDto.labelOffset.y) }
+                : null,
             ...endMultiplicities(connDto),
             assocAnchorNodeId: connDto.assocAnchorNodeId || null,
             messages: connDto.messages || [],
@@ -543,8 +560,8 @@ export class DiagramService {
       return null;
     }
 
-    // 4. Diagramas de clase / lógicos: no permitir estereotipo a las clases
-    if (dt === 'class' || dt === 'logical') {
+    // 4. Diagramas de clase / lógicos / conceptuales / ER: no permitir estereotipo a las clases base
+    if (dt === 'class' || dt === 'logical' || dt === 'conceptual' || dt === 'entity_relationship') {
       if (nt === 'class') {
         return null;
       }

@@ -25,7 +25,11 @@ export class XmiDiagramBuilder {
     const diagType =
       explicitType === 'deployment'
         ? 'Deployment'
-        : explicitType === 'class' || explicitType === 'class_analysis' || explicitType === 'layered'
+        : explicitType === 'class' ||
+          explicitType === 'class_analysis' ||
+          explicitType === 'conceptual' ||
+          explicitType === 'entity_relationship' ||
+          explicitType === 'layered'
         ? 'Logical'
         : explicitType === 'sequence'
         ? 'Sequence'

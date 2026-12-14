@@ -3,6 +3,8 @@ import type { SaveDiagramAstDto } from '../dtos/save-diagram-ast.dto';
 
 const controls = ['activity_initial', 'activity_final', 'activity_flow_final', 'activity_decision', 'activity_merge', 'activity_fork', 'activity_join'];
 const notations: Record<string, { nodes: string[]; edges: string[] }> = {
+  conceptual: { nodes: ['class'], edges: ['association', 'generalization', 'aggregation', 'composition', 'association_class'] },
+  entity_relationship: { nodes: ['class'], edges: ['association', 'generalization', 'association_class'] },
   object: { nodes: ['instance'], edges: ['object_link'] },
   composite_structure: { nodes: ['structured_classifier', 'part', 'port'], edges: ['connector', 'delegation'] },
   profile: { nodes: ['profile_package', 'stereotype_definition', 'metaclass'], edges: ['extension', 'generalization'] },
